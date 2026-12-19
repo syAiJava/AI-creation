@@ -611,7 +611,7 @@ function drawHorde(r) {
   }
   drawLoot(r);
   drawCompanion(r);
-  drawHero(r.hero, r.animation);
+  drawHero(r.hero, r.animation, r.gear);
   if (r.flash > 0)
     box(-324, -184, 648, 368, "rgba(255,224,117," + r.flash * 1.28 + ")");
   if (steerPointer && (steerPointer.x || steerPointer.y)) {

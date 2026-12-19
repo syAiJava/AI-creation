@@ -28,6 +28,7 @@ function hud() {
 }
 let needsRedraw = true;
 function state(next) {
+  const wasPlaying = mode === "play";
   needsRedraw = true;
   mode = next;
   syncAudio();
@@ -64,10 +65,12 @@ function state(next) {
   get("choices").hidden = mode !== "clear";
   get("resume").hidden = mode === "clear";
   get("restart").hidden = inHorde
-    ? mode !== "pause"
+    ? mode !== "pause" && mode !== "dead"
     : mode !== "dead" && !(practice && ["won", "pause"].includes(mode));
   get("restart").textContent = inHorde
-    ? "重新开局"
+    ? mode === "dead"
+      ? "保留装备复战"
+      : "重新开局"
     : practice
       ? "返回远征"
       : "从头开始";
@@ -102,6 +105,9 @@ function state(next) {
     document.querySelector("p").textContent = data[1];
     get("resume").textContent = data[2];
   }
+  if (inHorde && (mode === "dead" || (wasPlaying && mode === "pause")))
+    saveArena(true);
+  if (!inHorde && ["dead", "won", "clear"].includes(mode)) saveJourney(mode);
 }
 function room(n, retry = false) {
   level = n;
@@ -146,6 +152,7 @@ function room(n, retry = false) {
   hud();
   resetSkills(n);
   state("ready");
+  saveJourney("ready");
 }
 function togglePause() {
   if (mode === "pause") state(beforePause);
@@ -157,12 +164,21 @@ function togglePause() {
 let beforePause;
 get("resume").onclick = () => {
   if (mode === "pause") togglePause();
-  else if (inHorde) freshHorde();
+  else if (inHorde) newArena();
   else if (mode === "dead") room(level, true);
   else if (mode === "won") room(practice ? level : 1);
 };
 get("restart").onclick = () => {
-  if (inHorde) return freshHorde();
+  if (inHorde) {
+    if (mode !== "dead") return newArena();
+    horde.hero.hp = horde.stats.health;
+    horde.hero.shield = 3;
+    horde.combo = 0;
+    horde.streak = 0;
+    restoredRun = true;
+    state("ready");
+    return saveArena(true);
+  }
   practice = false;
   room(1);
 };
@@ -197,7 +213,7 @@ window.addEventListener(
   (e) => {
     if (
       !e.target.closest(
-        "#audio, #pause, #mapToggle, #atlas, #gearToggle, #inventory",
+        "#audio, #pause, #mapToggle, #atlas, #gearToggle, #inventory, #character, #saveToggle, #archives, #newRun",
       )
     )
       unlockAudio();
@@ -208,6 +224,8 @@ window.addEventListener(
   "keydown",
   (e) => {
     if (
+      !loading &&
+      !get("archives").open &&
       !e.repeat &&
       !e.ctrlKey &&
       !e.altKey &&
@@ -279,6 +297,7 @@ function press(key, buffered = false) {
   if (key === "KeyJ") strike();
 }
 window.onkeydown = (e) => {
+  if (loading || get("archives").open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (inHorde) return hordeKey(e);
   if (mapKey(e)) return;
@@ -513,7 +532,7 @@ function drawFoe(f) {
     box(x - w / 2, top, Math.ceil((w * f.hp) / f.max), 3, "#f85676");
   }
 }
-function drawSword(h) {
+function drawSword(h, weapon, clock) {
   const t = 1 - Math.max(0, h.swing) / 0.29;
   const progress = 1 - (1 - Math.min(1, t / 0.65)) ** 2;
   const angle = h.slash * (progress - 0.5) * 2.85;
@@ -526,7 +545,8 @@ function drawSword(h) {
     7 * Math.sin(angle) * (1 - blend) + 6 * blend,
   );
   c.rotate((angle + Math.PI / 2) * (1 - blend) + 0.41 * blend);
-  sprite(blade, 0, 5, 2);
+  if (weapon) weaponPlate(weapon, clock);
+  else sprite(blade, 0, 5, 2);
   c.restore();
   if (t >= 0.8) return;
   c.save();
@@ -536,11 +556,23 @@ function drawSword(h) {
   c.globalAlpha *= Math.min(1, (0.8 - t) * 4);
   const tail = Math.min(1.9, progress * 2.85);
   ring(0, 0, 31, "#1e90ff66", 10, tip - tail, tip);
-  ring(0, 0, 33, "#59f7ffcc", 5, tip - tail * 0.78, tip);
+  ring(
+    0,
+    0,
+    33,
+    weapon ? rarities[weapon.quality].color : "#59f7ffcc",
+    5,
+    tip - tail * 0.78,
+    tip,
+  );
   ring(0, 0, 35, "#edffff", 2, tip - tail * 0.6, tip);
   c.restore();
 }
-function drawHero(h = hero, clock = time) {
+function drawHero(h = hero, clock = time, gear = null) {
+  const weapon = gear?.[0].worn,
+    armor = gear?.[1].worn,
+    shoes = gear?.[2].worn,
+    charm = gear?.[3].worn;
   const { x, y } = h;
   const dash = h.dash / 0.16;
   const stride = Math.sin(h.stride) * h.run;
@@ -551,10 +583,24 @@ function drawHero(h = hero, clock = time) {
   for (const echo of h.trail) {
     c.globalAlpha = (0.42 * echo.life) / 0.135;
     sprite(knight, echo.x, echo.y + 16, 2, echo.face < 0);
-    glow(echo.x, echo.y, 24, "40,214,255", 0.8);
+    glow(
+      echo.x,
+      echo.y,
+      24,
+      shoes ? gearLight[shoes.quality] : "40,214,255",
+      0.8,
+    );
   }
   c.globalAlpha = 1;
-  glow(x, y, 40, "39,207,255", 0.25);
+  if (armor)
+    glow(
+      x,
+      y,
+      40,
+      gearLight[armor.quality],
+      0.44 + Math.sin(clock * 3) * 0.1 + armor.rank * 0.032,
+    );
+  else glow(x, y, 40, "39,207,255", 0.25);
   if (h.cool > 0)
     ring(x, y, 24, "#67faff", 2, 0, tau * (1 - h.cool / (h.coolMax || 1.1)));
   c.save();
@@ -563,20 +609,33 @@ function drawHero(h = hero, clock = time) {
   if (h.hit > 0 && !dash) c.globalAlpha = 0.8 + 0.19 * Math.cos(h.hit * 34);
   for (const side of [-1, 1]) {
     const step = side * stride;
-    sprite(foot, side * 5 + step * 3 - dash * 4, 16 - Math.max(0, step) * 4, 2);
+    const footX = side * 5 + step * 3 - dash * 4,
+      footY = 16 - Math.max(0, step) * 4;
+    if (shoes) drawBoot(shoes, footX, footY, step, clock);
+    else sprite(foot, footX, footY, 2);
   }
   c.translate(0, 9 + bob);
   c.rotate(0.1 * h.lean * face + 0.23 * dash);
   // Scarf streams behind the shoulder while the boots follow the stride.
-  for (let i = 0; i < 7; i++) {
-    const offset = 2 * Math.sin(clock * 10 - i * 0.9);
-    box(-8 - 2 * i, -10 + offset - i * dash, 3, 4, "#127da5");
-    box(-8 - 2 * i, -11 + offset - i * dash, 3, 2, "#48e3fa");
+  if (weapon?.variant === 1) {
+    c.save();
+    c.translate(-11, -4);
+    c.rotate(-0.66 + 0.17 * Math.sin(clock * 3));
+    weaponPlate(weapon, clock);
+    c.restore();
   }
-  sprite(torso, 0, 3, 2);
+  if (!armor)
+    for (let i = 0; i < 7; i++) {
+      const offset = 2 * Math.sin(clock * 10 - i * 0.9);
+      box(-8 - 2 * i, -10 + offset - i * dash, 3, 4, "#127da5");
+      box(-8 - 2 * i, -11 + offset - i * dash, 3, 2, "#48e3fa");
+    }
+  if (armor) drawSuit(armor, dash, clock);
+  else sprite(torso, 0, 3, 2);
   c.translate(0, -6);
-  drawSword(h);
+  drawSword(h, weapon, clock);
   c.restore();
+  if (charm) drawCharm(charm, clock);
   if (h.castTime > 0) {
     c.save();
     c.globalAlpha = h.castTime / 0.28;
@@ -629,6 +688,7 @@ setupAtlas();
 room(1);
 setupOverdrive();
 render();
+initProgress();
 function advance(elapsed) {
   if (inHorde) return advanceHorde(elapsed);
   time += elapsed;
@@ -643,7 +703,10 @@ function frame(now) {
     advance(dt);
     if (mode === "play") {
       if (!inHorde) showCooldowns();
-      else if (horde.age >= horde.nextHud) updateBattleUI();
+      else {
+        autosaveArena();
+        if (horde.age >= horde.nextHud) updateBattleUI();
+      }
     }
     needsRedraw = true;
   }

@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="overdrive.css" />
   <link rel="stylesheet" href="inventory.css" />
+  <link rel="stylesheet" href="progress.css" />
   <main class="survival">
     <header>
       <svg
@@ -41,7 +42,8 @@
       >
         <svg viewBox="0 0 20 18" aria-hidden="true">
           <path d="M6 5V2h8v3M3 6h14v10H3zm0 4h14M9 9v3h2V9" /></svg
-        >装备<kbd>B</kbd>
+        ><b>属性<span>与装备</span></b
+        ><kbd>B</kbd>
       </button>
       <button
         id="cheat"
@@ -70,6 +72,17 @@
         </svg>
         地图
         <div id="progress"></div>
+      </button>
+      <button
+        id="saveToggle"
+        aria-haspopup="dialog"
+        aria-controls="archives"
+        title="存档管理"
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 3h11l3 3v11H3zM7 3v5h6V3M6 17v-6h8v6" />
+        </svg>
+        <b>存档</b><span id="syncFlag"></span>
       </button>
       <button id="audio" aria-label="关闭音乐和音效" title="关闭音乐和音效">
         <svg viewBox="0 0 24 24">
@@ -112,7 +125,10 @@
           <div class="meter"><div id="xp"></div></div>
         </div>
         <div id="statusStack">
-          <div id="statGain" hidden>生命 +10 · 基础攻击 +3</div>
+          <div id="statGain" hidden>
+            <b></b>
+            <div></div>
+          </div>
           <div id="companion" hidden></div>
           <div id="boosts"></div>
         </div>
@@ -142,7 +158,10 @@
           <kbd>Q</kbd><b>天崩地裂</b><output></output>
           <div class="meter"><div id="charge"></div></div>
         </button>
-        <button id="launch">开始割草 <kbd>Enter</kbd></button>
+        <div id="launchChoices">
+          <button id="launch"><b>开始割草</b><kbd>Enter</kbd></button>
+          <button id="newRun" hidden>新开一局</button>
+        </div>
         <div id="opening">移动即开战 · 自动攻击 · 捡装备变强</div>
       </div>
       <div id="modal" hidden>
@@ -192,6 +211,37 @@
       </button>
       <div><kbd>Esc</kbd> 暂停</div>
     </div>
+    <aside id="character" class="hordeOnly" aria-label="角色属性">
+      <div id="portraitScene">
+        <canvas
+          id="portrait"
+          width="152"
+          height="80"
+          aria-label="当前装备外观"
+        ></canvas>
+        <b id="heroLevel"></b>
+      </div>
+      <div id="sheet">
+        <div class="profileTitle">
+          <b>角色属性</b>
+          <span id="powerScore" title="当前装备总评分"></span>
+        </div>
+        <div id="profileBars">
+          <div><b>生命</b><output id="liveHealth"></output></div>
+          <div class="track"><div id="lifeFill"></div></div>
+          <div><b>经验</b><output id="liveXP"></output></div>
+          <div class="track"><div id="expFill"></div></div>
+        </div>
+        <div id="liveStats"></div>
+      </div>
+      <div id="equipmentBar">
+        <div class="profileTitle">
+          <b>随身装备</b><span id="liveShards"></span>
+        </div>
+        <div id="quickSlots"></div>
+        <button id="sheetOpen">装备与强化 <kbd>B</kbd></button>
+      </div>
+    </aside>
     <footer>
       <div id="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</div>
       <div id="attack"><kbd>J</kbd> 挥剑</div>
@@ -227,6 +277,92 @@
     </div>
     <div id="bagTip" role="status"></div>
   </dialog>
+  <dialog id="archives" aria-labelledby="archiveTitle">
+    <div class="archiveHead">
+      <b id="archiveTitle">存档管理</b
+      ><button id="closeArchives" aria-label="关闭存档管理">×</button>
+    </div>
+    <div class="archiveBody">
+      <div id="saveStatus" role="status"></div>
+      <div class="saveSlot">
+        <div><b>无双割草</b><span id="runStamp"></span></div>
+        <div id="runInfo"></div>
+        <div id="journeyInfo"></div>
+      </div>
+      <div id="resolution" hidden>
+        <b id="resolveTitle"></b>
+        <div id="resolveInfo"></div>
+        <div class="saveButtons">
+          <button id="useIncoming" class="primary"></button
+          ><button id="keepMine"></button>
+        </div>
+      </div>
+      <div class="saveButtons">
+        <button id="saveNow" class="primary">立即保存</button>
+        <button id="backupRun" disabled>恢复上局</button>
+        <button id="resetRun">新开一局</button>
+      </div>
+      <details id="onlineSettings">
+        <summary>服务器存档 <span id="serverLabel"></span></summary>
+        <div id="connectionFields">
+          <div id="codeSection" hidden>
+            <div class="fieldLabel">我的存档码</div>
+            <div class="codeLine">
+              <input
+                id="myCode"
+                aria-label="我的存档码"
+                type="password"
+                readonly
+                autocomplete="off"
+              />
+              <button id="showCode">显示</button
+              ><button id="copyCode">复制</button>
+            </div>
+            <div class="saveHint">
+              在另一台设备上输入此码即可继续。持码者能读写进度，请妥善保管。
+            </div>
+          </div>
+          <label id="addressField"
+            >存档服务器地址
+            <input
+              id="serverInput"
+              type="url"
+              placeholder="https://… 或 http://127.0.0.1:3000"
+              autocomplete="off"
+            />
+          </label>
+          <label
+            ><span id="joinLabel">在本机读取其他设备的进度</span>
+            <input
+              id="joinCode"
+              type="password"
+              placeholder="输入另一台设备上的 FF 存档码"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <div class="saveButtons">
+            <button id="joinCloud">读取服务器存档</button
+            ><button id="startCloud">连接并新建存档</button>
+          </div>
+          <div id="serverHint" class="saveHint"></div>
+          <button id="leaveCloud" hidden>保留本机进度并断开连接</button>
+        </div>
+      </details>
+      <div class="saveButtons">
+        <button id="exportSave">导出存档</button
+        ><button id="importSave">导入存档</button>
+      </div>
+      <input
+        type="file"
+        id="importFile"
+        accept=".json,application/json"
+        hidden
+      />
+      <div id="saveMessage" role="status"></div>
+    </div>
+  </dialog>
+  <div id="readingSave" role="status" hidden>正在读取服务器存档…</div>
   <script src="art.js"></script>
   <script src="skills.js"></script>
   <script src="music.js"></script>
@@ -241,5 +377,10 @@
   <script src="loot.js"></script>
   <script src="inventory.js"></script>
   <script src="overdrive.js"></script>
+  <script src="wardrobe.js"></script>
+  <script src="save-format.js"></script>
+  <script src="checkpoints.js"></script>
+  <script src="saves.js"></script>
+  <script src="archive.js"></script>
   <script src="game.js"></script>
 </html>

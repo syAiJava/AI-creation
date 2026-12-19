@@ -66,6 +66,7 @@ const weapons = [
 let weaponButtons, actionButtons;
 function swapMode(arena) {
   if (arena === inHorde) return;
+  if (inHorde && mode === "play") saveArena(true);
   if (get("inventory").open) closeInventory();
   if (!get("atlas").hidden) closeMap();
   const save = { mode, beforePause };
@@ -94,6 +95,7 @@ function swapMode(arena) {
   render();
 }
 function freshHorde() {
+  restoredRun = false;
   keys.clear();
   resetPointer();
   horde = makeBattle(horde?.cheat, horde?.weapon);
@@ -125,7 +127,10 @@ function hordeModal() {
   if (mode === "pause") return ["已暂停", score, "继续战斗"];
 }
 function startHorde() {
-  if (mode === "ready") state("play");
+  if (mode === "ready") {
+    restoredRun = false;
+    state("play");
+  }
 }
 function toggleCheat() {
   if (!inHorde || mode === "dead") return;
@@ -138,7 +143,7 @@ function toggleCheat() {
     for (const key in r.cds) r.cds[key] = 0;
     r.hero.cool = 0;
   } else r.hero.hit = 1.2;
-  if (mode === "ready") r.charge = r.cheat ? 100 : 0;
+  if (mode === "ready" && !restoredRun) r.charge = r.cheat ? 100 : 0;
   if (mode === "play")
     banner(
       r,
@@ -148,6 +153,7 @@ function toggleCheat() {
     );
   tone(r.cheat ? 380 : 720, r.cheat ? 840 : 300, 0.15);
   updateBattleUI();
+  saveArena();
 }
 function chooseWeapon(i) {
   if (mode === "dead" || horde.weapon === i) return;
@@ -155,6 +161,7 @@ function chooseWeapon(i) {
   horde.fire = Math.min(horde.fire, 0.075);
   tone(460, 750 + i * 115, 0.12, 0.093);
   updateBattleUI();
+  saveArena();
 }
 function action(key) {
   if (!inHorde) return;
@@ -197,6 +204,7 @@ function steerHorde() {
 }
 function setupOverdrive() {
   setupInventory();
+  setupCharacter();
   get("hordeTab").onclick = () => swapMode(true);
   get("expeditionTab").onclick = () => swapMode(false);
   get("cheat").onclick = toggleCheat;
@@ -288,7 +296,20 @@ function updateBattleUI() {
   const ready = mode === "ready",
     ended = mode === "dead";
   if (!ready && mode !== "play") resetPointer();
-  get("launch").hidden = get("opening").hidden = !ready;
+  get("launchChoices").hidden = get("opening").hidden = !ready;
+  get("newRun").hidden = !restoredRun;
+  if (ready) {
+    setLabel(
+      get("launch").firstElementChild,
+      restoredRun ? "继续游戏" : "开始割草",
+    );
+    setLabel(
+      get("opening"),
+      restoredRun
+        ? "Lv." + r.level + " · 第 " + r.wave + " 波 · 击败 " + r.kills + " 只"
+        : "移动即开战 · 自动攻击 · 捡装备变强",
+    );
+  }
   get("cheat").disabled = ended;
   const enabled = String(r.cheat);
   if (get("cheat").getAttribute("aria-pressed") !== enabled)
@@ -301,6 +322,7 @@ function updateBattleUI() {
   );
   meter("blood", r.hero.hp / r.stats.health);
   updateLootUI(r);
+  updateCharacter(r);
   meter("xp", r.xp / r.need);
   const companion = get("companion");
   companion.hidden = !r.drake;

@@ -291,7 +291,18 @@ function smallIcon(icon) {
   return node;
 }
 function updateLootUI(r) {
-  get("statGain").hidden = r.statTime <= 0;
+  const levelUp = get("statGain");
+  levelUp.hidden = r.statTime <= 0;
+  if (!levelUp.hidden) {
+    setLabel(
+      levelUp.firstElementChild,
+      "升级！生命上限 " + r.previousHealth + " → " + (r.previousHealth + 10),
+    );
+    setLabel(
+      levelUp.lastElementChild,
+      "回复 " + r.levelHeal + " 生命 · 基础攻击 +3",
+    );
+  }
   const gain = get("itemGain");
   gain.hidden = r.gainTime <= 0;
   if (!gain.hidden) {
@@ -311,12 +322,12 @@ function updateLootUI(r) {
 let visibleSlot = 0,
   selection = 0,
   inventoryReturn;
-function openInventory() {
+function openInventory(index) {
   if (!inHorde || get("inventory").open || mode === "dead") return;
   inventoryReturn = mode;
   if (mode !== "pause") togglePause();
   get("modal").hidden = true;
-  visibleSlot = horde.lastSlot;
+  visibleSlot = index ?? horde.lastSlot;
   selection = 0;
   showInventory();
   get("inventory").showModal();
@@ -326,6 +337,7 @@ function closeInventory() {
   get("inventory").close();
   get("gearToggle").blur();
   state(!foreground && inventoryReturn === "play" ? "pause" : inventoryReturn);
+  showConflict();
 }
 function inventoryKey(e) {
   if (e.code === "KeyB" || e.code === "KeyI") {
@@ -346,7 +358,7 @@ function inventoryKey(e) {
   return true;
 }
 function setupInventory() {
-  get("gearToggle").onclick = openInventory;
+  get("gearToggle").onclick = () => openInventory();
   get("backToBattle").onclick = closeInventory;
   get("inventory").oncancel = (e) => {
     e.preventDefault();
@@ -516,6 +528,10 @@ function fillCard(container, item, isWorn) {
   container.append(bar);
 }
 function showInventory(message) {
+  if (message) {
+    needsRedraw = true;
+    saveArena(true);
+  }
   const r = horde;
   const slot = r.gear[visibleSlot];
   const spare = slot.spares[selection];

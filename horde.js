@@ -34,7 +34,7 @@ const mobColors = [
 const mobLimit = 342;
 const comboTime = 2.3;
 let horde;
-function makeBattle(cheat = true, weapon = 0) {
+function makeBattle(cheat = true, weapon = 0, scatter = true) {
   const r = {
     cheat,
     weapon,
@@ -108,6 +108,7 @@ function makeBattle(cheat = true, weapon = 0) {
     effects: [],
   };
   initLoot(r);
+  if (!scatter) return r;
   // Scatter a real first wave, with an open circle around the player.
   for (let y = -170; y <= 170; y += 27)
     for (let x = -307; x <= 307; x += 30) {
@@ -305,8 +306,11 @@ function collect(r, n) {
     r.xp -= r.need;
     r.level++;
     r.need = Math.min(1250, r.need + 62);
+    r.previousHealth = r.stats.health;
+    const hp = Math.ceil(r.hero.hp);
     refreshStats(r, true);
-    r.statTime = 1.7;
+    r.levelHeal = Math.ceil(r.hero.hp) - hp;
+    r.statTime = 2.35;
     const perk =
       r.level <= 11 && r.level % 4 === 3
         ? "剑阵扩张"
@@ -822,6 +826,7 @@ function advanceHorde(elapsed) {
   horde.animation += elapsed;
   if (mode === "ready") {
     horde.orbit += elapsed * 0.62;
+    drawPortrait(horde);
     return;
   }
   const count = Math.ceil(elapsed * 60);

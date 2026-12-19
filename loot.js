@@ -159,7 +159,7 @@ function refreshStats(r, levelUp = false) {
   else if (levelUp)
     r.hero.hp = Math.min(
       r.stats.health,
-      r.hero.hp + r.stats.health - old.health,
+      r.hero.hp + r.stats.health - old.health + 10,
     );
   else if (old.health !== r.stats.health)
     r.hero.hp *= r.stats.health / old.health;

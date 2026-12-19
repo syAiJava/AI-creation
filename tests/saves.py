@@ -1,0 +1,294 @@
+"""Server, persistence and offline tests. All files live in a throwaway directory."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CHROMIUM = os.getenv("CHROMIUM") or shutil.which("chromium")
+EMPTY = {"version": 1, "run": None, "backup": None, "journey": None}
+
+
+def build(root):
+    html = root / "Frostfire-Save.html"
+    subprocess.run([sys.executable, ROOT / "bundle.py", html], check=True)
+    shutil.copytree(ROOT / "server", root / "server")
+    shutil.copy(ROOT / "save-format.js", root)
+    return html.read_bytes()
+
+
+@contextmanager
+def service(root, port=0):
+    env = dict(os.environ, HOST="127.0.0.1", PORT=str(port),
+               FROSTFIRE_DATA=str(root / "data"))
+    proc = subprocess.Popen(["node", "server/main.mjs"], cwd=root, env=env,
+                            text=True, stdout=subprocess.PIPE)
+    try:
+        actual = int(proc.stdout.readline().strip().split()[-1])
+        yield "http://127.0.0.1:" + str(actual)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def api(url, code, body=None, path="/api/save"):
+    headers = {"Authorization": "Bearer " + code, "Content-Type": "application/json"}
+    data = json.dumps(body).encode() if body is not None else None
+    try:
+        with urlopen(Request(url + path, data, headers), timeout=5) as response:
+            return response.status, json.load(response)
+    except HTTPError as exc:
+        return exc.code, json.load(exc)
+
+
+def check_api(url, html):
+    assert urlopen(url).read() == html
+    assert api(url, "", path="/health") == (200, {"ok": True})
+    assert api(url, "", path="/saves.sqlite")[0] == 404
+    assert api(url, "invalid")[0] == 401
+    code = "FF-" + "-".join(secrets.choice("ABCDEFGH") * 6 for _ in range(5))
+    assert api(url, code)[1]["rev"] == 0
+    create = dict(base=0, id=secrets.token_hex(16), doc=EMPTY)
+    assert api(url, code, create) == api(url, code, create)  # retry
+    assert api(url, code, dict(create, doc={"version": 3}))[0] == 400
+    assert api(url, code, dict(create, large="x" * 300000))[0] == 413
+
+    def writer(_):
+        return api(url, code, dict(create, base=1, id=secrets.token_hex(16)))[0]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert sorted(pool.map(writer, range(4))) == [200, 409, 409, 409]
+    assert api(url, code)[1]["rev"] == 2
+    print("PASS server health, isolated code, idempotence, validation, concurrent writes")
+
+
+def wait(page, expr):
+    # Avoid eval-based polling on the server's CSP-protected page.
+    end = time.monotonic() + 12
+    while time.monotonic() < end:
+        if page.evaluate(expr):
+            return
+        page.wait_for_timeout(40)
+    raise AssertionError(expr)
+
+
+def open_game(page, url, errors):
+    page.set_default_timeout(10000)
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(url)
+    wait(page, "!loading")
+    assert page.evaluate("!audioContext && mode!=='play'")
+    return page
+
+
+def synced(page):
+    wait(page, "record.rev>0 && !syncing && !offline && !pendingChoice && !record.dirty")
+
+
+def summary(page):
+    return page.evaluate("""() => {
+      const r=horde;
+      return {level:r.level, stats:r.stats, gear:r.gear, xp:r.xp, need:r.need,
+        shards:r.shards, hp:r.hero.hp, kills:r.kills, wave:r.wave, age:r.age,
+        weapon:r.weapon, boss:r.boss?.hp, mobs:r.mobs.length, cds:r.cds,
+        drake:r.drake?.kind, chest:r.nextChest===Infinity, buffs:r.buffs};
+    }""")
+
+
+def battle(page):
+    page.click("#audio")
+    page.evaluate((ROOT / "tests" / "roundtrip.js").read_text(encoding="utf-8"))
+    assert page.locator("#stat-attack").is_visible()
+    assert page.evaluate("mode==='pause' && horde.boss && horde.shards>=2")
+    page.click("#quickSlots button:first-child")
+    assert page.locator("#inventory").is_visible()
+    page.click("#autoGear")
+    page.click("#enhanceItem")
+    assert page.evaluate("horde.gear[0].worn.rank===1 && !horde.gear[0].auto")
+    page.keyboard.press("Escape")
+    assert page.evaluate("mode==='pause'")
+    return summary(page)
+
+
+def verify_resume(page, expected):
+    assert page.evaluate("mode==='ready' && restoredRun && keys.size===0")
+    assert page.locator("#launch").inner_text().startswith("继续游戏")
+    assert page.locator("#newRun").is_visible()
+    assert summary(page) == expected
+    assert page.evaluate("""horde.boss && horde.mobs.includes(horde.boss) &&
+        horde.loot.every(o=>o.gear||boosters.includes(o.boost)) &&
+        get("liveHealth").textContent.includes(horde.stats.health) &&
+        get("stat-attack").textContent===String(horde.stats.attack)""")
+
+
+def check_devices(pw, root, html, errors):
+    # Kill both the browser and the database process, then reopen them.
+    profile = root / "profile"
+    with service(root) as url:
+        check_api(url, html)
+        first = pw.chromium.launch_persistent_context(profile, executable_path=CHROMIUM)
+        a = open_game(first.pages[0], url, errors)
+        expected = battle(a)
+        synced(a)
+        code = a.evaluate("record.code")
+        assert api(url, code)[1]["doc"]["run"]["level"] == expected["level"]
+        first.close()
+    assert all(code.encode() not in f.read_bytes() for f in (root / "data").iterdir())
+    with service(root, url.rsplit(":", 1)[1]) as same_url:
+        first = pw.chromium.launch_persistent_context(profile, executable_path=CHROMIUM)
+        a = open_game(first.pages[0], same_url, errors)
+        verify_resume(a, expected)
+        print("PASS real browser and SQLite restart, boss and enhanced equipment restored")
+        other = pw.chromium.launch(executable_path=CHROMIUM)
+        b = open_game(other.new_page(), same_url, errors)
+        assert b.evaluate("record.rev===0 && horde.level===1 && !restoredRun")
+        b.click("#saveToggle")
+        b.click("#onlineSettings summary")
+        b.fill("#joinCode", code)
+        b.click("#joinCloud")
+        b.click("#useIncoming")
+        verify_resume(b, expected)
+        # A browser that is offline must not advance the remote revision.
+        before = api(url, code)[1]["rev"]
+        b.context.set_offline(True)
+        b.click("#launch")
+        b.keyboard.press("3")
+        b.keyboard.press("Escape")
+        wait(b, "offline && record.dirty")
+        b.keyboard.press("b")
+        b.keyboard.press("2")
+        b.click("#enhanceItem")
+        b.keyboard.press("Escape")
+        assert api(url, code)[1]["rev"] == before
+        changed = summary(b)
+        assert changed["gear"][1]["worn"]["rank"] == 1
+        b.context.set_offline(False)
+        b.evaluate("window.dispatchEvent(new Event('online'))")
+        synced(b)
+        remote = api(url, code)[1]
+        assert remote["doc"]["run"]["gear"][1]["worn"]["rank"] == 1
+        print("PASS new device, offline enhancement, reconnect and upload")
+        a.click("#launch")
+        a.keyboard.press("2")
+        a.keyboard.press("Escape")
+        wait(a, "pendingChoice?.kind==='conflict' && !syncing")
+        assert api(url, code)[1] == remote
+        a.click("#useIncoming")
+        verify_resume(a, changed)
+        a.click("#newRun")
+        a.click("#useIncoming")
+        synced(a)
+        assert a.evaluate("horde.level===1 && !horde.kills && !restoredRun && record.doc.backup.level>1")
+        a.reload()
+        wait(a, "!loading")
+        a.click("#saveToggle")
+        a.click("#backupRun")
+        a.click("#useIncoming")
+        synced(a)
+        verify_resume(a, changed)
+        print("PASS conflict resolution, new run and return to prior run")
+        other.close()
+        first.close()
+
+
+def check_offline(browser, root, html, errors):
+    # An ordinary static origin has storage but no save endpoint. Fulfill the
+    # document in memory with the browser offline, including reloads.
+    page = browser.new_page()
+    page.context.set_offline(True)
+    url = "http://127.0.0.1:31491/"
+    def serve(route):
+        if route.request.url == url:
+            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+        else:
+            assert route.request.url == url + "api/save"
+            route.fulfill(status=404)
+
+    page.route("**/*", serve)
+    open_game(page, url, errors)
+    assert page.evaluate("storageOK && !record.url")
+    expected = battle(page)
+    page.reload()
+    wait(page, "!loading")
+    verify_resume(page, expected)
+    page.click("#saveToggle")
+    with page.expect_download() as download:
+        page.click("#exportSave")
+    output = root / "export.json"
+    download.value.save_as(output)
+    saved = json.loads(output.read_bytes())
+    assert "code" not in saved and "url" not in saved
+    page.click("#resetRun")
+    page.click("#useIncoming")
+    page.click("#saveToggle")
+    bad = json.loads(output.read_bytes())
+    bad["run"]["gear"][0]["worn"]["variant"] = 99
+    page.set_input_files("#importFile", {"name": "bad.json", "mimeType": "application/json",
+                                         "buffer": json.dumps(bad).encode()})
+    wait(page, "get('saveMessage').textContent.includes('无效')")
+    assert page.evaluate("horde.level===1 && !record.doc.run")
+    page.set_input_files("#importFile", output)
+    page.click("#useIncoming")
+    verify_resume(page, expected)
+    print("PASS offline reload, JSON export, invalid import rejected, restored backup")
+    page.click("#expeditionTab")
+    page.evaluate("""() => {
+      for(const f of foes)hitFoe(f,100,'#ffffff');
+      finishHits();
+    }""")
+    assert page.evaluate("mode==='clear'")
+    page.reload()
+    wait(page, "!loading")
+    page.click("#expeditionTab")
+    assert page.evaluate("mode==='clear' && level===1")
+    page.keyboard.press("3")
+    assert page.evaluate("level===2 && ranks[2]===1")
+    page.reload()
+    wait(page, "!loading")
+    page.click("#expeditionTab")
+    assert page.evaluate("level===2 && ranks[2]===1 && mode==='ready' && hero.gold===40")
+    page.click("#hordeTab")
+    verify_resume(page, expected)
+    print("PASS independent expedition entry and pending skill reward")
+    page.close()
+
+    # Opaque origins emulate denied browser storage. The game remains playable.
+    temp = browser.new_page()
+    temp.on("pageerror", lambda exc: errors.append(str(exc)))
+    temp.on("request", lambda req: errors.append(req.url))
+    temp.context.set_offline(True)
+    temp.set_content(html.decode())
+    assert temp.evaluate("!storageOK && !record.url && !loading")
+    temp.click("#saveToggle")
+    temp.set_input_files("#importFile", output)
+    temp.click("#useIncoming")
+    verify_resume(temp, expected)
+    temp.click("#launch")
+    wait(temp, "horde.age > " + str(expected["age"] + 0.1))
+    temp.close()
+    print("PASS storage-disabled mode and zero network requests from self-contained HTML")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=ROOT,prefix=".frostfire-tests-") as tmp, sync_playwright() as driver:
+        directory = Path(tmp)
+        content = build(directory)
+        failures = []
+        check_devices(driver, directory, content, failures)
+        engine = driver.chromium.launch(executable_path=CHROMIUM)
+        try:
+            check_offline(engine, directory, content, failures)
+        finally:
+            engine.close()
+        assert not failures, failures

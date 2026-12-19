@@ -1,0 +1,12 @@
+# Generated playables, release archives and local progress
+/Frostfire-*.html
+/dist/
+*.sqlite*
+*.db*
+*.ffsave
+*.tar.gz
+.env
+.env.*
+__pycache__/
+/.frostfire-tests-*/
+/Frostfire-*.zip
