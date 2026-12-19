@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>霜火地牢 · Frostfire</title>
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <header>
+      <svg
+        width="44"
+        height="44"
+        viewBox="0 0 22 22"
+        shape-rendering="crispEdges"
+        aria-hidden="true"
+      >
+        <g transform="translate(11 11) rotate(45)">
+          <path fill="#60edff" d="M-2 4V-9L0-13 2-9V4Z" />
+          <path fill="#edffff" d="M-2 4V-9L0-13V4Z" />
+          <path fill="#9c69d9" d="M-1 4h2v8h-2z" />
+          <path fill="#ffc56c" d="M-5 2h2v1h6V2h2v3H-5zM-2 10h4v2h-4z" />
+        </g>
+        <path
+          fill="#70f5ff"
+          d="M5 1v2h2v1H5v2H4V4H2V3h2V1zm13 12h1v3h-1zm-1 1h3v1h-3z"
+        />
+      </svg>
+      <h1>霜火地牢</h1>
+      <small>FROSTFIRE</small>
+      <button id="audio" aria-label="关闭音效">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3Z" />
+          <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+        </svg>
+      </button>
+      <button id="pause" aria-label="暂停">
+        <svg viewBox="0 0 24 24">
+          <path id="bars" stroke-width="4" d="M8 5v14m8-14v14" />
+        </svg>
+      </button>
+    </header>
+    <section>
+      <canvas width="480" height="270" aria-label="地下城战场"></canvas>
+      <div class="hud">
+        <div class="life">
+          <canvas id="heart" width="13" height="12"></canvas>
+          <div id="hp"></div>
+          <b id="health"></b>
+        </div>
+        <strong id="floor"></strong>
+        <div class="loot">
+          <canvas id="coin" width="12" height="12"></canvas><b id="gold"></b>
+        </div>
+      </div>
+      <div id="modal" hidden>
+        <h2></h2>
+        <p></p>
+        <div id="choices" hidden></div>
+        <button id="resume"></button>
+      </div>
+    </section>
+    <div id="skills"></div>
+    <footer>
+      <div id="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</div>
+      <div id="attack"><kbd>J</kbd> 挥剑</div>
+      <div id="dash"><kbd>Space</kbd> 冲刺</div>
+      <div id="heal"><kbd>Q</kbd> 生命药水 <span></span></div>
+      <div id="menu"><kbd>Esc</kbd> 暂停</div>
+    </footer>
+  </main>
+  <script src="art.js"></script>
+  <script src="skills.js"></script>
+  <script src="game.js"></script>
+</html>
