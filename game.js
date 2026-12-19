@@ -8,9 +8,7 @@ let hero,
   mode,
   time = 0,
   shots,
-  effects,
-  sound = true,
-  audioContext;
+  effects;
 const spots = [
   [111, 126],
   [365, 184],
@@ -20,22 +18,6 @@ const spots = [
   [275, 224],
   [240, 97],
 ];
-function tone(freq, end, duration) {
-  if (!sound || !window.AudioContext) return;
-  audioContext ??= new AudioContext();
-  const a = audioContext,
-    o = a.createOscillator(),
-    g = a.createGain(),
-    t = a.currentTime;
-  o.type = "triangle";
-  o.frequency.value = freq;
-  o.frequency.exponentialRampToValueAtTime(end, t + duration);
-  g.gain.value = 0.16;
-  g.gain.exponentialRampToValueAtTime(0.001, t + duration);
-  o.connect(g).connect(a.destination);
-  o.start();
-  o.stop(t + duration);
-}
 function hud() {
   get("hp").innerHTML = Array.from(
     { length: 10 },
@@ -48,6 +30,7 @@ function hud() {
 }
 function state(next) {
   mode = next;
+  syncAudio();
   last = performance.now();
   queued.clear();
   const data = {
@@ -157,19 +140,55 @@ get("resume").onclick = () => {
   if (mode === "pause") togglePause();
   else if (mode === "dead" || mode === "won") room(1);
 };
-get("pause").onclick = togglePause;
+get("pause").onclick = () => {
+  if (mode === "pause") unlockAudio();
+  togglePause();
+};
 get("audio").onclick = () => {
   sound = !sound;
-  get("audio").ariaLabel = sound ? "关闭音效" : "开启音效";
+  get("audio").ariaLabel = sound ? "关闭音乐和音效" : "开启音乐和音效";
+  get("audio").title = get("audio").ariaLabel;
+  if (sound) unlockAudio();
+  else syncAudio();
   get("waves").setAttribute(
     "d",
     sound ? "M16 8q4 4 0 8m3-11q7 7 0 14" : "M16 9l6 6m0-6l-6 6",
   );
   tone(540, 760, 0.13);
 };
-window.onblur = () => {
-  if (mode === "play") togglePause();
-};
+function updateFocus(active) {
+  foreground = active;
+  if (!active && mode === "play") togglePause();
+  else syncAudio();
+}
+window.onblur = () => updateFocus(false);
+window.onfocus = () => updateFocus(true);
+document.addEventListener("visibilitychange", () =>
+  updateFocus(!document.hidden && document.hasFocus()),
+);
+window.addEventListener(
+  "click",
+  (e) => {
+    if (!e.target.closest("#audio, #pause")) unlockAudio();
+  },
+  true,
+);
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (
+      !e.repeat &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      (controls.includes(e.code) ||
+        e.code.startsWith("Arrow") ||
+        e.code === "Enter")
+    )
+      unlockAudio();
+  },
+  true,
+);
 const controls = [
   "KeyW",
   "KeyA",
