@@ -1,5 +1,6 @@
 """Run with Python 3, Playwright and Chromium. The game itself has no dependencies."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -59,7 +60,7 @@ def check(page):
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM", shutil.which("chromium")) or None)
         try:
             check(browser.new_page(viewport={"width": 1280, "height": 768}))
         finally:

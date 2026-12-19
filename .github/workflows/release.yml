@@ -1,0 +1,117 @@
+name: Frostfire Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Test game and server package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Use Playwright's matching browser, even if the runner has a system Chromium.
+      CHROMIUM: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install browser for tests
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Test offline play, combat and music
+        run: python tests/overdrive.py
+      - name: Test saves on the unpacked Node server
+        run: python tests/saves.py
+      - name: Package verified commit
+        run: |
+          mkdir -p dist
+          python bundle.py dist/Frostfire-Save.html --server-zip dist/Frostfire-Server.zip
+          cd dist
+          unzip -t Frostfire-Server.zip
+          unzip -p Frostfire-Server.zip Frostfire-Save.html | cmp Frostfire-Save.html -
+          sha256sum Frostfire-Save.html Frostfire-Server.zip > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frostfire-${{ github.sha }}
+          path: |
+            dist/Frostfire-Save.html
+            dist/Frostfire-Server.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    name: Publish verified downloads
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: frostfire-release-${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frostfire-${{ github.sha }}
+          path: dist
+      - name: Verify uploads before publishing
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          tag="frostfire-${GITHUB_SHA:0:12}"
+          if ! gh release view "$tag" --json isDraft > /dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "霜火地牢 · ${GITHUB_SHA:0:8}"
+          fi
+
+          # Retry interrupted drafts, but never replace a published download.
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft)
+          if [[ "$draft" == true ]]; then
+            test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+            gh release upload "$tag" Frostfire-Save.html Frostfire-Server.zip --clobber
+          fi
+          check=$(mktemp -d)
+          gh release download "$tag" --dir "$check"
+          test "$(find "$check" -type f | wc -l)" -eq 2
+          (cd "$check" && sha256sum -c "$GITHUB_WORKSPACE/dist/SHA256SUMS")
+
+          if [[ "$draft" == true ]]; then
+            {
+              echo "提交 $GITHUB_SHA"
+              echo
+              echo '- 离线版下载 Frostfire-Save.html 后用浏览器打开。'
+              echo '- 服务器版解压 Frostfire-Server.zip 后使用 Node.js 24 运行 `node server/main.mjs`。'
+              echo
+              echo '#### SHA-256'
+              echo '```'
+              cat SHA256SUMS
+              echo '```'
+            } > "$RUNNER_TEMP/notes.md"
+            # A slower run for an older push must not displace a newer release.
+            latest=false
+            if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then
+              latest=true
+            fi
+            gh release edit "$tag" --draft=false --latest="$latest" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

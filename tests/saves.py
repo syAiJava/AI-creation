@@ -12,20 +12,30 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-CHROMIUM = os.getenv("CHROMIUM") or shutil.which("chromium")
+CHROMIUM = os.getenv("CHROMIUM", shutil.which("chromium")) or None
 EMPTY = {"version": 1, "run": None, "backup": None, "journey": None}
 
 
 def build(root):
     html = root / "Frostfire-Save.html"
-    subprocess.run([sys.executable, ROOT / "bundle.py", html], check=True)
-    shutil.copytree(ROOT / "server", root / "server")
-    shutil.copy(ROOT / "save-format.js", root)
-    return html.read_bytes()
+    package = root / "Frostfire-Server.zip"
+    subprocess.run([sys.executable, ROOT / "bundle.py", html, "--server-zip", package], check=True)
+    content = html.read_bytes()
+    html.unlink()
+    # Run the actual distributable. A missing server file must fail before release.
+    with ZipFile(package) as archive:
+        assert sorted(archive.namelist()) == [
+            html.name, "save-format.js", "server/README.md", "server/main.mjs", "server/schema.sql"
+        ]
+        archive.extractall(root)
+    assert html.read_bytes() == content
+    print("PASS exact ZIP contents and identical standalone HTML")
+    return content
 
 
 @contextmanager

@@ -15,6 +15,16 @@ node server/main.mjs
 
 **离线版** 双击 `Frostfire-Save.html` 或源码的 `index.html` 即可游玩，不依赖网络或服务端。也可运行 `python3 bundle.py 文件名.html` 生成指定名称的单文件。
 
+## GitHub 自动发版
+
+每次推送到 `main` 都会触发 [Frostfire Release](https://github.com/syAiJava/AI-creation/actions/workflows/release.yml)，以这次推送的末端提交为准。也可以在 Actions 里选中 `main` 手动重跑。
+
+1. 只读任务用 Chromium 验证离线游戏，用 Node.js 24 启动解压后的服务器并测试存档。测试失败会阻止发布。
+2. 打包后检查 ZIP 完整性及其中 HTML 与独立文件的一致性。发布任务只接收这两个文件及校验清单，无需检出或执行游戏源码。
+3. 用 GitHub 内置令牌创建草稿，回下载两份附件并核对 SHA-256，再公开为 `frostfire-<提交前12位>`。发布说明中保留完整提交和校验值。重跑同一提交会补齐中断的草稿，已公开的附件只校验、不覆盖。
+
+在 [Releases](https://github.com/syAiJava/AI-creation/releases) 查看各版本。最新下载为 [离线单文件 HTML](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Save.html) 和 [服务器 ZIP](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Server.zip)。工作流无需自配密钥，不连接 VPS，也不上传玩家存档。
+
 ## 存档和续玩
 
 - 通过游戏服务打开时，会自动连接服务器。战斗每隔约 3 秒以及升级、拾取装备、暂停、换装和强化时都会记录进度。网络中断时保留本机进度，恢复后补传。换设备前可点击顶栏的存档图标并确认「已同步」。
