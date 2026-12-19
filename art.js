@@ -1,16 +1,42 @@
 const canvas = document.querySelector("canvas"),
-  ctx = canvas.getContext("2d");
+  ctx = canvas.getContext("2d", { alpha: false });
+// Keep the 480 × 270 world grid, with half-pixel motion on large displays.
+const pixelScale = canvas.clientWidth * devicePixelRatio > 640 ? 2 : 1;
+canvas.width *= pixelScale;
+canvas.height *= pixelScale;
+ctx.scale(pixelScale, pixelScale);
+ctx.imageSmoothingEnabled = false;
+function surface(w, h) {
+  const image = document.createElement("canvas");
+  image.width = w;
+  image.height = h;
+  return image;
+}
 let c = ctx;
 const tau = Math.PI * 2;
 function box(x, y, w, h, color) {
   c.fillStyle = color;
   c.fillRect(Math.round(x), Math.round(y), w, h);
 }
+// Reuse the gradient texture even while its opacity flickers.
+const lights = new Map();
 function glow(x, y, r, rgb, a) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, "rgba(" + rgb + "," + a + ")");
-  g.addColorStop(1, "rgba(" + rgb + ",0)");
-  box(x - r, y - r, r * 2, r * 2, g);
+  const key = r + "-" + rgb;
+  let image = lights.get(key);
+  if (!image) {
+    image = surface(2 * r, 2 * r);
+    const g = image.getContext("2d");
+    const gradient = g.createRadialGradient(r, r, 0, r, r, r);
+    gradient.addColorStop(0, "rgba(" + rgb + ",1)");
+    gradient.addColorStop(1, "rgba(" + rgb + ",0)");
+    g.fillStyle = gradient;
+    g.fillRect(0, 0, 2 * r, 2 * r);
+    lights.set(key, image);
+  }
+  const alpha = c.globalAlpha;
+  c.globalAlpha = alpha * a;
+  c.drawImage(image, Math.round(x) - r, Math.round(y) - r);
+  c.globalAlpha = alpha;
 }
 function ring(x, y, r, color, width = 1, start = 0, end = tau) {
   c.strokeStyle = color;
@@ -36,22 +62,32 @@ const palette = {
   y: "#fff69a",
   o: "#c56227",
 };
+// One tiny bitmap per pose. Only the first draw interprets the palette.
+const bitmaps = new WeakMap();
+function bitmap(rows) {
+  let image = bitmaps.get(rows);
+  if (!image) {
+    image = surface(rows[0].length, rows.length);
+    const g = image.getContext("2d");
+    rows.forEach((row, y) =>
+      [...row].forEach((key, x) => {
+        if (palette[key]) {
+          g.fillStyle = palette[key];
+          g.fillRect(x, y, 1, 1);
+        }
+      }),
+    );
+    bitmaps.set(rows, image);
+  }
+  return image;
+}
 function sprite(rows, x, y, z = 1, flip = false) {
+  const image = bitmap(rows);
   c.save();
-  c.translate(Math.round(x), Math.round(y));
+  c.imageSmoothingEnabled = false;
+  c.translate(x, y);
   c.scale(flip ? -z : z, z);
-  rows.forEach((row, j) =>
-    [...row].forEach((key, i) => {
-      if (palette[key])
-        box(
-          i - Math.floor(rows[0].length / 2),
-          j - rows.length,
-          1,
-          1,
-          palette[key],
-        );
-    }),
-  );
+  c.drawImage(image, -Math.floor(image.width / 2), -image.height);
   c.restore();
 }
 const knight = [
@@ -351,7 +387,21 @@ function buildRoom(level) {
   }
   c = ctx;
 }
+// Animate flames at 18 fps independently of character motion.
+const flames = [];
 function torch(x, y, t) {
+  const frame = Math.floor(t * 18) % 36;
+  if (!flames[frame]) {
+    const target = c;
+    const image = surface(100, 100);
+    c = image.getContext("2d");
+    paintFlame(50, 50, frame / 18);
+    c = target;
+    flames[frame] = image;
+  }
+  c.drawImage(flames[frame], x - 50, y - 50);
+}
+function paintFlame(x, y, t) {
   box(x - 3, y, 6, 12, "#131220");
   box(x - 1, y, 2, 10, "#9d5939");
   box(x - 5, y, 10, 4, "#121525");

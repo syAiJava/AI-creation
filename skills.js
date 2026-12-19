@@ -109,16 +109,22 @@ function resetSkills(n) {
 function showCooldowns() {
   skills.forEach((s, i) => {
     const t = cooldowns[i];
-    s.button.style.setProperty("--charge", 100 * (1 - t / s.cd) + "%");
+
     const output = s.button.querySelector("output");
     const label = t > 0 ? (Math.ceil(t * 10) / 10).toFixed(1) + "s" : "就绪";
-    if (output.textContent !== label) output.textContent = label;
+    if (output.textContent !== label) {
+      output.textContent = label;
+      s.button.style.setProperty("--charge", 100 * (1 - t / s.cd) + "%");
+    }
     s.button.classList.toggle("charging", t > 0);
-    s.button.disabled = !["play", "ready"].includes(mode) || t > 0;
+    const disabled = (mode !== "play" && mode !== "ready") || t > 0;
+    if (s.button.disabled !== disabled) s.button.disabled = disabled;
   });
 }
 function cast(i) {
   if (cooldowns[i] > 0) return;
+  hero.castTime = 0.28;
+  hero.castColor = skills[i].color;
   cooldowns[i] = skills[i].cd;
   const { x, y } = hero;
   if (i === 0) {
@@ -153,10 +159,10 @@ function cast(i) {
 }
 function tickSkills(dt) {
   hero.shield = Math.max(0, hero.shield - dt);
-  cooldowns = cooldowns.map((t) => Math.max(0, t - dt));
+  for (let i = 0; i < cooldowns.length; i++)
+    cooldowns[i] = Math.max(0, cooldowns[i] - dt);
   for (const s of spells) s.life -= dt;
-  spells = spells.filter((s) => s.life > 0);
-  showCooldowns();
+  if (spells.length) spells = spells.filter((s) => s.life > 0);
 }
 function drawMagic() {
   c.save();

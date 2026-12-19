@@ -1,5 +1,7 @@
 const get = (id) => document.getElementById(id),
   keys = new Set();
+const queued = new Map();
+const bufferWindow = 0.12;
 let hero,
   foes,
   level,
@@ -46,6 +48,8 @@ function hud() {
 }
 function state(next) {
   mode = next;
+  last = performance.now();
+  queued.clear();
   const data = {
     pause: [
       "已暂停",
@@ -89,6 +93,7 @@ function state(next) {
 }
 function room(n) {
   level = n;
+  keys.clear();
   buildRoom(n);
   effects = [];
   shots = [];
@@ -105,6 +110,14 @@ function room(n) {
     dash: 0,
     cool: 0,
     face: 1,
+    stride: 0,
+    run: 0,
+    lean: 0,
+    trail: [],
+    trailTimer: 0,
+    slash: 1,
+    attackFace: 1,
+    castTime: 0,
   };
   foes = spots.slice(0, [4, 6, 7][n - 1]).map(([x, y], i) => {
     let boss = i === 6,
@@ -124,6 +137,7 @@ function room(n) {
       rest: 0,
       hit: 0,
       phase: i * 7,
+      motion: i * 7,
       shotDelay: 1.5,
     };
   });
@@ -167,12 +181,31 @@ const controls = [
   "Escape",
   ...skills.map((s) => "Key" + s.key),
 ];
-function press(key) {
+function press(key, buffered = false) {
   if (mode === "ready" && key !== "KeyQ") state("play");
   if (mode !== "play") return;
   const skill = skills.findIndex((s) => "Key" + s.key === key);
+  const wait =
+    skill >= 0
+      ? cooldowns[skill]
+      : key === "Space"
+        ? hero.cool
+        : key === "KeyJ"
+          ? hero.delay
+          : 0;
+  if (
+    !buffered &&
+    (key === "KeyJ" ||
+      key.startsWith("Arrow") ||
+      ["KeyA", "KeyW", "KeyS", "KeyD"].includes(key))
+  )
+    keys.add(key);
+  if (wait > 0) {
+    if (wait <= bufferWindow) queued.set(key, bufferWindow);
+    return;
+  }
+  queued.delete(key);
   if (skill >= 0) return cast(skill);
-  keys.add(key);
   if (key === "KeyQ" && hero.potions && hero.hp < 10) {
     hero.potions--;
     hero.hp = Math.min(10, hero.hp + 5);
@@ -184,7 +217,10 @@ function press(key) {
     const [x, y] = direction();
     hero.dx = x || (!y ? hero.face : 0);
     hero.dy = y;
+    if (x) hero.face = Math.sign(x);
     hero.dash = 0.16;
+    hero.trailTimer = 0;
+    hero.trail.length = 0;
     hero.cool = 1.1;
     hero.hit = Math.max(0.23, hero.hit);
     tone(420, 40, 0.18);
@@ -192,6 +228,7 @@ function press(key) {
   if (key === "KeyJ") strike();
 }
 window.onkeydown = (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (mode === "clear") {
     if (!e.repeat && /^Digit[123]$/.test(e.code))
       upgrade(Number(e.code.slice(-1)) - 1);
@@ -248,7 +285,8 @@ function bound(o) {
 }
 function strike() {
   if (hero.delay > 0) return;
-  hero.swing = 0.21;
+  hero.slash = hero.delay > -0.22 ? -hero.slash : 1;
+  hero.swing = 0.29;
   hero.delay = 0.34;
   tone(740, 60, 0.15);
   let nearest = Infinity;
@@ -268,6 +306,7 @@ function strike() {
       bound(f);
     }
   }
+  hero.attackFace = hero.face;
   finishHits();
 }
 function hitFoe(f, amount, color) {
@@ -306,12 +345,46 @@ function damage(amount) {
 function update(dt) {
   tickSkills(dt);
   const h = hero;
-  for (let key of ["hit", "swing", "delay", "dash", "cool"]) h[key] -= dt;
-  let [x, y] = direction();
-  if (x) h.face = Math.sign(x);
-  h.walk = !!(x || y);
-  h.x += (h.dash > 0 ? h.dx * 440 : x * 110) * dt;
-  h.y += (h.dash > 0 ? h.dy * 440 : y * 110) * dt;
+  h.hit -= dt;
+  h.swing -= dt;
+  h.delay -= dt;
+  h.cool -= dt;
+  h.castTime -= dt;
+  for (const [key, remaining] of queued) {
+    const skill = skills.findIndex((s) => "Key" + s.key === key);
+    const wait =
+      skill >= 0 ? cooldowns[skill] : key === "Space" ? h.cool : h.delay;
+    if (wait <= 0) press(key, true);
+    else if (remaining <= dt) queued.delete(key);
+    else queued.set(key, remaining - dt);
+    if (mode !== "play") return;
+  }
+  const [x, y] = direction();
+  const moving = !!(x || y);
+  // Ease the pose only. Movement and direction changes take effect immediately.
+  h.run += ((moving ? 1 : 0) - h.run) * Math.min(1, dt * 21);
+  h.lean += (x - h.lean) * Math.min(1, dt * 18);
+  h.stride += dt * 19 * h.run;
+  for (const echo of h.trail) echo.life -= dt;
+  while (h.trail.length && h.trail[0].life <= 0) h.trail.shift();
+  const dashTime = Math.min(dt, h.dash);
+  if (dashTime > 0) {
+    h.trailTimer -= dt;
+    if (h.trailTimer <= 0) {
+      h.trail.push({ x: h.x, y: h.y, face: h.face, life: 0.135 });
+      h.trailTimer += 0.022;
+    }
+    // Integrate the dash curve instead of dropping its final partial frame.
+    const u = h.dash / 0.16,
+      v = (h.dash - dashTime) / 0.16;
+    const shift = 70.4 * (u - v) * (0.32 + 0.68 * (u + v));
+    h.x += h.dx * shift;
+    h.y += h.dy * shift;
+    h.dash -= dashTime;
+  }
+  if (x && h.dash <= 0) h.face = Math.sign(x);
+  h.x += x * 110 * (dt - dashTime);
+  h.y += y * 110 * (dt - dashTime);
   bound(h);
   if (keys.has("KeyJ")) strike();
   if (mode !== "play") return;
@@ -321,6 +394,7 @@ function update(dt) {
       f.freeze -= dt;
       continue;
     }
+    f.motion += dt;
     f.rest -= dt;
     const d = distance(h, f) || 0.01;
     if ((f.boss || (f.fly && level > 1)) && (f.shotDelay -= dt) <= 0) {
@@ -374,6 +448,7 @@ function update(dt) {
     return s.x > 20 && s.x < 460 && s.y > 64 && s.y < 252;
   });
   for (const e of effects) {
+    e.vy += dt * 160;
     e.x += dt * e.vx;
     e.y += dt * e.vy;
     e.life -= dt;
@@ -386,51 +461,125 @@ function shadow(x, y, r) {
   c.ellipse(x, y, r, 5, 0, 0, tau);
   c.fill();
 }
+const crown = ["g...g...g", "gg.gyg.gg", "gyyyyyyyg", "ogggggggo"];
+const torso = knight.slice(0, -2);
+const foot = ["kkkk", "ksbk", "kkkk"];
+const wing = bat.map((row) => row.slice(0, 5));
+const batHead = bat.map((row) => row.slice(5, 14));
 function drawFoe(f) {
-  let { x, y, boss, fly } = f;
-  shadow(x, y + 12, boss ? 25 : 15);
-  let bob = Math.sin(time * (fly ? 6 : 3) + f.phase);
-  if (f.hit > 0) c.filter = "brightness(2)";
-  if (boss) {
-    glow(x, y, 45, "235,44,104", 0.5);
-    sprite(slime, x, y + 12, 4);
-    sprite(skull, x, y - 4, 3);
-    sprite(["g...g...g", "gg.gyg.gg", "gyyyyyyyg", "ogggggggo"], x, y - 26, 3);
-  } else if (fly) {
-    c.save();
-    c.translate(Math.round(x), Math.round(y + 4 + bob * 3));
-    c.scale(1, 1 + bob * 0.13);
-    sprite(bat, 0, 0, 2);
-    c.restore();
-  } else sprite(slime, x, y + 11 + 2 * bob, 2);
-  c.filter = "none";
+  const { x, y, boss, fly, motion } = f;
+  const beat = Math.sin(motion * 14);
+  const wind = Math.min(1, f.wind * 5);
+  const recoil = Math.max(0, f.hit / 0.12);
+  const hop = Math.max(0, Math.sin(motion * 7)) * (1 - wind);
+  shadow(x, y + 12, boss ? 25 : 15 - hop * 2);
+  c.save();
+  c.translate(x, y + 12);
+  if (fly) {
+    c.translate(0, -8 + Math.sin(motion * 7) * 3 + recoil * 3);
+    for (const side of [-1, 1]) {
+      c.save();
+      c.scale(side, 1);
+      c.translate(-6, -10);
+      c.rotate(beat * 0.62);
+      sprite(wing, -5, 10, 2);
+      c.restore();
+    }
+    sprite(batHead, 0, 0, 2);
+  } else {
+    const squash =
+      0.11 * wind + 0.16 * recoil - 0.07 * hop + 0.025 * Math.cos(motion * 7);
+    c.translate(0, -hop * (boss ? 2 : 5));
+    c.scale(1 + squash, 1 - squash);
+    if (boss) glow(0, -12, 45, "235,44,104", 0.5);
+    sprite(slime, 0, 0, boss ? 4 : 2);
+    if (boss) {
+      sprite(skull, 0, -16, 3);
+      sprite(crown, 0, -38 + 2 * Math.sin(motion * 5), 3);
+    }
+  }
+  c.restore();
+  if (recoil > 0) glow(x, y, boss ? 34 : 21, "255,222,252", recoil * 0.92);
   if (f.hp < f.max || boss) {
-    let w = boss ? 54 : 24,
-      top = y - (boss ? 45 : 22);
+    const w = boss ? 54 : 24,
+      top = y - (boss ? 48 : 26);
     box(x - w / 2 - 1, top - 1, w + 2, 5, "#090919");
     box(x - w / 2, top, Math.ceil((w * f.hp) / f.max), 3, "#f85676");
   }
 }
+function drawSword(h) {
+  const t = 1 - Math.max(0, h.swing) / 0.29;
+  const progress = 1 - (1 - Math.min(1, t / 0.65)) ** 2;
+  const angle = h.slash * (progress - 0.5) * 2.85;
+  const recover = Math.max(0, (t - 0.65) / 0.35);
+  const blend = recover * recover * (3 - 2 * recover);
+  const reach = Math.sin(progress * Math.PI);
+  c.save();
+  c.translate(
+    12 + 4 * reach + blend,
+    7 * Math.sin(angle) * (1 - blend) + 6 * blend,
+  );
+  c.rotate((angle + Math.PI / 2) * (1 - blend) + 0.41 * blend);
+  sprite(blade, 0, 5, 2);
+  c.restore();
+  if (t >= 0.8) return;
+  c.save();
+  c.scale(1, h.slash);
+  const tip = (progress - 0.5) * 2.85;
+  c.translate(9, 0);
+  c.globalAlpha *= Math.min(1, (0.8 - t) * 4);
+  const tail = Math.min(1.9, progress * 2.85);
+  ring(0, 0, 31, "#1e90ff66", 10, tip - tail, tip);
+  ring(0, 0, 33, "#59f7ffcc", 5, tip - tail * 0.78, tip);
+  ring(0, 0, 35, "#edffff", 2, tip - tail * 0.6, tip);
+  c.restore();
+}
 function drawHero() {
   const h = hero,
     { x, y } = h;
+  const dash = h.dash / 0.16;
+  const stride = Math.sin(h.stride) * h.run;
+  const bob =
+    Math.sin(time * 3) * (1 - h.run) - Math.abs(stride) * 2 + dash * 3;
+  const face = h.swing > 0.08 ? h.attackFace : h.face;
   shadow(x, y + 15, 18);
+  for (const echo of h.trail) {
+    c.globalAlpha = (0.42 * echo.life) / 0.135;
+    sprite(knight, echo.x, echo.y + 16, 2, echo.face < 0);
+    glow(echo.x, echo.y, 24, "40,214,255", 0.8);
+  }
+  c.globalAlpha = 1;
   glow(x, y, 40, "39,207,255", 0.25);
   if (h.cool > 0) ring(x, y, 24, "#67faff", 2, 0, tau * (1 - h.cool / 1.1));
-  if (h.hit > 0 && Math.floor(time * 13) % 2) c.globalAlpha = 0.58;
-  let bob = Math.sin(time * (h.walk ? 21 : 3)) * (h.walk ? 2 : 1);
-  sprite(knight, x, y + 16 + bob, 2, h.face < 0);
   c.save();
-  c.translate(Math.round(x + 13 * h.face), Math.round(y + 9 + bob));
-  c.scale(h.face, 1);
-  c.rotate(h.swing > 0 ? 1.9 - h.swing * 12 : 0.41);
-  sprite(blade, 0, 5, 2);
+  c.translate(x, y);
+  c.scale(face, 1);
+  if (h.hit > 0 && !dash) c.globalAlpha = 0.8 + 0.19 * Math.cos(h.hit * 34);
+  for (const side of [-1, 1]) {
+    const step = side * stride;
+    sprite(foot, side * 5 + step * 3 - dash * 4, 16 - Math.max(0, step) * 4, 2);
+  }
+  c.translate(0, 9 + bob);
+  c.rotate(0.1 * h.lean * face + 0.23 * dash);
+  // Scarf streams behind the shoulder while the boots follow the stride.
+  for (let i = 0; i < 7; i++) {
+    const offset = 2 * Math.sin(time * 10 - i * 0.9);
+    box(-8 - 2 * i, -10 + offset - i * dash, 3, 4, "#127da5");
+    box(-8 - 2 * i, -11 + offset - i * dash, 3, 2, "#48e3fa");
+  }
+  sprite(torso, 0, 3, 2);
+  c.translate(0, -6);
+  drawSword(h);
   c.restore();
-  c.globalAlpha = 1;
-  if (h.swing > 0) {
-    let a = (1 - h.swing / 0.21) * tau;
-    ring(x, y, 39, "#5dfaff77", 9, a - 4, a);
-    ring(x, y, 43, "#d9ffff", 2, a - 3, a);
+  if (h.castTime > 0) {
+    c.save();
+    c.globalAlpha = h.castTime / 0.28;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8 + time * 4;
+      const r = 20 + (0.28 - h.castTime) * 70;
+      box(x + r * Math.cos(a), y + r * Math.sin(a), 3, 3, h.castColor);
+    }
+    c.restore();
   }
 }
 function render() {
@@ -464,17 +613,32 @@ function render() {
     box(s.x - 4, s.y - 4, 8, 8, "#fc285d");
     box(s.x - 2, s.y - 2, 4, 4, "#fff58f");
   }
-  for (const e of effects) box(e.x, e.y, 2, 2, e.color);
+  for (const e of effects) {
+    c.globalAlpha = Math.min(1, e.life * 9);
+    box(e.x, e.y, 2, 2, e.color);
+  }
+  c.globalAlpha = 1;
 }
+
+// Split long frames so collision checks and cooldowns stay accurate even on slow displays.
+let last = performance.now();
 setupSkills();
 room(1);
-let last = performance.now();
+render();
+function advance(elapsed) {
+  time += elapsed;
+  if (mode !== "play") return;
+  const steps = Math.ceil(elapsed * 120);
+  for (let i = 0; i < steps && mode === "play"; i++) update(elapsed / steps);
+}
 function frame(now) {
-  let dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
-  if (mode === "ready" || mode === "play") time += dt;
-  if (mode === "play") update(dt);
-  render();
+  if (mode === "ready" || mode === "play") {
+    advance(dt);
+    if (mode === "play") showCooldowns();
+    render();
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
