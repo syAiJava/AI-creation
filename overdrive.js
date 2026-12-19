@@ -72,6 +72,12 @@ function swapMode(arena) {
   else expeditionMode = save;
   const restore = arena ? arenaMode : expeditionMode;
   inHorde = arena;
+  // One backing pixel per arena pixel avoids rescaling hundreds of moving
+  // sprites. Restore the expedition's original high-DPI grid on return.
+  canvas.width = arena ? 640 : 480 * pixelScale;
+  canvas.height = arena ? 360 : 270 * pixelScale;
+  ctx.scale(canvas.width / 480, canvas.width / 480);
+  ctx.imageSmoothingEnabled = false;
   keys.clear();
   resetPointer();
   document
@@ -121,7 +127,7 @@ function startHorde() {
   if (mode === "ready") state("play");
 }
 function toggleCheat() {
-  if (mode === "dead") return;
+  if (!inHorde || mode === "dead") return;
   const r = horde;
   r.cheat = !r.cheat;
   if (r.cheat) {
@@ -149,6 +155,7 @@ function chooseWeapon(i) {
   updateBattleUI();
 }
 function action(key) {
+  if (!inHorde) return;
   startHorde();
   if (mode !== "play") return;
   castHorde(horde, key);
@@ -266,12 +273,14 @@ function setLabel(el, label) {
   if (el.textContent !== text) el.textContent = text;
 }
 function meter(id, value) {
-  const property = "scaleX(" + Math.max(0, Math.min(1, value)).toFixed(3) + ")";
+  const property =
+    "scaleX(" + Math.round(Math.max(0, Math.min(1, value)) * 1000) / 1000 + ")";
   const el = get(id);
   if (el.style.transform !== property) el.style.transform = property;
 }
 function updateBattleUI() {
   const r = horde;
+  r.nextHud = r.age + 0.05;
   const ready = mode === "ready",
     ended = mode === "dead";
   if (!ready && mode !== "play") resetPointer();

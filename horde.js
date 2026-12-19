@@ -65,6 +65,8 @@ function makeBattle(cheat = true, weapon = 0) {
     xp: 0,
     need: 86,
     charge: cheat ? 100 : 0,
+    detonating: false,
+    nextHud: 0,
     quake: 0,
     flash: 0,
     chime: 0,
@@ -133,6 +135,7 @@ function addMob(r, x, y, rush = false) {
     hit: 0,
     freeze: 0,
     contact: 0,
+    mark: 0,
     speed:
       (rush ? 158 : elite ? 48 : (type === 2 ? 88 : 60) + Math.random() * 33) +
       Math.min(42, (r.wave - 1) * 4),
@@ -211,7 +214,7 @@ function novaEffect(r, x, y, radius, color, kind = "wave", duration = 0.36) {
   r.effects.push({ x, y, radius, color, kind, life: duration, duration });
 }
 function sparks(r, x, y, color, n) {
-  for (let i = 0; i < n && r.particles.length < 420; i++) {
+  for (let i = 0; i < n && r.particles.length < 240; i++) {
     const a = Math.random() * tau,
       speed = 40 + Math.random() * 100;
     r.particles.push({
@@ -283,11 +286,15 @@ function collect(r, n) {
     r.need = Math.min(1250, r.need + 62);
     if (r.level % 3 === 0) r.hero.hp = Math.min(10, r.hero.hp + 1);
     const perk =
-      r.level <= 16
-        ? ["武器强化", "攻击加速", "剑阵扩张", "火力提升"][r.level % 4]
-        : r.level <= 20
-          ? "武器强化"
-          : "怒气补给";
+      r.level > 20
+        ? "怒气补给"
+        : r.level <= 11 && r.level % 4 === 3
+          ? "剑阵扩张"
+          : r.level <= 16 && r.level % 4 === 0
+            ? "武器进阶"
+            : r.level <= 16 && r.level % 4 === 1
+              ? "攻击加速"
+              : "火力提升";
     r.charge = Math.min(100, r.charge + 8);
     banner(r, "Lv." + r.level + "  " + perk, "#8dffcb", 0, 1.12);
     novaEffect(r, 0, 0, 51, "#b2ffbc", "level", 0.46);

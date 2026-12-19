@@ -70,8 +70,9 @@ function mobFrame(type, elite, pose, lit) {
   const flap = type === 2;
   const lift = [0, 2, 3, 1][pose];
   const top = 34 - h - lift - (flap ? 3 : 0);
-  const image = surface(50, 50);
+  const image = elite ? surface(50, 50) : surface(32, 32);
   const p = image.getContext("2d");
+  if (!elite) p.translate(-9, -9);
   p.imageSmoothingEnabled = false;
   if (flap) {
     const batMap = bitmap(rows);
@@ -371,7 +372,8 @@ function drawMobGroup(r) {
       if (f.shot < 0.4) ring(f.x, f.y, 16 + f.shot * 11, "#ff6551", 1.5);
     }
     const img = mobFrame(f.type, f.elite, pose, f.hit > 0);
-    c.drawImage(img, Math.round(f.x - 25), Math.round(f.y - 25));
+    const offset = img.width / 2;
+    c.drawImage(img, Math.round(f.x) - offset, Math.round(f.y) - offset);
     if (still) {
       box(f.x - 9, f.y - 10, 18, 19, "#64f6ff66");
       box(f.x - 9, f.y - 10, 18, 2, "#bcffff");
@@ -450,13 +452,37 @@ function drawMissiles(r) {
     box(d.x - 1, d.y - 6, 2, 12, "#ff6871");
   }
   for (const b of r.bolts) {
-    glow(b.x, b.y, 13, "255,38,72", 0.87);
-    disc(b.x, b.y, 5, 5, "#7c0d37");
-    disc(b.x, b.y, 4, 4, "#ff264a");
-    box(b.x - 2, b.y - 2, 4, 4, "#fff4a6");
+    if (Math.abs(b.x) > 333 || Math.abs(b.y) > 193) continue;
+    glow(b.x, b.y, 13, "255,38,72", 0.88);
+    c.drawImage(enemyOrb, Math.round(b.x) - 5, Math.round(b.y) - 5);
   }
 }
+// Reuse the same short burst animations across hundreds of impacts. Only
+// small fixed-radius effects enter the cache. Large spells stay procedural.
+const burstFrames = new Map();
 function drawBattleEffect(e) {
+  if (e.kind !== "burst" || e.radius > 46) return paintEffect(e);
+  if (Math.abs(e.x) > 373 || Math.abs(e.y) > 233) return;
+  const frame = Math.min(15, Math.floor(16 * (1 - e.life / e.duration)));
+  const key = e.color + "-" + e.radius + "-" + frame;
+  let image = burstFrames.get(key);
+  if (!image) {
+    image = surface(106, 106);
+    const prev = c;
+    c = image.getContext("2d");
+    paintEffect({
+      ...e,
+      x: 53,
+      y: 53,
+      life: 1 - (frame + 0.5) / 16,
+      duration: 1,
+    });
+    c = prev;
+    burstFrames.set(key, image);
+  }
+  c.drawImage(image, Math.round(e.x) - 53, Math.round(e.y) - 53);
+}
+function paintEffect(e) {
   const t = 1 - e.life / e.duration,
     q = 1 - (1 - t) ** 2;
   const radius = (e.radius || 0) * q;
@@ -516,6 +542,39 @@ function drawBattleEffect(e) {
   }
   c.restore();
 }
+const enemyOrb = bitmap([
+  "...xxxxx...",
+  "..xrrrrrx..",
+  ".xrrrrrrrx.",
+  "xrrryyyrrrx",
+  "xrrywwwyrrx",
+  "xrrywwwyrrx",
+  "xrrywwwyrrx",
+  "xrrryyyrrrx",
+  ".xrrrrrrrx.",
+  "..xrrrrrx..",
+  "...xxxxx...",
+]);
+const smallGem = bitmap([
+  "..h..",
+  ".eah.",
+  ".aww.",
+  "eaaee",
+  ".eee.",
+  ".efe.",
+  "..f..",
+]);
+const bigGem = bitmap([
+  "....y....",
+  "...yyg...",
+  "..ywwyg..",
+  ".yywwygg.",
+  "gyyyyyggo",
+  ".gyyyggo.",
+  "..gyggo..",
+  "...ggo...",
+  "....o....",
+]);
 function drawHorde(r) {
   c.save();
   c.scale(0.75, 0.75);
@@ -527,19 +586,17 @@ function drawHorde(r) {
       Math.cos(r.age * 144) * r.quake * 7,
     );
   for (const g of r.gems) {
-    const large = g.value > 1;
-    c.fillStyle = large ? "#ffb331" : "#43eab5";
-    c.beginPath();
-    const s = large ? 4 : 2.5;
-    c.moveTo(g.x - s, g.y);
-    c.lineTo(g.x, g.y - 1.5 * s);
-    c.lineTo(g.x + s, g.y);
-    c.lineTo(g.x, g.y + 1.5 * s);
-    c.fill();
-    box(g.x - 1, g.y - 1, 2, 2, "#f8ffef");
+    if (Math.abs(g.x) > 325 || Math.abs(g.y) > 187) continue;
+    const gem = g.value > 1 ? bigGem : smallGem;
+    c.drawImage(
+      gem,
+      Math.round(g.x) - Math.floor(gem.width / 2),
+      Math.round(g.y) - Math.floor(gem.height / 2),
+    );
   }
   drawMobGroup(r);
   for (const o of r.particles) {
+    if (Math.abs(o.x) > 323 || Math.abs(o.y) > 183) continue;
     box(o.x, o.y, o.life > 0.14 ? 3 : 1, o.life > 0.14 ? 3 : 1, o.color);
   }
   for (const e of r.effects) drawBattleEffect(e);

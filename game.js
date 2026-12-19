@@ -637,8 +637,8 @@ function frame(now) {
   if (mode === "ready" || mode === "play") {
     advance(dt);
     if (mode === "play") {
-      if (inHorde) updateBattleUI();
-      else showCooldowns();
+      if (!inHorde) showCooldowns();
+      else if (horde.age >= horde.nextHud) updateBattleUI();
     }
     needsRedraw = true;
   }
