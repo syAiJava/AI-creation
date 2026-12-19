@@ -13,4 +13,4 @@ def inline(match):
 if __name__ == '__main__':
     html = (root / 'index.html').read_text(encoding='utf-8')
     result = re.sub(r'<link rel="stylesheet" href="([^"]+)"\s*/?>|<script src="([^"]+)"></script>', inline, html)
-    Path(sys.argv[1] if len(sys.argv)>1 else 'Frostfire-Overdrive.html').write_text(result, encoding='utf-8')
+    Path(sys.argv[1] if len(sys.argv)>1 else 'Frostfire-Loot.html').write_text(result, encoding='utf-8')

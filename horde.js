@@ -70,6 +70,7 @@ function makeBattle(cheat = true, weapon = 0) {
     charge: cheat ? 100 : 0,
     detonating: false,
     nextHud: 0,
+    crits: 0,
     quake: 0,
     flash: 0,
     chime: 0,
@@ -79,7 +80,7 @@ function makeBattle(cheat = true, weapon = 0) {
     hero: {
       x: 0,
       y: 0,
-      hp: 10,
+      hp: 100,
       face: 1,
       attackFace: 1,
       slash: 1,
@@ -96,7 +97,7 @@ function makeBattle(cheat = true, weapon = 0) {
       castTime: 0,
       shield: 0,
     },
-    cds: { KeyJ: 0, Space: 0, KeyK: 0, KeyL: 0, KeyR: 0 },
+    cds: { KeyF: 0, KeyJ: 0, Space: 0, KeyK: 0, KeyL: 0, KeyR: 0 },
     mobs: [],
     blades: [],
     meteors: [],
@@ -106,6 +107,7 @@ function makeBattle(cheat = true, weapon = 0) {
     gems: [],
     effects: [],
   };
+  initLoot(r);
   // Scatter a real first wave, with an open circle around the player.
   for (let y = -170; y <= 170; y += 27)
     for (let x = -307; x <= 307; x += 30) {
@@ -201,7 +203,8 @@ function waveStep(r, dt) {
       0,
       1,
     );
-    b.hp = b.max = 286 + Math.min(390, (r.wave - 1) * 57);
+    b.hp = b.max =
+      (286 + Math.min(390, (r.wave - 1) * 57)) * (1 + 0.018 * (r.level - 1));
     b.contact = 0;
     b.shot = 1.05;
     b.turn = 0;
@@ -239,7 +242,7 @@ function finishBoss(r, f) {
   r.raid = r.age + 5.5;
   r.chest = null;
   r.nextChest = r.age + 6.8;
-  r.hero.hp = Math.min(10, r.hero.hp + 3);
+  r.hero.hp = Math.min(r.stats.health, r.hero.hp + 30);
   r.hero.shield = Math.max(1.8, r.hero.shield);
   r.charge = 100;
   r.fury = 4;
@@ -253,8 +256,15 @@ function finishBoss(r, f) {
 }
 function hurtMob(r, f, damage, color) {
   if (f.hp <= 0) return;
-  const bonus = 1 + Math.min(0.65, (r.level - 1) * 0.035);
-  f.hp -= damage * bonus * (r.cheat ? 1.6 : 1);
+  const critical = Math.random() * 100 < r.stats.crit;
+  const hit =
+    ((damage * r.stats.attack) / 100) *
+    (critical ? r.stats.critPower / 100 : 1);
+  f.hp -= hit;
+  if (critical) {
+    r.crits++;
+    if (f.boss || f.elite) sparks(r, f.x, f.y, "#fff692", 3);
+  }
   f.hit = 0.09;
   if (f.hp > 0) return;
   r.kills++;
@@ -263,13 +273,17 @@ function hurtMob(r, f, damage, color) {
   r.streak = comboTime;
   const value = f.boss ? 40 : f.elite ? 6 : 1;
   if (!r.detonating)
-    r.charge = Math.min(100, r.charge + value * (r.cheat ? 0.215 : 0.263));
+    r.charge = Math.min(
+      100,
+      r.charge + value * (r.cheat ? 0.215 : 0.263) * (r.buffs.ward ? 2 : 1),
+    );
   if (r.combo >= r.nextFury && r.fury <= 0) {
     r.nextFury = r.combo + 1350;
     r.fury = 3.1;
     banner(r, "狂热！三系齐射", "#ffe287", 2);
     tone(580, 1150, 0.25);
   }
+  dropLoot(r, f);
   if (f.boss) finishBoss(r, f);
   if (f.elite || f.boss) {
     novaEffect(r, f.x, f.y, f.boss ? 91 : 32, "#ffcf65", "burst");
@@ -291,27 +305,35 @@ function collect(r, n) {
     r.xp -= r.need;
     r.level++;
     r.need = Math.min(1250, r.need + 62);
-    if (r.level % 3 === 0) r.hero.hp = Math.min(10, r.hero.hp + 1);
+    refreshStats(r, true);
+    r.statTime = 1.7;
     const perk =
-      r.level > 20
-        ? "怒气补给"
-        : r.level <= 11 && r.level % 4 === 3
-          ? "剑阵扩张"
-          : r.level <= 16 && r.level % 4 === 0
-            ? "武器进阶"
-            : r.level <= 16 && r.level % 4 === 1
-              ? "攻击加速"
-              : "火力提升";
+      r.level <= 11 && r.level % 4 === 3
+        ? "剑阵扩张"
+        : r.level <= 16 && r.level % 4 === 0
+          ? "武器进阶"
+          : "";
     r.charge = Math.min(100, r.charge + 8);
-    banner(r, "Lv." + r.level + "  " + perk, "#8dffcb", 0, 1.12);
+    if (perk) banner(r, "Lv." + r.level + "  " + perk, "#8dffcb", 0, 1.12);
     novaEffect(r, 0, 0, 51, "#b2ffbc", "level", 0.46);
     tone(690, 1060, 0.14, 0.091);
   }
 }
 function heroDamage(r, amount) {
   const h = r.hero;
-  if (r.cheat || h.hit > 0 || h.shield > 0 || h.dash > 0 || h.hp <= 0) return;
-  h.hp = Math.max(0, h.hp - amount);
+  if (
+    r.cheat ||
+    r.buffs.ward ||
+    h.hit > 0 ||
+    h.shield > 0 ||
+    h.dash > 0 ||
+    h.hp <= 0
+  )
+    return;
+  const loss = Math.round(
+    amount * (10 + 2 * (r.wave - 1)) * (1 - r.stats.armor / 100),
+  );
+  h.hp = Math.max(0, h.hp - loss);
   h.hit = 0.74;
   r.quake = 0.125;
   tone(190, 47, 0.19);
@@ -426,13 +448,12 @@ function autoFire(r, dt) {
     volley(r, 0);
     volley(r, 1);
     volley(r, 2);
-    r.fire += 0.37;
+    r.fire += Math.max(0.24, 0.38 / (1 + r.stats.rate / 100));
   } else {
     volley(r, r.weapon);
     r.fire +=
-      [0.235, 0.326, 0.43][r.weapon] *
-      (r.cheat ? 1 : 1.15) *
-      Math.max(0.74, 1 - (r.level - 1) * 0.016);
+      ([0.235, 0.326, 0.43][r.weapon] * (r.cheat ? 1 : 1.15)) /
+      (1 + r.stats.rate / 100);
   }
 }
 function orbitCount(r) {
@@ -444,19 +465,37 @@ function orbitRadius(r) {
 function castHorde(r, key) {
   const h = r.hero;
   if (r.cds[key] > 0) return;
+  if (key === "KeyF") {
+    if (!r.loot.length && !r.chest) {
+      banner(r, "暂无掉落可拾取", "#b4dbf8", 1, 1);
+      return;
+    }
+    for (const o of r.loot) o.pulling = true;
+    if (r.chest) r.chest.pulling = true;
+    r.cds.KeyF = 5;
+    novaEffect(r, 0, 0, 87, "#ffda85", "level", 0.32);
+    tone(292, 683, 0.23, 0.08);
+    return;
+  }
   if (key === "Space") {
     const [x, y] = steerHorde();
     h.dx = x || (!y ? h.face : 0);
     h.dy = y;
     h.dash = 0.16;
-    h.cool = h.coolMax = r.cds.Space = r.cheat ? 0.48 : 1;
+    h.cool =
+      h.coolMax =
+      r.cds.Space =
+        (r.cheat ? 0.48 : 1) * (1 - r.stats.haste / 100);
     h.trailTimer = 0;
     h.trail.length = 0;
     tone(430, 57, 0.135);
     return;
   }
   if (key === "KeyJ") {
-    r.cds.KeyJ = r.cheat ? 0.31 : 0.48;
+    r.cds.KeyJ = Math.max(
+      0.21,
+      (r.cheat ? 0.31 : 0.48) / (1 + r.stats.rate / 100),
+    );
     h.swing = 0.29;
     h.attackFace = h.face;
     h.slash = -h.slash;
@@ -486,7 +525,7 @@ function castHorde(r, key) {
   }
   const skill = skills.find((s) => "Key" + s.key === key);
   if (!skill) return;
-  r.cds[key] = skill.cd * (r.cheat ? 0.45 : 1);
+  r.cds[key] = skill.cd * (r.cheat ? 0.45 : 1) * (1 - r.stats.haste / 100);
   h.castColor = skill.color;
   h.castTime = 0.28;
   if (key === "KeyK") {
@@ -650,7 +689,7 @@ function stepShots(r, dt) {
 function moveKnight(r, dt) {
   const h = r.hero;
   const [dx, dy] = steerHorde();
-  const speed = r.cheat ? 160 : 140;
+  const speed = (r.cheat ? 160 : 140) * (1 + r.stats.speed / 100);
   const dash = h.dash > 0;
   const x = dash ? h.dx * 670 : dx * speed,
     y = dash ? h.dy * 670 : dy * speed;
@@ -662,7 +701,10 @@ function moveKnight(r, dt) {
   h.swing = Math.max(0, h.swing - dt);
   h.shield = Math.max(0, h.shield - dt);
   h.castTime = Math.max(0, h.castTime - dt);
-  for (const k in r.cds) r.cds[k] = Math.max(0, r.cds[k] - dt);
+  for (const k in r.cds) {
+    const accelerated = r.buffs.frost && k !== "KeyF" && k !== "KeyJ";
+    r.cds[k] = Math.max(0, r.cds[k] - dt * (accelerated ? 2 : 1));
+  }
   h.cool = r.cds.Space;
   if (dash && (h.trailTimer -= dt) <= 0) {
     h.trail.push({ x: 0, y: 0, life: 0.135, face: h.face });
@@ -672,6 +714,10 @@ function moveKnight(r, dt) {
     my = y * dt;
   r.x += mx;
   r.y += my;
+  for (const o of r.loot) {
+    o.x -= mx;
+    o.y -= my;
+  }
   if (r.chest) {
     r.chest.x -= mx;
     r.chest.y -= my;
@@ -744,6 +790,7 @@ function stepHorde(r, dt) {
     r.nextFury = 400;
   }
   moveKnight(r, dt);
+  updateLoot(r, dt);
   if (keys.has("KeyJ") || pointerSlash) castHorde(r, "KeyJ");
   waveStep(r, dt);
   stepCompanions(r, dt);
@@ -756,7 +803,7 @@ function stepHorde(r, dt) {
   }
   autoFire(r, dt);
   stepShots(r, dt);
-  magnet(r, dt);
+  if (r.hero.hp > 0) magnet(r, dt);
   prune(r.mobs, "hp");
   for (const group of [
     r.blades,

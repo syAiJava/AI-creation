@@ -66,6 +66,7 @@ const weapons = [
 let weaponButtons, actionButtons;
 function swapMode(arena) {
   if (arena === inHorde) return;
+  if (get("inventory").open) closeInventory();
   if (!get("atlas").hidden) closeMap();
   const save = { mode, beforePause };
   if (inHorde) arenaMode = save;
@@ -130,8 +131,9 @@ function toggleCheat() {
   if (!inHorde || mode === "dead") return;
   const r = horde;
   r.cheat = !r.cheat;
+  refreshStats(r);
   if (r.cheat) {
-    r.hero.hp = 10;
+    r.hero.hp = r.stats.health;
     r.charge = 100;
     for (const key in r.cds) r.cds[key] = 0;
     r.hero.cool = 0;
@@ -163,10 +165,11 @@ function action(key) {
 }
 function hordeKey(e) {
   const key = e.code;
+  if (inventoryKey(e)) return;
   if (
     !controls.includes(key) &&
     !key.startsWith("Arrow") &&
-    !/^(Digit[123]|Enter|KeyG)$/.test(key)
+    !/^(Digit[123]|Enter|KeyG|KeyF)$/.test(key)
   )
     return;
   e.preventDefault();
@@ -193,6 +196,7 @@ function steerHorde() {
   return [x / size, y / size];
 }
 function setupOverdrive() {
+  setupInventory();
   get("hordeTab").onclick = () => swapMode(true);
   get("expeditionTab").onclick = () => swapMode(false);
   get("cheat").onclick = toggleCheat;
@@ -291,8 +295,12 @@ function updateBattleUI() {
     get("cheat").setAttribute("aria-pressed", enabled);
   setLabel(get("cheat").querySelector("b"), r.cheat ? "作弊开启" : "作弊关闭");
   setLabel(get("rank"), "LV. " + r.level);
-  setLabel(get("condition"), r.cheat ? "∞ 无敌" : r.hero.hp + " / 10");
-  meter("blood", r.hero.hp / 10);
+  setLabel(
+    get("condition"),
+    (r.cheat ? "∞ " : "♥ ") + Math.ceil(r.hero.hp) + " / " + r.stats.health,
+  );
+  meter("blood", r.hero.hp / r.stats.health);
+  updateLootUI(r);
   meter("xp", r.xp / r.need);
   const companion = get("companion");
   companion.hidden = !r.drake;

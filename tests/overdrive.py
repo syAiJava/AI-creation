@@ -53,6 +53,7 @@ def check(page):
 
     script = (ROOT / "tests" / "battle.js").read_text(encoding="utf-8")
     print(page.evaluate(script))
+    print(page.evaluate((ROOT / "tests" / "loot.js").read_text(encoding="utf-8")))
     assert not errors, errors
 
 

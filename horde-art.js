@@ -609,6 +609,7 @@ function drawHorde(r) {
     ring(0, 0, 31, "#e8afff", 2);
     ring(0, 0, 33, "#ffffff", 2, r.animation * 4, r.animation * 4 + 1);
   }
+  drawLoot(r);
   drawCompanion(r);
   drawHero(r.hero, r.animation);
   if (r.flash > 0)

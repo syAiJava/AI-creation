@@ -85,7 +85,7 @@ function summon(r) {
     life: 12,
     cd: 0.24,
   };
-  r.hero.hp = Math.min(10, r.hero.hp + 2);
+  r.hero.hp = Math.min(r.stats.health, r.hero.hp + 20);
   r.charge = Math.min(100, r.charge + 30);
   sparks(r, t.x, t.y, "#ffdc72", 26);
   novaEffect(r, t.x, t.y, 66, color, "level", 0.48);
@@ -154,7 +154,11 @@ function stepCompanions(r, dt) {
     t.age += dt;
     const dist = Math.hypot(t.x, t.y);
     const speed =
-      r.cheat && t.age >= 6 ? Math.max(410, dist * 6) : dist < 58 ? 190 : 0;
+      t.pulling || (r.cheat && t.age >= 6)
+        ? Math.max(410, dist * 6)
+        : dist < r.stats.reach + 12
+          ? 190
+          : 0;
     if (dist <= 28 + speed * dt) summon(r);
     else {
       t.x -= (speed * dt * t.x) / dist;

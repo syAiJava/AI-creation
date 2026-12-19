@@ -5,6 +5,7 @@
   <title>霜火地牢 · 无双割草</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="overdrive.css" />
+  <link rel="stylesheet" href="inventory.css" />
   <main class="survival">
     <header>
       <svg
@@ -31,6 +32,17 @@
         <button id="hordeTab" aria-pressed="true">无双割草</button>
         <button id="expeditionTab" aria-pressed="false">七层远征</button>
       </nav>
+      <button
+        id="gearToggle"
+        class="hordeOnly"
+        aria-haspopup="dialog"
+        aria-controls="inventory"
+        title="查看属性和装备 (B)"
+      >
+        <svg viewBox="0 0 20 18" aria-hidden="true">
+          <path d="M6 5V2h8v3M3 6h14v10H3zm0 4h14M9 9v3h2V9" /></svg
+        >装备<kbd>B</kbd>
+      </button>
       <button
         id="cheat"
         class="hordeOnly"
@@ -99,7 +111,15 @@
           <div class="meter"><div id="blood"></div></div>
           <div class="meter"><div id="xp"></div></div>
         </div>
-        <div id="companion" hidden></div>
+        <div id="statusStack">
+          <div id="statGain" hidden>生命 +10 · 基础攻击 +3</div>
+          <div id="companion" hidden></div>
+          <div id="boosts"></div>
+        </div>
+        <div id="itemGain" hidden>
+          <b></b>
+          <div></div>
+        </div>
         <div id="wave">
           <b id="clock"></b>
           <div id="realmName"></div>
@@ -123,7 +143,7 @@
           <div class="meter"><div id="charge"></div></div>
         </button>
         <button id="launch">开始割草 <kbd>Enter</kbd></button>
-        <div id="opening">移动即开战 · 自动攻击 · 无限怪潮</div>
+        <div id="opening">移动即开战 · 自动攻击 · 捡装备变强</div>
       </div>
       <div id="modal" hidden>
         <div id="banner"></div>
@@ -167,6 +187,9 @@
       <button data-key="KeyK"><kbd>K</kbd> 霜冻</button>
       <button data-key="KeyL"><kbd>L</kbd> 炎爆</button>
       <button data-key="KeyR"><kbd>R</kbd> 护盾</button>
+      <button data-key="KeyF" title="将掉落的装备、道具和宝箱吸到身边">
+        <kbd>F</kbd> 吸附
+      </button>
       <div><kbd>Esc</kbd> 暂停</div>
     </div>
     <footer>
@@ -177,6 +200,33 @@
       <div id="menu"><kbd>Esc</kbd> 暂停</div>
     </footer>
   </main>
+  <dialog id="inventory" aria-labelledby="bagTitle">
+    <div class="bagTop">
+      <div><b id="bagTitle">装备与属性</b> <b id="bagLevel"></b></div>
+      <div id="shards" title="分解备用装备或击败首领获得碎晶"></div>
+      <button id="backToBattle">返回战斗　×</button>
+    </div>
+    <div class="bagLayout">
+      <div class="readout">
+        <div class="sheetTitle">当前属性 <b id="bagScore"></b></div>
+        <div id="statRows"></div>
+        <div id="livePerks"></div>
+      </div>
+      <div class="loadout">
+        <div id="parts" role="group" aria-label="装备部位"></div>
+        <div class="comparison">
+          <div class="itemCard" id="worn"></div>
+          <div class="itemCard" id="candidate"></div>
+        </div>
+        <div class="stockBar">
+          <b id="stockTitle"></b>
+          <button id="autoGear"></button>
+        </div>
+        <div id="stock"></div>
+      </div>
+    </div>
+    <div id="bagTip" role="status"></div>
+  </dialog>
   <script src="art.js"></script>
   <script src="skills.js"></script>
   <script src="music.js"></script>
@@ -188,6 +238,8 @@
   <script src="horde.js"></script>
   <script src="horde-art.js"></script>
   <script src="familiars.js"></script>
+  <script src="loot.js"></script>
+  <script src="inventory.js"></script>
   <script src="overdrive.js"></script>
   <script src="game.js"></script>
 </html>

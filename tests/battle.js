@@ -49,7 +49,10 @@
   check(mode === "dead" && !horde.cheat, "Challenge defeat");
   tap("Enter");
   check(
-    mode === "ready" && horde.hero.hp === 10 && !horde.kills && !horde.cheat,
+    mode === "ready" &&
+      horde.hero.hp === horde.stats.health &&
+      !horde.kills &&
+      !horde.cheat,
     "Retry",
   );
 
@@ -98,7 +101,7 @@
     "Horde density or auto-fire",
   );
   check(
-    horde.hero.hp === 10 && mode === "play" && horde.wave >= 4,
+    horde.hero.hp === horde.stats.health && mode === "play" && horde.wave >= 4,
     "Invincibility or waves",
   );
   check(frenzy && expired, "Frenzy must start and end");

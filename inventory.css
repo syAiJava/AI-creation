@@ -1,0 +1,631 @@
+/* Arena status and gear access */
+#gearToggle {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  white-space: nowrap;
+  margin-left: auto;
+  color: #c4d7ee;
+  font: 700 14px system-ui;
+  padding: 8px 9px;
+  position: relative;
+}
+#gearToggle kbd {
+  margin: 0;
+  padding: 2px 4px;
+  box-shadow: none;
+  font-size: 12px;
+}
+#gearToggle svg {
+  width: 19px;
+  height: 18px;
+  stroke-width: 1.55;
+}
+#gearToggle.dropAlert:after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffdf7b;
+  box-shadow: 0 0 9px #ff9c22;
+}
+#gearToggle:hover {
+  color: #8cfff2;
+}
+#cheat {
+  margin-left: 0;
+}
+#statusStack,
+#itemGain {
+  position: absolute;
+  top: 7.5cqw;
+  left: 2.1cqw;
+}
+#statusStack {
+  display: grid;
+  justify-items: start;
+  gap: 0.36cqw;
+}
+#statusStack #companion {
+  position: static;
+}
+#statGain,
+#boosts > div,
+#itemGain {
+  font: 700 max(1.27cqw, 9px) system-ui;
+  color: #8efbc8;
+  border-radius: 0.4cqw;
+  border: 1px solid #d9fff440;
+  padding: 0.33cqw 0.72cqw;
+  background: #060e20e0;
+}
+#boosts {
+  display: flex;
+  gap: 0.4cqw;
+  flex-wrap: wrap;
+  max-width: 23cqw;
+}
+#boosts > div {
+  display: flex;
+  align-items: center;
+  gap: 0.4cqw;
+}
+#boosts canvas {
+  width: 1.85cqw;
+  min-width: 12px;
+}
+#itemGain {
+  left: auto;
+  right: 2.1cqw;
+  border-color: #cfdcf54d;
+}
+#condition {
+  font-family: monospace;
+}
+@container game (max-width: 940px) {
+  #gearToggle kbd,
+  #cheat kbd {
+    display: none;
+  }
+  #gearToggle,
+  #cheat {
+    gap: 5px;
+    padding: 8px;
+  }
+  #actions {
+    font-size: 12px;
+    gap: 4px;
+  }
+  #actions kbd {
+    min-width: 29px;
+    font-size: 11px;
+  }
+}
+@container game (max-width:760px) {
+  #gearToggle svg,
+  #cheat svg,
+  #actions > div:last-child {
+    display: none;
+  }
+  #gearToggle,
+  #cheat {
+    font-size: 12px;
+    padding: 8px 6px;
+  }
+  .survival header h1 {
+    font-size: 17px;
+  }
+}
+@container game (max-width:630px) {
+  #actions {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  #gearToggle {
+    margin-left: auto;
+  }
+  #gearToggle svg {
+    display: block;
+  }
+  #gearToggle {
+    padding: 6px;
+  }
+  .survival header > svg {
+    width: 25px;
+  }
+  .survival header h1 {
+    font-size: 16px;
+  }
+  #statusStack,
+  #itemGain {
+    top: 9cqw;
+  }
+  #itemGain,
+  #statGain {
+    font-size: 1.8cqw;
+  }
+  #statusStack #companion,
+  #boosts > div {
+    font-size: 1.9cqw;
+  }
+}
+@container game (max-width:445px) {
+  #gearToggle svg,
+  .survival header > svg {
+    display: none;
+  }
+  #gearToggle {
+    padding: 8px 5px;
+  }
+  #actions button {
+    font-size: 11px;
+  }
+  #actions kbd {
+    font-size: 10px;
+    padding: 1px 2px;
+    min-width: 23px;
+  }
+  #actions [data-key="Space"] kbd {
+    min-width: 36px;
+  }
+  #actions [data-key="Space"] {
+    min-width: 0;
+  }
+  #opening {
+    font-size: 1.84cqw;
+  }
+}
+@container game (max-width:335px) {
+  .survival header h1 {
+    letter-spacing: 0;
+    font-size: 15px;
+  }
+  .survival header {
+    gap: 4px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) and (min-width: 540px) {
+  #actions button:first-of-type {
+    grid-column: auto;
+  }
+  main.survival #gearToggle {
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+}
+
+/* The native dialog keeps keyboard and touch focus off the paused arena. */
+#inventory {
+  border: 1px solid #536588;
+  border-radius: 13px;
+  padding: 0;
+  width: min(970px, 96vw);
+  max-width: 96vw;
+  max-height: 94svh;
+  color: #ebf5ff;
+  background: linear-gradient(135deg, #182a41, #0a1222 54%);
+  box-shadow:
+    0 28px 90px #000b,
+    0 0 0 4px #090e1b;
+  scrollbar-color: #45627b #0c1728;
+  overscroll-behavior: contain;
+}
+#inventory::backdrop {
+  background: #040917cf;
+}
+#inventory button {
+  box-shadow: none;
+  cursor: pointer;
+  font: 600 14px system-ui;
+}
+#inventory button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+#inventory button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#inventory .bagTop,
+.stockBar,
+.itemActions,
+.sheetTitle,
+#statRows > div,
+.mods > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#inventory .bagTop {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: 20px;
+  padding: 15px 22px;
+  background: #111d33;
+  border-bottom: 1px solid #2b405d;
+}
+#bagTitle {
+  font-size: 21px;
+  letter-spacing: 2px;
+}
+#bagLevel {
+  margin-left: 10px;
+  color: #75f1cb;
+  font: bold 16px monospace;
+}
+#shards {
+  margin-left: auto;
+  font-weight: 700;
+  color: #86eaff;
+  font-variant-numeric: tabular-nums;
+}
+#inventory #backToBattle {
+  color: #82f7ef;
+  padding: 7px 14px;
+}
+.bagLayout {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  gap: 18px;
+  padding: 20px 22px 14px;
+}
+.readout,
+.itemCard {
+  padding: 16px;
+  background: #080f1f99;
+  border: 1px solid #2d415e;
+  border-radius: 8px;
+}
+.sheetTitle {
+  font-size: 16px;
+  font-weight: 750;
+  margin-bottom: 11px;
+}
+#bagScore {
+  font-size: 12px;
+  color: #efcf87;
+}
+#statRows > div {
+  padding: 8px 0;
+  border-top: 1px solid #2f466055;
+  color: #b9cde4;
+  font-size: 14px;
+}
+#statRows b,
+.mods b {
+  font: bold 15px monospace;
+  color: #ecfbff;
+  min-width: 4ch;
+  text-align: right;
+}
+#statRows output {
+  margin-left: auto;
+  margin-right: 6px;
+  font: 700 12px monospace;
+}
+#statRows .up {
+  color: #5affa9;
+}
+#statRows .down {
+  color: #ff7f88;
+}
+#livePerks {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #364a60;
+  color: #f1cf86;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.loadout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+#parts,
+#stock,
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+#inventory :is(#parts, #stock) button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  text-align: left;
+  padding: 10px;
+  border-color: #33425b;
+  background: #121b2e;
+  color: #b6c6e4;
+  white-space: nowrap;
+}
+#inventory
+  :is(#parts, #stock)
+  button:is([aria-pressed="true"], :enabled:hover) {
+  border-color: var(--item);
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--item) 14%, #0d1c2d),
+    #142038
+  );
+}
+#inventory canvas {
+  width: 30px;
+}
+#inventory .noItem canvas {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+#inventory :is(#parts, #stock) button div div {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--item);
+}
+#parts button b,
+#stock button b {
+  font-size: 14px;
+}
+.comparison {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  flex: 1;
+}
+.itemCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 245px;
+  padding: 13px 15px;
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--item) 9%, #101b30),
+    #0b1325 70%
+  );
+  border-color: color-mix(in srgb, var(--item) 36%, #22334e);
+}
+.itemTitle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid #819cb337;
+  padding-bottom: 10px;
+  color: #adbfda;
+  font-size: 12px;
+  font-weight: 600;
+}
+.itemTitle > div {
+  grid-column: 1/-1;
+}
+.itemTitle b {
+  color: var(--item);
+  font-size: 18px;
+  letter-spacing: 0.5px;
+}
+.itemTitle output {
+  color: #f1d28f;
+  font: 600 13px system-ui;
+}
+.mods {
+  display: grid;
+  gap: 6px;
+}
+.mods > div {
+  font-size: 14px;
+  color: #c2d0e7;
+}
+.mods b {
+  color: var(--item);
+}
+.itemActions {
+  margin-top: auto;
+  gap: 10px;
+}
+#inventory .itemActions button {
+  flex: 1;
+  padding: 7px 5px;
+  border-color: #41597a;
+  color: #b9ddff;
+}
+#inventory #wearItem,
+#inventory #enhanceItem:enabled {
+  color: #092235;
+  background: var(--item);
+  border-color: transparent;
+}
+#inventory .itemActions button:enabled:hover {
+  filter: brightness(1.14);
+}
+.vacant {
+  margin: auto;
+  text-align: center;
+  color: #9aaec6;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.vacant b {
+  display: block;
+  color: #d6e2f1;
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.stockBar b {
+  font-size: 14px;
+  letter-spacing: 0.5px;
+}
+#inventory #autoGear {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 5px;
+}
+#inventory #autoGear[aria-pressed="true"] {
+  color: #8dffce;
+  border-color: #296452;
+  background: #122e30;
+}
+#bagTip {
+  padding: 0 22px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a8bad1;
+}
+@media (max-width: 910px) {
+  .bagLayout {
+    padding: 14px;
+    gap: 10px;
+    grid-template-columns: 27% 1fr;
+  }
+  .readout,
+  .itemCard {
+    padding: 11px;
+  }
+  #inventory canvas {
+    width: 23px;
+  }
+  #inventory :is(#parts, #stock) button {
+    padding: 8px 5px;
+    gap: 5px;
+  }
+  #parts button b,
+  #stock button b {
+    font-size: 12px;
+  }
+  #statRows > div {
+    font-size: 12px;
+  }
+  #inventory .bagTop {
+    padding: 10px 14px;
+  }
+  #bagTip {
+    padding: 0 14px 12px;
+  }
+  #statRows b {
+    font-size: 13px;
+  }
+  .itemTitle b {
+    font-size: 15px;
+  }
+  .itemTitle output {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .bagLayout {
+    display: flex;
+    flex-direction: column;
+  }
+  #statRows {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 14px;
+  }
+  #statRows > div {
+    padding: 5px 0;
+  }
+  .sheetTitle {
+    margin-bottom: 7px;
+  }
+  #livePerks {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+}
+@media (max-width: 565px) {
+  #inventory .bagTop {
+    gap: 7px;
+    padding: 10px;
+  }
+  #bagTitle {
+    font-size: 16px;
+    letter-spacing: 0;
+  }
+  #inventory #backToBattle {
+    padding: 5px;
+    font-size: 12px;
+  }
+  #shards,
+  #bagLevel {
+    font-size: 12px;
+  }
+  #bagLevel {
+    margin-left: 2px;
+  }
+  .bagLayout {
+    padding: 9px;
+  }
+  #statRows {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #parts,
+  #stock,
+  .comparison {
+    gap: 5px;
+  }
+  #inventory :is(#parts, #stock) button {
+    flex-direction: column;
+    padding: 7px 2px;
+    gap: 3px;
+    text-align: center;
+    min-width: 0;
+  }
+  #inventory :is(#parts, #stock) button div div,
+  #inventory #stock button b {
+    font-size: 10px;
+  }
+  #inventory canvas {
+    width: 20px;
+  }
+  #inventory .loadout {
+    gap: 8px;
+  }
+  .itemCard {
+    padding: 9px;
+    gap: 7px;
+    min-height: 227px;
+  }
+  .itemTitle {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
+    padding-bottom: 6px;
+    font-size: 10px;
+  }
+  .itemTitle b {
+    font-size: 14px;
+  }
+  .mods > div,
+  .itemActions button,
+  .vacant,
+  #inventory .itemActions button,
+  .mods b {
+    font-size: 12px;
+  }
+  .itemActions {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .itemActions button {
+    width: 100%;
+  }
+  #bagTip {
+    font-size: 12px;
+  }
+}
+
+#itemGain {
+  text-align: right;
+}
+#itemGain div {
+  color: #cdddff;
+  font-size: 0.88em;
+  margin-top: 0.15cqw;
+  font-weight: 500;
+  white-space: pre;
+}

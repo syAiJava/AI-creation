@@ -195,7 +195,12 @@ document.addEventListener("visibilitychange", () =>
 window.addEventListener(
   "click",
   (e) => {
-    if (!e.target.closest("#audio, #pause, #mapToggle, #atlas")) unlockAudio();
+    if (
+      !e.target.closest(
+        "#audio, #pause, #mapToggle, #atlas, #gearToggle, #inventory",
+      )
+    )
+      unlockAudio();
   },
   true,
 );
@@ -208,7 +213,7 @@ window.addEventListener(
       !e.altKey &&
       !e.metaKey &&
       (controls.includes(e.code) ||
-        (inHorde && /^(Digit[123]|KeyG)$/.test(e.code)) ||
+        (inHorde && /^(Digit[123]|KeyG|KeyF)$/.test(e.code)) ||
         e.code.startsWith("Arrow") ||
         e.code === "Enter")
     )
