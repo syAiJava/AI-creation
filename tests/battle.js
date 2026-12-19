@@ -113,10 +113,35 @@
     ["ray", "vortex", "frost", "arc", "burst"].every((k) => seenSpell.has(k)),
     "Missing attacks",
   );
-  return {
+  const report = {
     kills: horde.kills,
     wave: horde.wave,
     peakVisible: visible,
     bosses: Array.from(seenBoss),
   };
+
+  // An expired meteor must never reach canvas.arc with a negative radius on
+  // the final frame. Render both sides of the keep-equipment retry.
+  horde = makeBattle(false, 2, false);
+  const weapon = rollGear(horde);
+  equipDrop(horde, weapon);
+  collect(horde, horde.need);
+  horde.hero.hp = 1;
+  addMob(horde, 1, 1);
+  horde.meteors.push({ x: 47, y: 51, life: 0.004, radius: 40 });
+  state("play");
+  advance(1 / 60);
+  render();
+  check(mode === "dead" && !horde.meteors.length, "Final-frame cleanup");
+  get("restart").click();
+  render();
+  check(
+    mode === "ready" &&
+      horde.level === 2 &&
+      horde.gear[0].worn === weapon &&
+      horde.hero.hp === horde.stats.health &&
+      horde.hero.shield > 0,
+    "Revive with progress",
+  );
+  return report;
 };

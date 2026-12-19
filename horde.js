@@ -801,13 +801,13 @@ function stepHorde(r, dt) {
   stepVortices(r);
   stepMobs(r, dt);
   r.hero.dash = Math.max(0, r.hero.dash - dt);
-  if (r.hero.hp <= 0) {
-    state("dead");
-    return;
+  if (r.hero.hp > 0) {
+    autoFire(r, dt);
+    stepShots(r, dt);
+    if (r.hero.hp > 0) magnet(r, dt);
   }
-  autoFire(r, dt);
-  stepShots(r, dt);
-  if (r.hero.hp > 0) magnet(r, dt);
+  // Contact can end a run in the same step that a meteor expires.
+  // Always clean up before painting or saving the defeat screen.
   prune(r.mobs, "hp");
   for (const group of [
     r.blades,
