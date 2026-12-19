@@ -33,45 +33,53 @@ function state(next) {
   syncAudio();
   last = performance.now();
   queued.clear();
-  const data = {
-    pause: [
-      "已暂停",
-      get("goal").textContent + " · " + get("hint").textContent,
-      "继续战斗",
-    ],
-    dead: [
-      "挑战失败",
-      "重试本层将恢复满血，保留入场时的强化与物资",
-      "重试本层",
-    ],
-    won: [
-      "地牢已征服",
-      "七层全部肃清 · 获得 " + hero.gold + " 金币",
-      "再玩一次",
-    ],
-    clear: [
-      "选择一项强化",
-      "下一层 · " +
-        floors[level]?.name +
-        "　生命 +2" +
-        (stage.info.boss && hero.potions < 2 ? "　药水 +1" : ""),
-      "",
-    ],
-  }[mode];
+  const data = inHorde
+    ? hordeModal()
+    : {
+        pause: [
+          "已暂停",
+          get("goal").textContent + " · " + get("hint").textContent,
+          "继续战斗",
+        ],
+        dead: [
+          "挑战失败",
+          "重试本层将恢复满血，保留入场时的强化与物资",
+          "重试本层",
+        ],
+        won: [
+          "地牢已征服",
+          "七层全部肃清 · 获得 " + hero.gold + " 金币",
+          "再玩一次",
+        ],
+        clear: [
+          "选择一项强化",
+          "下一层 · " +
+            floors[level]?.name +
+            "　生命 +2" +
+            (stage.info.boss && hero.potions < 2 ? "　药水 +1" : ""),
+          "",
+        ],
+      }[mode];
   get("modal").hidden = !data;
   get("choices").hidden = mode !== "clear";
   get("resume").hidden = mode === "clear";
-  get("restart").hidden =
-    mode !== "dead" && !(practice && ["won", "pause"].includes(mode));
-  get("restart").textContent = practice ? "返回远征" : "从头开始";
-  if (practice && mode === "won") {
+  get("restart").hidden = inHorde
+    ? mode !== "pause"
+    : mode !== "dead" && !(practice && ["won", "pause"].includes(mode));
+  get("restart").textContent = inHorde
+    ? "重新开局"
+    : practice
+      ? "返回远征"
+      : "从头开始";
+  if (!inHorde && practice && mode === "won") {
     data[0] = "练习完成";
     data[1] = "获得 " + hero.gold + " 金币";
     data[2] = "再练一次";
   }
   get("pause").disabled =
     mode !== "ready" && mode !== "play" && mode !== "pause";
-  showCooldowns();
+  if (inHorde) updateBattleUI();
+  else showCooldowns();
   get("bars").setAttribute(
     "d",
     mode === "pause" ? "M7 5L18 12L7 19Z" : "M8 5v14m8-14v14",
@@ -79,11 +87,12 @@ function state(next) {
   get("pause").ariaLabel = mode === "pause" ? "继续" : "暂停";
   if (data) {
     get("modal").dataset.mode = mode;
-    get("banner").textContent =
-      (practice ? "单层练习" : "远征 0" + level + " / 07") +
-      "　·　" +
-      stage.info.name +
-      (mode === "clear" ? "　已通过" : "");
+    get("banner").textContent = inHorde
+      ? hordeSummary()
+      : (practice ? "单层练习" : "远征 0" + level + " / 07") +
+        "　·　" +
+        stage.info.name +
+        (mode === "clear" ? "　已通过" : "");
     if (mode === "clear") showUpgrades();
     keys.clear();
     document
@@ -148,10 +157,12 @@ function togglePause() {
 let beforePause;
 get("resume").onclick = () => {
   if (mode === "pause") togglePause();
+  else if (inHorde) freshHorde();
   else if (mode === "dead") room(level, true);
   else if (mode === "won") room(practice ? level : 1);
 };
 get("restart").onclick = () => {
+  if (inHorde) return freshHorde();
   practice = false;
   room(1);
 };
@@ -197,6 +208,7 @@ window.addEventListener(
       !e.altKey &&
       !e.metaKey &&
       (controls.includes(e.code) ||
+        (inHorde && /^(Digit[123]|KeyG)$/.test(e.code)) ||
         e.code.startsWith("Arrow") ||
         e.code === "Enter")
     )
@@ -263,6 +275,7 @@ function press(key, buffered = false) {
 }
 window.onkeydown = (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (inHorde) return hordeKey(e);
   if (mapKey(e)) return;
   if (mode === "clear") {
     if (!e.repeat && /^Digit[123]$/.test(e.code))
@@ -522,13 +535,12 @@ function drawSword(h) {
   ring(0, 0, 35, "#edffff", 2, tip - tail * 0.6, tip);
   c.restore();
 }
-function drawHero() {
-  const h = hero,
-    { x, y } = h;
+function drawHero(h = hero, clock = time) {
+  const { x, y } = h;
   const dash = h.dash / 0.16;
   const stride = Math.sin(h.stride) * h.run;
   const bob =
-    Math.sin(time * 3) * (1 - h.run) - Math.abs(stride) * 2 + dash * 3;
+    Math.sin(clock * 3) * (1 - h.run) - Math.abs(stride) * 2 + dash * 3;
   const face = h.swing > 0.08 ? h.attackFace : h.face;
   shadow(x, y + 15, 18);
   for (const echo of h.trail) {
@@ -538,7 +550,8 @@ function drawHero() {
   }
   c.globalAlpha = 1;
   glow(x, y, 40, "39,207,255", 0.25);
-  if (h.cool > 0) ring(x, y, 24, "#67faff", 2, 0, tau * (1 - h.cool / 1.1));
+  if (h.cool > 0)
+    ring(x, y, 24, "#67faff", 2, 0, tau * (1 - h.cool / (h.coolMax || 1.1)));
   c.save();
   c.translate(x, y);
   c.scale(face, 1);
@@ -551,7 +564,7 @@ function drawHero() {
   c.rotate(0.1 * h.lean * face + 0.23 * dash);
   // Scarf streams behind the shoulder while the boots follow the stride.
   for (let i = 0; i < 7; i++) {
-    const offset = 2 * Math.sin(time * 10 - i * 0.9);
+    const offset = 2 * Math.sin(clock * 10 - i * 0.9);
     box(-8 - 2 * i, -10 + offset - i * dash, 3, 4, "#127da5");
     box(-8 - 2 * i, -11 + offset - i * dash, 3, 2, "#48e3fa");
   }
@@ -571,6 +584,7 @@ function drawHero() {
   }
 }
 function render() {
+  if (inHorde) return drawHorde(horde);
   drawArena(level, time);
   drawFields();
   for (const f of foes)
@@ -608,8 +622,10 @@ let last = performance.now();
 setupSkills();
 setupAtlas();
 room(1);
+setupOverdrive();
 render();
 function advance(elapsed) {
+  if (inHorde) return advanceHorde(elapsed);
   time += elapsed;
   if (mode !== "play") return;
   const steps = Math.ceil(elapsed * 120);
@@ -620,7 +636,10 @@ function frame(now) {
   last = now;
   if (mode === "ready" || mode === "play") {
     advance(dt);
-    if (mode === "play") showCooldowns();
+    if (mode === "play") {
+      if (inHorde) updateBattleUI();
+      else showCooldowns();
+    }
     needsRedraw = true;
   }
   // A key press can also end a fight between frames.

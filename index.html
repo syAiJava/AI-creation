@@ -2,9 +2,10 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>霜火地牢 · 七层远征</title>
+  <title>霜火地牢 · 无双割草</title>
   <link rel="stylesheet" href="style.css" />
-  <main>
+  <link rel="stylesheet" href="overdrive.css" />
+  <main class="survival">
     <header>
       <svg
         width="44"
@@ -26,6 +27,25 @@
       </svg>
       <h1>霜火地牢</h1>
       <small>FROSTFIRE</small>
+      <nav id="modeSwitch" aria-label="游戏模式">
+        <button id="hordeTab" aria-pressed="true">无双割草</button>
+        <button id="expeditionTab" aria-pressed="false">七层远征</button>
+      </nav>
+      <button
+        id="cheat"
+        class="hordeOnly"
+        aria-pressed="true"
+        title="切换作弊模式 (G) · 无敌、强化武器、快速充能"
+      >
+        <svg viewBox="0 0 20 16" aria-hidden="true">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M1 3l5 4 4-7 4 7 5-4-2 9H3zm2 11h14v2H3z"
+          />
+        </svg>
+        <b>作弊开启</b><kbd>G</kbd>
+      </button>
       <button
         id="mapToggle"
         title="远征地图 (M)"
@@ -73,6 +93,37 @@
         <b id="goal"></b>
         <div id="hint"></div>
       </div>
+      <div id="battle" class="hordeOnly">
+        <div id="vitals">
+          <div><b id="rank"></b><b id="condition"></b></div>
+          <div class="meter"><div id="blood"></div></div>
+          <div class="meter"><div id="xp"></div></div>
+        </div>
+        <div id="wave">
+          <b id="clock"></b>
+          <div id="realmName"></div>
+        </div>
+        <div id="count">
+          <canvas id="tally" width="10" height="9" aria-label="击败"></canvas
+          ><b id="kills"></b>
+          <div id="crowd"></div>
+        </div>
+        <div id="hordeBoss" hidden>
+          <b></b>
+          <div class="meter"><div id="bossLife"></div></div>
+        </div>
+        <div id="notice" hidden></div>
+        <div id="combo" hidden>
+          <b></b> 连斩
+          <div class="meter"><div id="chain"></div></div>
+        </div>
+        <button id="nova" title="Q · 消耗怒气释放全屏大招，击败怪物可充能">
+          <kbd>Q</kbd><b>天崩地裂</b><output></output>
+          <div class="meter"><div id="charge"></div></div>
+        </button>
+        <button id="launch">开始割草 <kbd>Enter</kbd></button>
+        <div id="opening">移动即开战 · 自动攻击 · 无限怪潮</div>
+      </div>
       <div id="modal" hidden>
         <div id="banner"></div>
         <h2></h2>
@@ -102,6 +153,21 @@
       </aside>
     </section>
     <div id="skills"></div>
+    <div
+      id="arsenal"
+      class="hordeOnly"
+      role="group"
+      aria-label="切换自动武器"
+    ></div>
+    <div id="actions" class="hordeOnly">
+      <div id="steer"><kbd>WASD</kbd> 移动</div>
+      <button data-key="KeyJ"><kbd>J</kbd> 旋风斩</button>
+      <button data-key="Space"><kbd>Space</kbd> 冲刺</button>
+      <button data-key="KeyK"><kbd>K</kbd> 霜冻</button>
+      <button data-key="KeyL"><kbd>L</kbd> 炎爆</button>
+      <button data-key="KeyR"><kbd>R</kbd> 护盾</button>
+      <div><kbd>Esc</kbd> 暂停</div>
+    </div>
     <footer>
       <div id="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</div>
       <div id="attack"><kbd>J</kbd> 挥剑</div>
@@ -118,5 +184,8 @@
   <script src="realms.js"></script>
   <script src="creatures.js"></script>
   <script src="atlas.js"></script>
+  <script src="horde.js"></script>
+  <script src="horde-art.js"></script>
+  <script src="overdrive.js"></script>
   <script src="game.js"></script>
 </html>

@@ -162,7 +162,7 @@ function syncAudio() {
   startedAt = now;
   playing.start(now, offset);
 }
-function tone(freq, end, duration) {
+function tone(freq, end, duration, volume = 0.16) {
   const a = audioContext;
   if (!sound || !a || mode === "pause" || document.hidden || !foreground)
     return;
@@ -172,7 +172,7 @@ function tone(freq, end, duration) {
   o.type = "triangle";
   o.frequency.value = freq;
   o.frequency.exponentialRampToValueAtTime(end, t + duration);
-  g.gain.value = 0.16;
+  g.gain.value = volume;
   g.gain.exponentialRampToValueAtTime(0.001, t + duration);
   o.connect(g).connect(master);
   o.start();

@@ -1,0 +1,575 @@
+/* Both games share the original canvas, transport controls and pause dialog. */
+main:not(.survival) .hordeOnly,
+main.survival :is(#mapToggle, .hud, #objective, #skills, footer) {
+  display: none;
+}
+header #mapToggle {
+  position: static;
+  transform: none;
+  margin-left: auto;
+}
+header #audio {
+  margin-left: 0;
+}
+#modeSwitch {
+  margin-left: auto;
+  display: flex;
+  padding: 4px;
+  gap: 3px;
+  background: #090f1f;
+  border: 1px solid #303952;
+  border-radius: 9px;
+}
+#modeSwitch button {
+  color: #97a9c6;
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+  border-radius: 5px;
+  padding: 6px 16px;
+  font: 700 14px system-ui;
+  letter-spacing: 0.06em;
+}
+#modeSwitch [aria-pressed="true"] {
+  color: #83f8ff;
+  background: #19384b;
+  box-shadow: inset 0 0 0 1px #61dbe540;
+}
+#modeSwitch button:hover {
+  color: white;
+}
+#cheat {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 7px 11px;
+  margin-left: auto;
+  font-size: 14px;
+  color: #aab8cf;
+  background: #121a2b;
+}
+#cheat[aria-pressed="true"] {
+  color: #ffdc87;
+  background: linear-gradient(110deg, #352514, #2c2020);
+  border-color: #966435;
+}
+#cheat:hover {
+  border-color: currentColor;
+}
+#cheat svg {
+  width: 18px;
+  height: 17px;
+}
+#cheat kbd {
+  margin: 0;
+  background: #090f1f59;
+  box-shadow: none;
+  color: inherit;
+  border-color: currentColor;
+  padding: 2px 5px;
+  font-size: 12px;
+}
+main.survival section {
+  border-color: #3a5867;
+}
+main.survival section > canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+#battle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  font: 700 1.5cqw system-ui;
+  color: #ecfbff;
+  text-shadow: 0 0.2cqw 0.1cqw #030a18;
+  background:
+    linear-gradient(
+      #050b1af7,
+      #040b17a6 7%,
+      transparent 17%,
+      transparent 82%,
+      #060c184d 90%,
+      #060d1ad9
+    ),
+    radial-gradient(ellipse at center, transparent 50%, #04112545 90%);
+}
+#battle button {
+  pointer-events: auto;
+}
+#vitals,
+#count,
+#wave,
+#notice,
+#combo,
+#nova,
+#launch,
+#opening,
+#hordeBoss {
+  position: absolute;
+}
+#vitals,
+#count,
+#wave {
+  top: 1.5cqw;
+}
+#vitals {
+  left: 2.3cqw;
+  width: 19cqw;
+}
+#vitals > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.48cqw;
+}
+#rank {
+  font: 900 1.93cqw monospace;
+  color: #92ffd5;
+}
+#condition {
+  color: #ffdf85;
+  font-size: 1.46cqw;
+}
+.meter {
+  height: 1cqw;
+  background: #0a0d1d;
+  border-radius: 0.12cqw;
+  box-shadow:
+    0 0 0 0.19cqw #060916,
+    0 0 0 0.32cqw #bec4e543;
+  overflow: hidden;
+}
+.meter > div {
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+}
+#blood,
+#bossLife {
+  background: linear-gradient(#ffb6b2 22%, #ff5361 22% 78%, #b82d55 78%);
+}
+#vitals .meter:last-child {
+  height: 0.48cqw;
+  margin-top: 0.59cqw;
+}
+#xp {
+  background: #6cfdcb;
+}
+#wave,
+#launch,
+#opening,
+#notice,
+#hordeBoss {
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#wave {
+  text-align: center;
+  letter-spacing: 0.12cqw;
+  line-height: 1.65;
+}
+#clock {
+  display: block;
+  font: 900 2.4cqw/1.08 monospace;
+  letter-spacing: 0.16cqw;
+}
+#realmName {
+  color: #c3e8e0;
+  font-size: 1.34cqw;
+}
+#count {
+  right: 2.3cqw;
+  text-align: right;
+  line-height: 1.3;
+}
+#count canvas {
+  display: inline-block;
+  width: 2.56cqw;
+  margin-right: 0.81cqw;
+  vertical-align: baseline;
+}
+#kills {
+  font: bold 2.86cqw/1.1 monospace;
+  color: #ffe497;
+  font-variant-numeric: tabular-nums;
+}
+#crowd {
+  font-size: 1.34cqw;
+  color: #c4dcf0;
+  letter-spacing: 0.1cqw;
+}
+#launch {
+  top: 70.6%;
+  display: flex;
+  gap: 1.4cqw;
+  align-items: center;
+  background: linear-gradient(#c5fff0 5%, #66f6cd 10%, #45dbb8 94%);
+  border: 0.26cqw solid #071a25;
+  color: #082b2c;
+  padding: 1.06cqw 2.3cqw;
+  border-radius: 0.65cqw;
+  box-shadow:
+    0 0.35cqw #16897b,
+    0 0.57cqw #041923,
+    0 0.65cqw 2.3cqw #0a151bb8;
+  font: 900 2.01cqw system-ui;
+  letter-spacing: 0.18cqw;
+}
+#launch:hover {
+  filter: brightness(1.14);
+}
+#launch kbd {
+  font-size: 1.45cqw;
+  letter-spacing: 0;
+  margin: 0;
+  padding: 0.2cqw 0.65cqw;
+  color: #0d4e46;
+  background: #a8ffdd87;
+  border: 1px solid #1479649e;
+  box-shadow: none;
+  border-radius: 0.34cqw;
+}
+#opening {
+  top: 83.3%;
+  color: #d3f6ef;
+  font-size: 1.45cqw;
+  letter-spacing: 0.1cqw;
+  padding: 0.45cqw 1.7cqw;
+  background: #061525cf;
+  border-radius: 0.41cqw;
+}
+#notice,
+#hordeBoss {
+  background: #081223e6;
+  padding: 0.53cqw 1.45cqw;
+  border-radius: 0.38cqw;
+  letter-spacing: 0.12cqw;
+  border: 1px solid #87d4da45;
+}
+#notice {
+  bottom: 3.25cqw;
+  font-size: 1.62cqw;
+}
+#hordeBoss {
+  top: 7cqw;
+  display: flex;
+  gap: 1cqw;
+  align-items: center;
+  font-size: 1.35cqw;
+}
+#hordeBoss .meter {
+  width: 16cqw;
+  height: 0.75cqw;
+}
+#combo {
+  left: 2.6cqw;
+  bottom: 2.7cqw;
+  color: #ffebc0;
+  font: 900 italic 1.76cqw system-ui;
+  letter-spacing: 0.1cqw;
+  transform: skewY(-4deg);
+}
+#combo b {
+  font: 900 italic 4.15cqw/1 monospace;
+  color: #ffd15d;
+  text-shadow:
+    0.13cqw 0.21cqw #b84825,
+    0.26cqw 0.39cqw #34152b;
+}
+#combo .meter {
+  height: 0.38cqw;
+  margin-top: 0.42cqw;
+}
+#chain,
+#charge {
+  background: linear-gradient(90deg, #ff944a, #ffe990);
+}
+#nova {
+  right: 2.25cqw;
+  bottom: 2.1cqw;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.8cqw;
+  align-items: center;
+  background: #10192be8;
+  border: 1px solid #a7b4cf6b;
+  border-radius: 0.55cqw;
+  font-size: 1.52cqw;
+  padding: 0.9cqw 1.14cqw;
+  letter-spacing: 0.08cqw;
+  color: #bdcfe8;
+}
+#nova .meter {
+  grid-column: 1/-1;
+  height: 0.55cqw;
+  width: 100%;
+}
+#nova kbd {
+  color: inherit;
+  background: #0b101f6b;
+  box-shadow: none;
+  border: 1px solid;
+  border-radius: 0.35cqw;
+  font-size: 1.5cqw;
+  padding: 0.06cqw 0.45cqw;
+  margin: 0;
+}
+#nova output {
+  font: bold 1.3cqw system-ui;
+  min-width: 3.5cqw;
+}
+#nova.charged {
+  background: linear-gradient(120deg, #582822ee, #39212afb);
+  color: #ffdb75;
+  border-color: #fbb95c;
+  box-shadow:
+    inset 0 0 1cqw #ff9d5129,
+    0 0 1.4cqw #ff893b42;
+}
+#nova:disabled {
+  cursor: default;
+}
+#nova:enabled:hover {
+  filter: brightness(1.22);
+}
+#arsenal {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 15px;
+}
+#arsenal button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px 16px;
+  text-align: left;
+  border-color: #2c3852;
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--accent) 6%, #101625),
+    #0e1526
+  );
+  color: #a6b5cf;
+}
+#arsenal button[aria-pressed="true"],
+#arsenal button.frenzy {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: linear-gradient(
+    112deg,
+    color-mix(in srgb, var(--accent) 18%, #0d1b2c),
+    #111a2d
+  );
+  box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+#arsenal button:hover {
+  border-color: var(--accent);
+}
+#arsenal canvas {
+  width: 38px;
+  filter: drop-shadow(
+    0 0 5px color-mix(in srgb, var(--accent) 34%, transparent)
+  );
+}
+#arsenal b {
+  font: 800 16px system-ui;
+  letter-spacing: 1.4px;
+  color: var(--accent);
+}
+#arsenal button div div {
+  font: 12px system-ui;
+  margin-top: 3px;
+  color: #bccce0;
+}
+#arsenal kbd {
+  min-width: 29px;
+  margin: 0;
+}
+#arsenal output {
+  margin-left: auto;
+  font: 700 12px system-ui;
+  opacity: 0;
+  white-space: nowrap;
+}
+#arsenal button[aria-pressed="true"] output,
+#arsenal button.frenzy output {
+  opacity: 1;
+}
+#actions,
+#actions > div,
+#actions button {
+  display: flex;
+  align-items: center;
+}
+#actions {
+  justify-content: space-around;
+  color: #aab8cf;
+  margin-top: 15px;
+  gap: 6px;
+  font-size: 14px;
+}
+#actions > div,
+#actions button {
+  gap: 7px;
+  white-space: nowrap;
+}
+#actions button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  padding: 2px;
+}
+#actions button:hover {
+  color: #86eff9;
+}
+#actions kbd {
+  font-size: 13px;
+  padding: 3px 6px;
+  margin: 0;
+  min-width: 36px;
+}
+#actions .cooling kbd {
+  color: #ffdf8a;
+}
+#actions [data-key="Space"] kbd {
+  min-width: 54px;
+}
+.survival #banner {
+  color: #ffda79;
+}
+@container game (max-width:995px) {
+  header small,
+  header #mapToggle #progress {
+    display: none;
+  }
+  #arsenal button {
+    gap: 8px;
+    padding: 10px;
+  }
+  #arsenal b {
+    font-size: 14px;
+  }
+  #arsenal button div div {
+    font-size: 11px;
+  }
+  #arsenal canvas {
+    width: 30px;
+  }
+  #actions {
+    font-size: 13px;
+  }
+}
+@container game (max-width:800px) {
+  #modeSwitch button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  header {
+    gap: 7px;
+  }
+  header h1 {
+    font-size: 20px;
+    letter-spacing: 2px;
+  }
+  #cheat {
+    padding: 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  #arsenal,
+  #actions {
+    gap: 6px;
+    margin-top: 11px;
+  }
+  #arsenal output {
+    display: none;
+  }
+  #arsenal kbd {
+    margin-left: auto;
+    font-size: 12px;
+    padding: 3px 4px;
+    min-width: 22px;
+  }
+  #arsenal b {
+    letter-spacing: 1px;
+  }
+  #actions {
+    font-size: 12px;
+  }
+  #actions button,
+  #actions > div {
+    gap: 4px;
+  }
+  #actions kbd {
+    font-size: 11px;
+    padding: 2px 4px;
+  }
+}
+@container game (max-width:630px) {
+  header {
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  header #modeSwitch {
+    order: 1;
+    width: 100%;
+  }
+  #modeSwitch button {
+    flex: 1;
+  }
+  #arsenal button {
+    padding: 6px;
+    gap: 5px;
+    justify-content: center;
+  }
+  #arsenal button div div,
+  #arsenal kbd,
+  #actions > div {
+    display: none;
+  }
+  #arsenal b {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  #arsenal canvas {
+    width: 22px;
+  }
+  #actions {
+    gap: 2px;
+  }
+  #actions button {
+    flex-direction: column;
+    padding: 6px;
+  }
+  #opening {
+    font-size: 1.83cqw;
+  }
+  #launch {
+    font-size: 2.5cqw;
+  }
+  #launch kbd {
+    display: none;
+  }
+  #cheat kbd {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .survival {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #actions button,
+  #nova {
+    touch-action: none;
+  }
+}
