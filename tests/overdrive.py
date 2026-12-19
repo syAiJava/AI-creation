@@ -1,0 +1,65 @@
+"""Run with Python 3, Playwright and Chromium. The game itself has no dependencies."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def bundle():
+    with tempfile.TemporaryDirectory(dir=ROOT) as out:
+        html = Path(out) / "game.html"
+        subprocess.run([sys.executable, str(ROOT / "bundle.py"), str(html)], check=True)
+        return html.read_text(encoding="utf-8")
+
+
+def check(page):
+    errors = []
+    page.on("request", lambda req: errors.append(req.url))
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.context.set_offline(True)
+    page.set_content(bundle())
+    assert page.locator("script[src], link[href]").count() == 0
+    assert page.evaluate("inHorde && horde.cheat && !audioContext && mode==='ready'")
+
+    # Exercise real controls before the deterministic simulation.
+    page.keyboard.press("g")
+    assert page.evaluate("!horde.cheat && !horde.charge")
+    page.click("#cheat")
+    page.click("#arsenal button:nth-child(2)")
+    page.click("#launch")
+    page.wait_for_function("horde.kills > 0 && playing && audioContext.state==='running'")
+    page.keyboard.press("Escape")
+    assert page.evaluate("mode==='pause' && !playing && horde.weapon===1")
+    paused = page.evaluate("[horde.age, horde.kills]")
+    page.click("#expeditionTab")
+    for control in [".hordeOnly", "#arsenal", "#actions", "#cheat", "#battle"]:
+        assert not page.locator(control).first.is_visible()
+    assert page.locator("#skills").is_visible()
+    page.keyboard.press("m")
+    page.keyboard.press("7")
+    assert page.evaluate("mapIndex===7 && level===1 && !get('atlas').hidden")
+    page.click("#hordeTab")
+    assert page.evaluate("mode==='pause' && get('atlas').hidden && !playing")
+    assert page.evaluate("[horde.age, horde.kills]") == paused
+    page.click("#resume")
+    page.wait_for_function("!!playing && mode==='play'")
+    page.click("#audio")
+    assert page.evaluate("!playing && !sound")
+
+    script = (ROOT / "tests" / "battle.js").read_text(encoding="utf-8")
+    print(page.evaluate(script))
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        try:
+            check(browser.new_page(viewport={"width": 1280, "height": 768}))
+        finally:
+            browser.close()

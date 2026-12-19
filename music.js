@@ -177,6 +177,8 @@ function tone(freq, end, duration, volume = 0.16) {
   o.connect(g).connect(master);
   o.start();
   o.stop(t + duration);
+  // Frequent crowd impacts should not keep the score permanently ducked.
+  if (volume < 0.1) return;
   // Briefly leave space for the attack of the original effects.
   musicGain.gain.cancelScheduledValues(t);
   musicGain.gain.setTargetAtTime(0.028, t, 0.012);

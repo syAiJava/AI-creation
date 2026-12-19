@@ -294,6 +294,15 @@ function updateBattleUI() {
   setLabel(get("condition"), r.cheat ? "∞ 无敌" : r.hero.hp + " / 10");
   meter("blood", r.hero.hp / 10);
   meter("xp", r.xp / r.need);
+  const companion = get("companion");
+  companion.hidden = !r.drake;
+  if (r.drake) {
+    companion.style.color = fronts[r.drake.kind].color;
+    setLabel(
+      companion,
+      companions[r.drake.kind].name + " · " + Math.ceil(r.drake.life) + "s",
+    );
+  }
   setLabel(get("clock"), hordeClock());
   setLabel(get("realmName"), "第 " + r.wave + " 波 · " + fronts[r.biome].name);
   setLabel(get("kills"), r.kills.toLocaleString("en-US"));

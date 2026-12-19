@@ -489,7 +489,8 @@ function paintEffect(e) {
   c.save();
   c.translate(e.x, e.y);
   c.globalAlpha = Math.min(1, (1 - t) * 1.75);
-  if (e.kind === "arc") {
+  if (e.kind === "vortex" || e.kind === "ray") drawDragonSpell(e, t);
+  else if (e.kind === "arc") {
     c.beginPath();
     for (let i = 1; i < e.points.length; i++) {
       const from = e.points[i - 1],
@@ -608,6 +609,7 @@ function drawHorde(r) {
     ring(0, 0, 31, "#e8afff", 2);
     ring(0, 0, 33, "#ffffff", 2, r.animation * 4, r.animation * 4 + 1);
   }
+  drawCompanion(r);
   drawHero(r.hero, r.animation);
   if (r.flash > 0)
     box(-324, -184, 648, 368, "rgba(255,224,117," + r.flash * 1.28 + ")");

@@ -815,3 +815,14 @@ main.survival section > canvas {
     display: none;
   }
 }
+#companion {
+  position: absolute;
+  top: 7.5cqw;
+  left: 2.1cqw;
+  padding: 0.34cqw 0.82cqw;
+  background: #050e20d1;
+  border: 1px solid #d9fff440;
+  border-radius: 0.4cqw;
+  font: 700 max(1.33cqw, 9px) system-ui;
+  letter-spacing: 0.09cqw;
+}

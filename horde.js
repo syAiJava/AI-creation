@@ -46,6 +46,9 @@ function makeBattle(cheat = true, weapon = 0) {
     animation: 0,
     start: 0,
     raid: 5,
+    nextChest: 6.5,
+    chest: null,
+    drake: null,
     squad: 0,
     x: 0,
     y: 0,
@@ -234,6 +237,8 @@ function finishBoss(r, f) {
   r.biome = (r.wave - 1) % fronts.length;
   r.start = r.age;
   r.raid = r.age + 5.5;
+  r.chest = null;
+  r.nextChest = r.age + 6.8;
   r.hero.hp = Math.min(10, r.hero.hp + 3);
   r.hero.shield = Math.max(1.8, r.hero.shield);
   r.charge = 100;
@@ -274,8 +279,10 @@ function hurtMob(r, f, damage, color) {
     r.gems.push({ x: f.x, y: f.y, value, age: 0, color });
   else r.gems[r.gems.length - 1].value += value;
   if (r.chime <= 0) {
-    r.chime = 0.135;
-    tone(180 + (r.combo % 5) * 30, 56, 0.068, 0.052);
+    // Coalesce rapid hits into one quiet impact per group of enemies.
+    r.chime = 0.16;
+    const pitch = [196, 220, 247, 294, 330][r.combo % 5];
+    tone(pitch, 64, 0.064, 0.045);
   }
 }
 function collect(r, n) {
@@ -570,6 +577,7 @@ function stepMobs(r, dt) {
       heroDamage(r, f.elite || f.boss ? 2 : 1);
       if (!f.boss) {
         hurtMob(r, f, r.cheat ? 19 : 2, "#f38d88");
+        if (f.hp <= 0) continue;
         f.x *= 1 + 22 / d;
         f.y *= 1 + 22 / d;
       }
@@ -625,6 +633,7 @@ function stepShots(r, dt) {
       sparks(r, m.x, m.y, "#ffcc66", 7);
     }
   for (const b of r.bolts) {
+    if (b.life <= 0) continue;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     if (sqDist(b) < (r.hero.shield > 0 ? 33 : 14) ** 2) {
@@ -663,6 +672,14 @@ function moveKnight(r, dt) {
     my = y * dt;
   r.x += mx;
   r.y += my;
+  if (r.chest) {
+    r.chest.x -= mx;
+    r.chest.y -= my;
+  }
+  if (r.drake) {
+    r.drake.x -= mx;
+    r.drake.y -= my;
+  }
   // Shift in the same pass as aging, including telegraphed impacts.
   for (const f of r.mobs) {
     f.x -= mx;
@@ -729,6 +746,8 @@ function stepHorde(r, dt) {
   moveKnight(r, dt);
   if (keys.has("KeyJ") || pointerSlash) castHorde(r, "KeyJ");
   waveStep(r, dt);
+  stepCompanions(r, dt);
+  stepVortices(r);
   stepMobs(r, dt);
   r.hero.dash = Math.max(0, r.hero.dash - dt);
   if (r.hero.hp <= 0) {
