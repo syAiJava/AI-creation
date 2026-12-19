@@ -148,7 +148,9 @@ def check_devices(pw, root, html, errors):
     with service(root) as url:
         check_api(url, html)
         first = pw.chromium.launch_persistent_context(profile, executable_path=CHROMIUM)
-        a = open_game(first.pages[0], url, errors)
+        with first.pages[0].expect_event("worker", timeout=10000) as worker:
+            a = open_game(first.pages[0], url, errors)
+        assert worker.value.url.startswith("blob:")  # The server CSP allows local synthesis.
         expected = battle(a)
         synced(a)
         code = a.evaluate("record.code")
@@ -273,11 +275,12 @@ def check_offline(browser, root, html, errors):
     print("PASS independent expedition entry and pending skill reward")
     page.close()
 
-    # Opaque origins emulate denied browser storage. The game remains playable.
+    # Even with storage and web workers disabled, the offline game and score run.
     temp = browser.new_page()
     temp.on("pageerror", lambda exc: errors.append(str(exc)))
     temp.on("request", lambda req: errors.append(req.url))
     temp.context.set_offline(True)
+    temp.evaluate("() => { window.Worker = undefined; }")
     temp.set_content(html.decode())
     assert temp.evaluate("!storageOK && !record.url && !loading")
     temp.click("#saveToggle")
@@ -286,8 +289,9 @@ def check_offline(browser, root, html, errors):
     verify_resume(temp, expected)
     temp.click("#launch")
     wait(temp, "horde.age > " + str(expected["age"] + 0.1))
+    wait(temp, "playing && playing.layers.length === 3 && audioContext.state === 'running'")
     temp.close()
-    print("PASS storage-disabled mode and zero network requests from self-contained HTML")
+    print("PASS music without workers, storage-disabled mode and zero network requests")
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ const mobColors = [
 ];
 const mobLimit = 342;
 const comboTime = 2.3;
+const bossDelay = 18;
 let horde;
 function makeBattle(cheat = true, weapon = 0, scatter = true) {
   const r = {
@@ -198,7 +199,7 @@ function waveStep(r, dt) {
         1.1,
       );
   }
-  if (!r.boss && r.age - r.start >= 18) {
+  if (!r.boss && r.age - r.start >= bossDelay) {
     const b = createFoe(
       [fronts[r.biome].boss, r.wave % 2 ? 216 : -216, -65],
       0,

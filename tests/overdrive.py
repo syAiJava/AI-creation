@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def bundle():
-    with tempfile.TemporaryDirectory(dir=ROOT) as out:
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix=".frostfire-tests-") as out:
         html = Path(out) / "game.html"
         subprocess.run([sys.executable, str(ROOT / "bundle.py"), str(html)], check=True)
         return html.read_text(encoding="utf-8")
@@ -20,7 +20,8 @@ def bundle():
 
 def check(page):
     errors = []
-    page.on("request", lambda req: errors.append(req.url))
+    # The music worker loads from an in-memory blob, without a network connection.
+    page.on("request", lambda req: None if req.url.startswith("blob:") else errors.append(req.url))
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.context.set_offline(True)
     page.set_content(bundle())
@@ -55,12 +56,15 @@ def check(page):
     script = (ROOT / "tests" / "battle.js").read_text(encoding="utf-8")
     print(page.evaluate(script))
     print(page.evaluate((ROOT / "tests" / "loot.js").read_text(encoding="utf-8")))
+    print(page.evaluate((ROOT / "tests" / "music.js").read_text(encoding="utf-8")))
     assert not errors, errors
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM", shutil.which("chromium")) or None)
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv("CHROMIUM", shutil.which("chromium")) or None
+        )
         try:
             check(browser.new_page(viewport={"width": 1280, "height": 768}))
         finally:

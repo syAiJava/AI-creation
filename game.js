@@ -702,6 +702,7 @@ function frame(now) {
   if (mode === "ready" || mode === "play") {
     advance(dt);
     if (mode === "play") {
+      updateMusic();
       if (!inHorde) showCooldowns();
       else {
         autosaveArena();
