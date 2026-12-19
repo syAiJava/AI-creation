@@ -15,6 +15,7 @@ body {
     sans-serif;
 }
 main {
+  container: game / inline-size;
   width: min(1120px, 94vw, calc((100svh - 240px) * 1.7778));
   min-width: min(94vw, 650px);
   padding: 16px 0;
@@ -237,13 +238,11 @@ p {
     0 0 6px color-mix(in srgb, var(--accent) 40%, transparent)
   );
 }
-#skills b,
-#choices b {
+#skills b {
   color: var(--accent);
   font-size: 15px;
 }
-#skills em,
-#choices em {
+#skills em {
   display: block;
   font: 12px system-ui;
   margin-top: 3px;
@@ -275,7 +274,25 @@ p {
 #resume[hidden] {
   display: none;
 }
-@media (max-width: 940px) {
+@container game (max-width: 880px) {
+  #mapToggle #progress {
+    display: none;
+  }
+  header #mapToggle {
+    position: static;
+    transform: none;
+    margin-left: auto;
+  }
+  #audio {
+    margin-left: 0;
+  }
+  footer {
+    gap: 2%;
+    font-size: 13px;
+  }
+  footer kbd {
+    font-size: 12px;
+  }
   #skills button {
     gap: 5px;
     padding: 8px 5px;
@@ -309,8 +326,278 @@ p {
   #choices button {
     padding: 4px;
   }
-  #choices b,
-  #choices em {
-    font-size: 2cqw;
+}
+
+/* Expedition navigation and combat information */
+[hidden] {
+  display: none !important;
+}
+header {
+  position: relative;
+}
+header button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+#mapToggle {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  font-size: 14px;
+  color: #bdc9e1;
+  background: #121a2c;
+  border: 1px solid #2d3854;
+  padding: 9px 15px;
+  box-shadow: none;
+}
+#mapToggle[aria-expanded="true"],
+#mapToggle:hover {
+  border-color: var(--realm);
+  color: var(--realm);
+}
+#mapToggle svg {
+  width: 17px;
+  height: 17px;
+}
+#progress {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0 4px 0 7px;
+  height: 2px;
+  background: #37415b;
+}
+#progress i {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1px solid #687592;
+  background: #192237;
+  box-shadow: 0 0 0 3px #121a2c;
+}
+#progress .crown {
+  width: 11px;
+  height: 11px;
+  outline: 1px solid #97825e;
+  outline-offset: 1px;
+}
+#progress .complete {
+  background: #7e96ab;
+}
+#progress .here {
+  background: var(--realm);
+  border-color: #fff;
+  box-shadow: 0 0 10px var(--realm);
+}
+#floor {
+  font: 700 1.6cqw system-ui;
+  letter-spacing: 0.11cqw;
+  white-space: nowrap;
+}
+#floor:before,
+#floor:after {
+  color: var(--realm);
+}
+#boss,
+#objective {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+#boss {
+  position: static;
+  color: #fff;
+  width: 31%;
+  gap: 0.8cqw;
+  padding: 0.32cqw 1cqw;
+  font: 700 1.3cqw system-ui;
+  background: #070b1ce5;
+  border: 1px solid #e1e2ff4d;
+  border-radius: 2px;
+}
+#boss > div {
+  background: #453348;
+  flex: 1;
+  height: 0.7cqw;
+}
+#bossFill {
+  transform-origin: left;
+  background: linear-gradient(#ffb290 20%, #ff516d 20% 75%, #b6345c 75%);
+  height: 100%;
+}
+#bossValue {
+  font: 700 1.26cqw monospace;
+}
+#objective {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6.5%;
+  justify-content: center;
+  gap: 1.45cqw;
+  background: #080d1cf5;
+  border-top: 1px solid #bdcfe239;
+  color: #c5d1e5;
+  font: 500 1.5cqw system-ui;
+  letter-spacing: 0.065cqw;
+}
+#goal {
+  color: var(--realm);
+  line-height: 1;
+  padding-right: 1.45cqw;
+  border-right: 1px solid #606981;
+}
+#restart {
+  margin: 0.3cqw auto;
+  padding: 0.6cqw 2.1cqw;
+  font: 600 1.4cqw system-ui;
+}
+#atlas {
+  background: linear-gradient(140deg, #141e33, #090f1d);
+  position: absolute;
+  inset: 0;
+  padding: 2cqw 4cqw 3cqw;
+  display: grid;
+  grid-template-columns: 27cqw 1fr;
+  grid-template-rows: 5cqw auto;
+  gap: 1.55cqw 3cqw;
+}
+.atlasHead,
+.atlasFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.atlasHead {
+  grid-column: 1/-1;
+  font: 700 2.3cqw system-ui;
+  letter-spacing: 0.24cqw;
+}
+#atlas button {
+  font: 600 1.45cqw system-ui;
+  padding: 0.65cqw 1.2cqw;
+}
+#route {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 0.7cqw;
+}
+#route button {
+  display: flex;
+  align-items: center;
+  gap: 1.3cqw;
+  background: #141d30;
+  border-color: #303b54;
+  font-size: 1.72cqw;
+  letter-spacing: 0.12cqw;
+}
+#route b {
+  font: 600 1.55cqw monospace;
+  color: #8d9ebc;
+}
+#route em {
+  margin-left: auto;
+  color: #ffbc81;
+  font: 600 1.25cqw system-ui;
+}
+#route button[aria-current="true"],
+#route button:hover {
+  background: color-mix(in srgb, var(--preview) 11%, #11192a);
+  border-color: var(--preview);
+  color: var(--preview);
+}
+#preview {
+  border-radius: 0.53cqw;
+  outline: 1px solid #52617e;
+  height: 32cqw;
+  object-fit: cover;
+  object-position: center 63%;
+}
+.atlasFoot {
+  height: 5.6cqw;
+}
+#monsters {
+  font-size: 1.48cqw;
+  color: var(--preview);
+  font-weight: 700;
+}
+#train {
+  background: var(--preview);
+  color: #0a1224;
+  border: none;
+}
+#train:hover {
+  filter: brightness(1.16);
+}
+#advice {
+  font: 500 1.47cqw/1.6 system-ui;
+  color: #c6d4ed;
+}
+@media (max-width: 500px) {
+  header > svg {
+    width: 30px;
+  }
+  #mapToggle {
+    padding: 8px;
+    font-size: 12px;
+  }
+  #mapToggle svg {
+    display: none;
+  }
+  header button {
+    padding: 6px;
+  }
+}
+
+#banner {
+  font: 600 1.45cqw system-ui;
+  letter-spacing: 0.2cqw;
+  margin-bottom: 1.3cqw;
+  color: var(--realm);
+}
+#banner:before,
+#banner:after {
+  content: "◆";
+  margin: 0 1.2cqw;
+  font-size: 1cqw;
+  vertical-align: middle;
+}
+#modal[data-mode="won"] h2 {
+  color: #ffe092;
+  text-shadow: 0 0 2cqw #ffc03b4f;
+}
+#choices canvas {
+  width: 5cqw;
+}
+#choices button {
+  width: 20cqw;
+  gap: 0.65cqw;
+}
+#choices b {
+  font-size: 1.75cqw;
+}
+#choices output {
+  font: 500 1.4cqw system-ui;
+  color: #d9e5f8;
+}
+#choices button:hover {
+  box-shadow: 0 0 2cqw color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+@media (max-height: 590px) and (min-width: 540px) {
+  main {
+    padding: 5px 0;
+  }
+  header {
+    margin-bottom: 7px;
+  }
+  footer,
+  #skills {
+    margin-top: 8px;
   }
 }

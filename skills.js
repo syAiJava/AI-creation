@@ -6,7 +6,9 @@ const skills = [
     color: "#64edff",
     cd: 5,
     desc: "群体冻结 · 挥剑碎冰",
-    upgrade: "碎冰伤害 +2",
+    stat: "碎冰伤害",
+    base: 4,
+    step: 2,
     icon: [
       "....t....",
       ".t..w..t.",
@@ -25,7 +27,9 @@ const skills = [
     color: "#ffad62",
     cd: 4,
     desc: "自动追击 3 个目标",
-    upgrade: "每次命中伤害 +1",
+    stat: "单体伤害",
+    base: 3,
+    step: 1,
     icon: [
       ".....r...",
       "....rr...",
@@ -44,7 +48,10 @@ const skills = [
     color: "#c69aff",
     cd: 8,
     desc: "短暂无敌 · 消除弹幕",
-    upgrade: "护盾持续时间 +1 秒",
+    stat: "无敌时间",
+    base: 1.8,
+    step: 1,
+    unit: " 秒",
     icon: [
       "....l....",
       "..llwll..",
@@ -59,6 +66,24 @@ const skills = [
   },
 ];
 let ranks, cooldowns, spells;
+function skillPower(i, extra = 0) {
+  const s = skills[i];
+  return s.base + (ranks[i] + extra) * s.step;
+}
+function showUpgrades() {
+  get("choices")
+    .querySelectorAll("output")
+    .forEach((o, i) => {
+      const s = skills[i];
+      o.textContent =
+        s.stat +
+        " " +
+        skillPower(i) +
+        " → " +
+        skillPower(i, 1) +
+        (s.unit || "");
+    });
+}
 function setupSkills() {
   skills.forEach((s, i) => {
     const btn = document.createElement("button");
@@ -84,7 +109,13 @@ function setupSkills() {
     const choice = document.createElement("button");
     choice.style.setProperty("--accent", s.color);
     choice.innerHTML =
-      "<b>" + (i + 1) + " · " + s.name + "</b><em>" + s.upgrade + "</em>";
+      '<canvas width="13" height="13"></canvas><b>' +
+      (i + 1) +
+      " · " +
+      s.name +
+      "</b><output></output>";
+    const icon = choice.querySelector("canvas");
+    icon.getContext("2d").drawImage(btn.querySelector("canvas"), 0, 0);
     choice.onclick = () => upgrade(i);
     get("choices").append(choice);
   });
@@ -96,13 +127,25 @@ function upgrade(i) {
   room(level + 1);
 }
 function resetSkills(n) {
-  if (n === 1) ranks = [0, 0, 0];
+  if (practice) {
+    // Each practice room gets exactly the number of upgrades available on entry.
+    ranks = [0, 0, 0];
+    for (let j = 0; j < n - 1; j++) ranks[j % 3]++;
+  } else if (n === 1) ranks = [0, 0, 0];
   cooldowns = [0, 0, 0];
   spells = [];
   skills.forEach((s, i) => {
     s.button.querySelector("b").textContent =
       s.name + (ranks[i] ? " +" + ranks[i] : "");
-    s.button.title = s.desc + "，冷却 " + s.cd + " 秒。每级强化：" + s.upgrade;
+    s.button.title =
+      s.desc +
+      "，冷却 " +
+      s.cd +
+      " 秒。" +
+      s.stat +
+      " " +
+      skillPower(i) +
+      (s.unit || "");
   });
   showCooldowns();
 }
@@ -130,8 +173,16 @@ function cast(i) {
   if (i === 0) {
     tone(1500, 180, 0.5);
     spells.push({ x, y, life: 0.48 });
-    for (const f of foes)
+    stage.hazards = stage.hazards.filter(
+      (h) => h.type !== "spore" || distance(h, hero) > 135,
+    );
+    // A phase change can summon new actors. Only freeze the original targets.
+    for (const f of [...foes])
       if (distance(f, hero) <= 135) {
+        if (f.action) {
+          f.action = null;
+          f.timer = Math.max(f.timer, 0.55);
+        }
         f.freeze = f.boss ? 1 : 2.2;
         f.wind = 0;
         hitFoe(f, 1, skills[0].color);
@@ -145,11 +196,11 @@ function cast(i) {
       const f = targets.shift();
       const to = { x: f.x, y: f.y };
       spells.push({ from, to, life: 0.36 });
-      hitFoe(f, 3 + ranks[1], skills[1].color);
+      hitFoe(f, skillPower(1), skills[1].color);
       from = to;
     }
   } else {
-    hero.shield = 1.8 + ranks[2];
+    hero.shield = skillPower(2);
     tone(320, 990, 0.5);
     for (const s of shots) burst(s, skills[2].color);
     shots = [];

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>霜火地牢 · Frostfire</title>
+  <title>霜火地牢 · 七层远征</title>
   <link rel="stylesheet" href="style.css" />
   <main>
     <header>
@@ -26,6 +26,19 @@
       </svg>
       <h1>霜火地牢</h1>
       <small>FROSTFIRE</small>
+      <button
+        id="mapToggle"
+        title="远征地图 (M)"
+        aria-label="远征地图"
+        aria-expanded="false"
+        aria-controls="atlas"
+      >
+        <svg viewBox="0 0 24 24">
+          <path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16" />
+        </svg>
+        地图
+        <div id="progress"></div>
+      </button>
       <button id="audio" aria-label="关闭音乐和音效" title="关闭音乐和音效">
         <svg viewBox="0 0 24 24">
           <path d="M3 9h4l5-4v14l-5-4H3Z" />
@@ -51,12 +64,42 @@
           <canvas id="coin" width="12" height="12"></canvas><b id="gold"></b>
         </div>
       </div>
+      <div id="objective">
+        <div id="boss" hidden>
+          <b id="bossName"></b>
+          <div><div id="bossFill"></div></div>
+          <b id="bossValue"></b>
+        </div>
+        <b id="goal"></b>
+        <div id="hint"></div>
+      </div>
       <div id="modal" hidden>
+        <div id="banner"></div>
         <h2></h2>
         <p></p>
         <div id="choices" hidden></div>
         <button id="resume"></button>
+        <button id="restart" hidden>从头开始</button>
       </div>
+      <aside id="atlas" hidden aria-label="远征地图">
+        <div class="atlasHead">
+          <b>远征地图</b><button id="closeMap">返回游戏　×</button>
+        </div>
+        <nav id="route" aria-label="楼层"></nav>
+        <article>
+          <canvas
+            id="preview"
+            width="480"
+            height="270"
+            aria-label="关卡预览"
+          ></canvas>
+          <div class="atlasFoot">
+            <div id="monsters"></div>
+            <button id="train">单层练习</button>
+          </div>
+          <div id="advice"></div>
+        </article>
+      </aside>
     </section>
     <div id="skills"></div>
     <footer>
@@ -70,5 +113,10 @@
   <script src="art.js"></script>
   <script src="skills.js"></script>
   <script src="music.js"></script>
+  <script src="expedition.js"></script>
+  <script src="combat.js"></script>
+  <script src="realms.js"></script>
+  <script src="creatures.js"></script>
+  <script src="atlas.js"></script>
   <script src="game.js"></script>
 </html>

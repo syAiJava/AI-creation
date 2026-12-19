@@ -206,8 +206,8 @@ const scene = document.createElement("canvas");
 scene.width = 480;
 scene.height = 270;
 const pillars = [42, 151, 329, 438];
-function buildRoom(level) {
-  let seed = 987 + level;
+function buildHall() {
+  let seed = 988;
   function rand(n) {
     seed = (seed * 16807) % 2147483647;
     return Math.floor((seed / 2147483647) * n);
@@ -294,7 +294,7 @@ function buildRoom(level) {
         20,
         1,
         35 - Math.abs(i),
-        Math.abs(i) === 10 ? "#53b2bd" : level === 2 ? "#593791" : "#116180",
+        Math.abs(i) === 10 ? "#53b2bd" : "#116180",
       );
       box(x + i, 20, 1, 3, "#10193177");
     }

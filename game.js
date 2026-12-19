@@ -9,26 +9,26 @@ let hero,
   time = 0,
   shots,
   effects;
-const spots = [
-  [111, 126],
-  [365, 184],
-  [135, 207],
-  [346, 106],
-  [190, 93],
-  [275, 224],
-  [240, 97],
-];
 function hud() {
   get("hp").innerHTML = Array.from(
     { length: 10 },
     (_, i) => '<i class="' + (i < hero.hp ? "full" : "") + '"></i>',
   ).join("");
   get("health").textContent = hero.hp + " / 10";
-  get("floor").textContent = ["第一层", "第二层", "第三层"][level - 1];
+  get("floor").textContent =
+    "0" +
+    level +
+    " / 0" +
+    floors.length +
+    "　" +
+    stage.info.name +
+    (practice ? " · 练习" : "");
   get("gold").textContent = hero.gold;
   document.querySelector("footer span").textContent = "×" + hero.potions;
 }
+let needsRedraw = true;
 function state(next) {
+  needsRedraw = true;
   mode = next;
   syncAudio();
   last = performance.now();
@@ -36,28 +36,41 @@ function state(next) {
   const data = {
     pause: [
       "已暂停",
-      "第 " + level + " 层 · 剩余 " + foes.length + " 个敌人",
+      get("goal").textContent + " · " + get("hint").textContent,
       "继续战斗",
     ],
     dead: [
       "挑战失败",
-      "止步第 " + level + " 层 · 获得 " + hero.gold + " 金币",
-      "重新挑战",
+      "重试本层将恢复满血，保留入场时的强化与物资",
+      "重试本层",
     ],
     won: [
       "地牢已征服",
-      "三层全部肃清 · 获得 " + hero.gold + " 金币",
+      "七层全部肃清 · 获得 " + hero.gold + " 金币",
       "再玩一次",
     ],
     clear: [
       "选择一项强化",
-      "按 1 / 2 / 3 或点击选择，进入下一层时恢复 2 点生命",
+      "下一层 · " +
+        floors[level]?.name +
+        "　生命 +2" +
+        (stage.info.boss && hero.potions < 2 ? "　药水 +1" : ""),
       "",
     ],
   }[mode];
   get("modal").hidden = !data;
   get("choices").hidden = mode !== "clear";
   get("resume").hidden = mode === "clear";
+  get("restart").hidden =
+    mode !== "dead" && !(practice && ["won", "pause"].includes(mode));
+  get("restart").textContent = practice ? "返回远征" : "从头开始";
+  if (practice && mode === "won") {
+    data[0] = "练习完成";
+    data[1] = "获得 " + hero.gold + " 金币";
+    data[2] = "再练一次";
+  }
+  get("pause").disabled =
+    mode !== "ready" && mode !== "play" && mode !== "pause";
   showCooldowns();
   get("bars").setAttribute(
     "d",
@@ -65,6 +78,13 @@ function state(next) {
   );
   get("pause").ariaLabel = mode === "pause" ? "继续" : "暂停";
   if (data) {
+    get("modal").dataset.mode = mode;
+    get("banner").textContent =
+      (practice ? "单层练习" : "远征 0" + level + " / 07") +
+      "　·　" +
+      stage.info.name +
+      (mode === "clear" ? "　已通过" : "");
+    if (mode === "clear") showUpgrades();
     keys.clear();
     document
       .querySelectorAll("footer kbd")
@@ -74,18 +94,29 @@ function state(next) {
     get("resume").textContent = data[2];
   }
 }
-function room(n) {
+function room(n, retry = false) {
   level = n;
   keys.clear();
-  buildRoom(n);
+  // Store entry resources, not the rewards earned in an unsuccessful attempt.
+  if (!retry)
+    checkpoint =
+      practice || n === 1
+        ? { gold: 0, potions: 2 }
+        : {
+            gold: hero.gold,
+            potions: Math.min(2, hero.potions + (stage.info.boss ? 1 : 0)),
+          };
+  startFloor();
+  setScenery(n);
+  setRoute(n);
   effects = [];
   shots = [];
   hero = {
     x: 240,
     y: 156,
-    hp: n === 1 ? 10 : Math.min(10, hero.hp + 2),
-    gold: n === 1 ? 0 : hero.gold,
-    potions: n === 1 ? 2 : hero.potions,
+    hp: retry || practice || n === 1 ? 10 : Math.min(10, hero.hp + 2),
+    gold: checkpoint.gold,
+    potions: checkpoint.potions,
     shield: 0,
     hit: 0,
     swing: 0,
@@ -102,28 +133,7 @@ function room(n) {
     attackFace: 1,
     castTime: 0,
   };
-  foes = spots.slice(0, [4, 6, 7][n - 1]).map(([x, y], i) => {
-    let boss = i === 6,
-      fly = i % 4 >= 2 && !boss,
-      hp = boss ? 30 : fly ? 2 + n : 4 + n;
-    return {
-      x,
-      y,
-      freeze: 0,
-      fly,
-      boss,
-      hp,
-      max: hp,
-      speed: boss ? 29 : fly ? 39 + n * 4 : 19 + n * 4,
-      range: boss ? 52 : 27,
-      wind: 0,
-      rest: 0,
-      hit: 0,
-      phase: i * 7,
-      motion: i * 7,
-      shotDelay: 1.5,
-    };
-  });
+  updateObjective();
   hud();
   resetSkills(n);
   state("ready");
@@ -138,7 +148,12 @@ function togglePause() {
 let beforePause;
 get("resume").onclick = () => {
   if (mode === "pause") togglePause();
-  else if (mode === "dead" || mode === "won") room(1);
+  else if (mode === "dead") room(level, true);
+  else if (mode === "won") room(practice ? level : 1);
+};
+get("restart").onclick = () => {
+  practice = false;
+  room(1);
 };
 get("pause").onclick = () => {
   if (mode === "pause") unlockAudio();
@@ -169,7 +184,7 @@ document.addEventListener("visibilitychange", () =>
 window.addEventListener(
   "click",
   (e) => {
-    if (!e.target.closest("#audio, #pause")) unlockAudio();
+    if (!e.target.closest("#audio, #pause, #mapToggle, #atlas")) unlockAudio();
   },
   true,
 );
@@ -248,6 +263,7 @@ function press(key, buffered = false) {
 }
 window.onkeydown = (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (mapKey(e)) return;
   if (mode === "clear") {
     if (!e.repeat && /^Digit[123]$/.test(e.code))
       upgrade(Number(e.code.slice(-1)) - 1);
@@ -309,7 +325,7 @@ function strike() {
   hero.delay = 0.34;
   tone(740, 60, 0.15);
   let nearest = Infinity;
-  for (const f of foes) {
+  for (const f of [...foes]) {
     const d = distance(hero, f);
     if (d > (f.boss ? 62 : 49)) continue;
     if (d < nearest) {
@@ -318,8 +334,8 @@ function strike() {
     }
     const frozen = f.freeze > 0;
     f.freeze = 0;
-    hitFoe(f, frozen ? 4 + 2 * ranks[0] : 1, frozen ? "#78faff" : "#efbaff");
-    if (!f.boss) {
+    hitFoe(f, frozen ? skillPower(0) : 1, frozen ? "#78faff" : "#efbaff");
+    if (!f.boss && !f.fixed && !f.action) {
       f.x += (5 * (f.x - hero.x)) / (d || 1);
       f.y += (5 * (f.y - hero.y)) / (d || 1);
       bound(f);
@@ -333,23 +349,16 @@ function hitFoe(f, amount, color) {
   f.hp = Math.max(0, f.hp - amount);
   f.hit = 0.12;
   burst(f, color);
-  if (f.boss && oldHp > f.max / 2 && f.hp <= f.max / 2) {
-    f.x = hero.x >= 240 ? 98 : 382;
-    f.y = 156;
-    f.wind = 0;
-    f.freeze = 0;
-    f.shotDelay = 1;
-    burst(f, "#fc285d");
+  if (f.boss && oldHp > f.max / 2 && f.hp <= f.max / 2 && f.hp > 0)
+    changePhase(f);
+  if (f.hp === 0 && oldHp > 0) {
+    const reward = f.gold ?? (f.boss ? 50 : 10);
+    if (reward) {
+      hero.gold += reward;
+      tone(650, 1300, 0.22);
+      hud();
+    }
   }
-  if (f.hp === 0) {
-    hero.gold += f.boss ? 50 : 10;
-    tone(650, 1300, 0.22);
-    hud();
-  }
-}
-function finishHits() {
-  foes = foes.filter((f) => f.hp > 0);
-  if (!foes.length) state(level === 3 ? "won" : "clear");
 }
 function damage(amount) {
   const h = hero;
@@ -407,61 +416,17 @@ function update(dt) {
   bound(h);
   if (keys.has("KeyJ")) strike();
   if (mode !== "play") return;
+  tickStage(dt);
+  if (mode !== "play") return;
   for (const f of foes) {
-    f.hit -= dt;
-    if (f.freeze > 0) {
-      f.freeze -= dt;
-      continue;
-    }
-    f.motion += dt;
-    f.rest -= dt;
-    const d = distance(h, f) || 0.01;
-    if ((f.boss || (f.fly && level > 1)) && (f.shotDelay -= dt) <= 0) {
-      f.shotDelay = !f.boss ? 3 : f.hp <= f.max / 2 ? 1.35 : 2;
-      const angle = Math.atan2(h.y - f.y, h.x - f.x);
-      const spread = f.boss ? 2 : 0;
-      for (let i = -spread; i <= spread; i++) {
-        const a = angle + i * 0.48;
-        shots.push({
-          x: f.x,
-          y: f.y,
-          vx: Math.cos(a) * 76,
-          vy: Math.sin(a) * 76,
-        });
-      }
-      tone(200, 490, 0.2);
-    }
-    if (f.boss && f.hp <= f.max / 2) continue;
-    if (f.wind > 0) {
-      f.wind -= dt;
-      if (f.wind <= 0) {
-        f.rest = 0.8;
-        if (d < f.range && h.hit <= 0) {
-          damage(f.boss ? 3 : 1);
-          if (mode === "dead") return;
-        }
-      }
-    } else if (f.rest <= 0) {
-      if (d < f.range - 6) f.wind = f.boss ? 0.83 : 0.52;
-      else {
-        f.x += ((h.x - f.x) / d) * f.speed * dt;
-        f.y += ((h.y - f.y) / d) * f.speed * dt;
-        for (const other of foes) {
-          const gap = distance(other, f);
-          if (gap && gap < 27) {
-            f.x += ((f.x - other.x) / gap) * dt * 36;
-            f.y += ((f.y - other.y) / gap) * dt * 36;
-          }
-        }
-        bound(f);
-      }
-    }
+    tickFoe(f, dt);
+    if (mode !== "play") return;
   }
   shots = shots.filter((s) => {
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     if (distance(s, h) < 12) {
-      damage(2);
+      damage(s.power);
       return false;
     }
     return s.x > 20 && s.x < 460 && s.y > 64 && s.y < 252;
@@ -486,7 +451,8 @@ const foot = ["kkkk", "ksbk", "kkkk"];
 const wing = bat.map((row) => row.slice(0, 5));
 const batHead = bat.map((row) => row.slice(5, 14));
 function drawFoe(f) {
-  const { x, y, boss, fly, motion } = f;
+  const { x, y, boss, motion } = f;
+  const fly = f.kind === "bat";
   const beat = Math.sin(motion * 14);
   const wind = Math.min(1, f.wind * 5);
   const recoil = Math.max(0, f.hit / 0.12);
@@ -494,7 +460,8 @@ function drawFoe(f) {
   shadow(x, y + 12, boss ? 25 : 15 - hop * 2);
   c.save();
   c.translate(x, y + 12);
-  if (fly) {
+  if (!f.range) drawCreature(f, recoil);
+  else if (fly) {
     c.translate(0, -8 + Math.sin(motion * 7) * 3 + recoil * 3);
     for (const side of [-1, 1]) {
       c.save();
@@ -519,9 +486,11 @@ function drawFoe(f) {
   }
   c.restore();
   if (recoil > 0) glow(x, y, boss ? 34 : 21, "255,222,252", recoil * 0.92);
-  if (f.hp < f.max || boss) {
-    const w = boss ? 54 : 24,
-      top = y - (boss ? 48 : 26);
+  if (!boss && f.hp < f.max) {
+    const w = 24,
+      top =
+        y -
+        (f.kind === "frog" ? 26 + leapHeight(f) : f.kind === "core" ? 33 : 27);
     box(x - w / 2 - 1, top - 1, w + 2, 5, "#090919");
     box(x - w / 2, top, Math.ceil((w * f.hp) / f.max), 3, "#f85676");
   }
@@ -602,17 +571,8 @@ function drawHero() {
   }
 }
 function render() {
-  c.drawImage(scene, 0, 0);
-  for (const x of pillars) torch(x, 43, time + x);
-  for (const x of [12, 468]) for (const y of [100, 195]) torch(x, y, time + y);
-  for (let i = 0; i < 40; i++)
-    box(
-      30 + ((i * 113) % 420),
-      246 - ((time * 9 + i * 67) % 175),
-      1,
-      1,
-      "#74eaff99",
-    );
+  drawArena(level, time);
+  drawFields();
   for (const f of foes)
     if (f.wind > 0) {
       ring(f.x, f.y, f.range, "#ff566b", 1.5);
@@ -624,14 +584,18 @@ function render() {
         4,
       );
     }
-  for (const o of [...foes, hero].sort((a, b) => a.y - b.y))
-    o === hero ? drawHero() : drawFoe(o);
-  drawMagic();
-  for (const s of shots) {
-    glow(s.x, s.y, 14, "255,48,89", 0.8);
-    box(s.x - 4, s.y - 4, 8, 8, "#fc285d");
-    box(s.x - 2, s.y - 2, 4, 4, "#fff58f");
+  for (const o of [...foes, hero].sort((a, b) => a.y - b.y)) {
+    if (o === hero) {
+      drawHero();
+      continue;
+    }
+    const overlap = o.y >= hero.y && distance(o, hero) < (o.boss ? 46 : 23);
+    if (overlap) c.globalAlpha = 0.58;
+    drawFoe(o);
+    c.globalAlpha = 1;
   }
+  drawMagic();
+  for (const s of shots) drawShot(s);
   for (const e of effects) {
     c.globalAlpha = Math.min(1, e.life * 9);
     box(e.x, e.y, 2, 2, e.color);
@@ -642,6 +606,7 @@ function render() {
 // Split long frames so collision checks and cooldowns stay accurate even on slow displays.
 let last = performance.now();
 setupSkills();
+setupAtlas();
 room(1);
 render();
 function advance(elapsed) {
@@ -656,7 +621,12 @@ function frame(now) {
   if (mode === "ready" || mode === "play") {
     advance(dt);
     if (mode === "play") showCooldowns();
+    needsRedraw = true;
+  }
+  // A key press can also end a fight between frames.
+  if (needsRedraw) {
     render();
+    needsRedraw = false;
   }
   requestAnimationFrame(frame);
 }
