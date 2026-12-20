@@ -22,6 +22,7 @@ body {
   color: #fff;
 }
 body {
+  isolation: isolate;
   font:
     500 16px/1.5 "PingFang SC",
     "Microsoft YaHei",
@@ -99,7 +100,48 @@ svg {
   outline: none;
 }
 #cover {
-  background: url("art/duo.webp") 53% 50% / cover no-repeat;
+  object-fit: cover;
+  object-position: 53% 50%;
+  z-index: -1;
+}
+body[data-loading] :is(.tools, #modes, #brief, .kit, .cheats, .launch, footer) {
+  visibility: hidden;
+}
+#boot {
+  display: none;
+}
+body[data-loading] #boot {
+  position: absolute;
+  margin-top: clamp(18px, 4vh, 45px);
+  width: min(100%, 410px, 80vw);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1em;
+  color: #f2f4f6;
+  font-size: clamp(13px, 1.15vw, 18px);
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-shadow: 0 1px 5px #000;
+}
+#loadCount {
+  color: var(--accent);
+  font: 800 1.1em var(--type);
+  letter-spacing: 0.15em;
+}
+#boot i {
+  grid-column: span 2;
+  background: #cee5fc36;
+  height: 4px;
+}
+#boot i::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 12px #ffaf4a70;
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  transition: transform 0.18s;
 }
 #shade {
   background:
@@ -1246,7 +1288,7 @@ body[data-screen="play"] #view {
 }
 @media (max-aspect-ratio: 1/1) {
   #cover {
-    background-position: 69% center;
+    object-position: 69% center;
   }
   #shade {
     background: linear-gradient(to top, #030a0ef7 3%, #030a0eaf 38%, transparent 67%, #04121a66);

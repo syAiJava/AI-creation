@@ -408,18 +408,30 @@ function operatorParts(r, id, lightweight = false) {
     const center = Math.exp(-((x / 0.035) ** 2));
     const front = 0.099 * shape * (1 - 0.36 * center) + 0.003 * Math.sin((y - 0.14) * 46) * center;
     const back = 0.014 * Math.exp(-((y - 0.437) ** 2) / 0.0038);
-    return [x, y, z - f ** 0.67 * (front + offset * 0.4) + Math.max(0, -Math.cos(a)) * back];
+    const collar = 0.004 * Math.exp(-(((y - 0.483 - 0.18 * Math.abs(x)) / 0.009) ** 2)) * (1 - center);
+    const waist = 0.0035 * Math.exp(-(((y - 0.18) / 0.089) ** 2) - ((Math.abs(x) - 0.036) / 0.027) ** 2);
+    return [x, y, z - f ** 0.67 * (front + collar + waist + offset * 0.4) + Math.max(0, -Math.cos(a)) * back];
   }
   const torso = part((s) => {
     const ranges = [
-      -0.023, 0.013, 0.04, 0.106, 0.154, 0.198, 0.23, 0.25, 0.265, 0.279, 0.297, 0.311, 0.327, 0.345, 0.36,
-      0.377, 0.39, 0.405, 0.42, 0.436, 0.45, 0.459, 0.485, 0.503, 0.52, 0.543, 0.573, 0.617, 0.658,
+      -0.023, 0.013, 0.04, 0.106, 0.125, 0.154, 0.176, 0.198, 0.216, 0.23, 0.25, 0.265, 0.279, 0.297, 0.311,
+      0.327, 0.345, 0.36, 0.377, 0.39, 0.405, 0.42, 0.436, 0.45, 0.459, 0.475, 0.485, 0.494, 0.503, 0.51,
+      0.52, 0.543, 0.573, 0.617, 0.658,
     ];
     patchMesh(
       s,
       lightweight ? 30 : 60,
       ranges.length - 1,
-      (u, v) => bust((u - 0.5) * TAU, ranges[Math.round(v * (ranges.length - 1))]),
+      (u, v) => {
+        const y = ranges[Math.round(v * (ranges.length - 1))];
+        const p = bust((u - 0.5) * TAU, y);
+        // Bake soft occlusion under the collar, fabric and belt into the skin.
+        const ao =
+          0.083 * Math.exp(-(((y - 0.28) / 0.03) ** 2)) +
+          0.1 * Math.exp(-(((y - 0.102) / 0.028) ** 2)) +
+          0.22 * clamp((y - 0.5) / 0.118);
+        return [...p, u, v, shade(skin, 1 - ao)];
+      },
       skin,
       mat.skin,
       true,
@@ -478,6 +490,21 @@ function operatorParts(r, id, lightweight = false) {
     patchMesh(s, n, 3, (u, v) => bust((u - 0.5) * TAU, 0.279 + 0.021 * v, 0.004), lining, mat.leather, true);
     patchMesh(s, n, 1, (u, v) => bust((u - 0.5) * TAU, 0.289 + 0.004 * v, 0.005), accent, metal, true);
     gem(s, 0, 0.304, -0.134, 0.01);
+    if (!hunter) {
+      const y = 0.29,
+        back = bust(PI, y, 0.009)[2];
+      s.box(base, 0, y, back, 0.034, 0.027, 0.009, accent, metal);
+      s.box(base, 0, y, back + 0.005, 0.021, 0.016, 0.005, lining, mat.leather);
+      // Paired chains drape from each halter strap to the back clasp.
+      for (const d of [-1, 1]) {
+        const anchors = Array.from({ length: 15 }, (_, i) => {
+          const t = i / 14;
+          return bust(PI - d * t * 0.765, y + 0.12 * t ** 1.9, 0.006);
+        });
+        pipe(s, anchors, accent, 0.0021);
+        for (const i of [4, 9, 13]) s.oval(base, ...anchors[i], 0.004, 0.005, 0.004, accent, metal, 6);
+      }
+    }
     s.oval(base, 0, 0.154, -0.082, 0.004, 0.006, 0.003, shade(skin, 0.64), mat.skin);
     // Collar clasp and ID pendant.
     shell(
@@ -695,19 +722,6 @@ function operatorParts(r, id, lightweight = false) {
       skin,
       mat.skin,
     );
-    const leg = [
-      [-0.458, 0.032, 0.037, 0.001],
-      [-0.443, 0.049, 0.056, 0.001],
-      [-0.417, 0.057, 0.066, -0.004],
-      [-0.382, 0.059, 0.068, -0.001],
-      [-0.355, 0.066, 0.074, 0.002],
-      [-0.304, 0.073, 0.079, 0.004],
-      [-0.24, 0.084, 0.086, 0.007],
-      [-0.184, 0.093, 0.097, 0.009],
-      [-0.147, 0.098, 0.104, 0.012],
-      [-0.126, 0.097, 0.108, 0.013],
-    ];
-    shell(s, leg, rings, skin, mat.hosiery);
     shell(
       s,
       [
@@ -763,24 +777,37 @@ function operatorParts(r, id, lightweight = false) {
     s.box(base, 0.109, -0.061, 0.079, 0.036, 0.037, 0.076, leather, mat.leather, -0.18);
     s.box(base, 0.138, -0.136, 0.006, 0.008, 0.012, 0.075, accent, metal);
   });
-  const calf = part((s) => {
+  // The stocking spans the knee as one continuous surface. Its ends
+  // tuck underneath the upper lace band and the boot.
+  const stocking = part((s) => {
     shell(
       s,
       [
-        [-0.401, 0.035, 0.044, 0.002],
-        [-0.312, 0.038, 0.047, 0.006],
+        [-0.314, 0.038, 0.047, 0.006],
         [-0.243, 0.047, 0.056, 0.014],
         [-0.175, 0.058, 0.067, 0.021],
         [-0.128, 0.061, 0.071, 0.021],
         [-0.086, 0.058, 0.068, 0.016],
-        [-0.049, 0.051, 0.059, 0.008],
-        [-0.006, 0.054, 0.06, 0.003],
-        [0.03, 0.042, 0.043, 0],
+        [-0.052, 0.052, 0.061, 0.008],
+        [-0.031, 0.052, 0.06, 0.003],
+        [-0.015, 0.054, 0.062, -0.001],
+        [0, 0.056, 0.064, -0.003],
+        [0.018, 0.057, 0.065, -0.002],
+        [0.034, 0.059, 0.067, -0.001],
+        [0.061, 0.065, 0.072, 0.002],
+        [0.091, 0.071, 0.078, 0.003],
+        [0.112, 0.075, 0.081, 0.004],
+        [0.176, 0.084, 0.086, 0.007],
+        [0.232, 0.093, 0.097, 0.009],
+        [0.269, 0.098, 0.104, 0.012],
+        [0.29, 0.097, 0.108, 0.013],
       ],
       rings,
       skin,
-      mat.hosiery,
+      mat.flexLeg,
     );
+  });
+  const calf = part((s) => {
     shell(
       s,
       [
@@ -853,21 +880,20 @@ function operatorParts(r, id, lightweight = false) {
       );
   });
   const upper = part((s) => {
-    s.oval(base, 0, -0.003, 0.003, 0.058, 0.052, 0.058, skin, mat.skin, 16);
-    s.oval(base, 0, -0.302, 0.001, 0.04, 0.046, 0.042, skin, mat.skin, 14);
     shell(
       s,
       [
-        [-0.344, 0.023, 0.03, 0],
-        [-0.31, 0.037, 0.041, 0],
-        [-0.263, 0.04, 0.046, 0.004],
-        [-0.189, 0.047, 0.052, 0.006],
-        [-0.137, 0.051, 0.053, 0.002],
-        [-0.076, 0.052, 0.056, 0.001],
-        [-0.018, 0.056, 0.06, 0.003],
-        [0.016, 0.048, 0.048, 0.004],
-        [0.035, 0.029, 0.034, 0.004],
-        [0.042, 0.007, 0.01, 0.002],
+        [-0.13, 0.051, 0.053, 0.002],
+        [-0.094, 0.052, 0.055, 0.001],
+        [-0.064, 0.053, 0.057, 0.002],
+        [-0.04, 0.056, 0.06, 0.003],
+        [-0.018, 0.058, 0.061, 0.003],
+        [0, 0.057, 0.059, 0.003],
+        [0.016, 0.054, 0.055, 0.003],
+        [0.03, 0.047, 0.048, 0.004],
+        [0.041, 0.035, 0.037, 0.004],
+        [0.049, 0.021, 0.023, 0.003],
+        [0.053, 0.001, 0.001, 0.003],
       ],
       rings,
       skin,
@@ -900,10 +926,7 @@ function operatorParts(r, id, lightweight = false) {
       shell(
         s,
         [
-          [-0.327, 0.042, 0.047, 0],
-          [-0.31, 0.046, 0.051, 0],
-          [-0.258, 0.048, 0.05, 0],
-          [-0.187, 0.056, 0.058, 0],
+          [-0.155, 0.057, 0.059, 0],
           [-0.137, 0.058, 0.06, 0],
           [-0.066, 0.063, 0.067, 0],
           [0.012, 0.065, 0.07, 0],
@@ -926,23 +949,33 @@ function operatorParts(r, id, lightweight = false) {
           metal,
         );
     });
-  const lower = part((s) => {
+  const forearm = part((s) => {
     shell(
       s,
       [
-        [-0.279, 0.024, 0.029, 0],
-        [-0.25, 0.028, 0.031, 0],
-        [-0.18, 0.033, 0.038, 0.004],
-        [-0.123, 0.039, 0.045, 0.007],
-        [-0.075, 0.043, 0.048, 0.007],
-        [-0.032, 0.041, 0.046, 0.004],
-        [0.001, 0.037, 0.04, 0.001],
-        [0.028, 0.027, 0.029, 0],
+        [-0.179, 0.034, 0.036],
+        [-0.123, 0.041, 0.045],
+        [-0.078, 0.044, 0.048],
+        [-0.055, 0.043, 0.046],
+        [-0.039, 0.042, 0.044],
+        [-0.026, 0.041, 0.043],
+        [-0.013, 0.04, 0.042],
+        [0, 0.04, 0.042],
+        [0.013, 0.04, 0.042],
+        [0.026, 0.04, 0.043],
+        [0.039, 0.041, 0.045],
+        [0.056, 0.042, 0.047],
+        [0.078, 0.043, 0.048],
+        [0.117, 0.047, 0.052],
+        [0.154, 0.05, 0.053],
+        [0.185, 0.051, 0.052],
       ],
       rings,
       skin,
-      mat.skin,
+      mat.flexArm,
     );
+  });
+  const lower = part((s) => {
     shell(
       s,
       [
@@ -1009,7 +1042,24 @@ function operatorParts(r, id, lightweight = false) {
       5,
     );
   });
-  return { head, tail, torso, jacket, scarf, hips, thigh, holster, calf, foot, upper, sleeve, lower, hand };
+  return {
+    head,
+    tail,
+    torso,
+    jacket,
+    scarf,
+    hips,
+    thigh,
+    holster,
+    stocking,
+    calf,
+    foot,
+    upper,
+    sleeve,
+    forearm,
+    lower,
+    hand,
+  };
 }
 // A bend plane and two fixed lengths specify each limb. Scale just the Y axis
 // of a segment for the small residual stretch when reaching over a magazine.
@@ -1126,6 +1176,19 @@ function agentPose(root, time, player, stance = 0) {
   }
   return { hips, torso, head, legs, arms, gun };
 }
+// Keep the flex transform at the same twelve floats as a rigid instance.
+// The upper and lower tangents retain their actual lengths during IK reach.
+function hinge(upper, lower) {
+  const a = upper.slice(3, 6),
+    b = lower.slice(3, 6);
+  const ref = upper.slice(0, 3),
+    normal = cross(a, b);
+  const size = Math.hypot(...ref),
+    bend = Math.hypot(...normal);
+  const sign = dot(normal, ref) < 0 ? -1 : 1;
+  const x = bend < 0.0001 ? ref : normal.map((t) => (t * sign * size) / bend);
+  return [...x, ...a, ...b, ...point(lower)];
+}
 function operatorRenderer(r) {
   const rigs = new Map();
   return (id, pose, outfit, time, tint, velocity = 0) => {
@@ -1150,10 +1213,12 @@ function operatorRenderer(r) {
       const { hip, knee, foot } = legs[i],
         { shoulder, elbow, hand } = arms[i];
       put(rig.thigh, hip);
+      put(rig.stocking, hinge(hip, knee));
       put(rig.calf, knee);
       put(rig.foot, foot);
       if (i === 1) put(rig.holster, hip);
       put(jacket ? rig.sleeve : rig.upper, shoulder);
+      put(rig.forearm, hinge(shoulder, elbow));
       put(rig.lower, elbow);
       put(rig.hand, i === 1 ? at(hand, 0, 0, 0, 0, 0, 0, -1, 1, 1) : hand);
     }

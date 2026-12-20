@@ -35,9 +35,9 @@ function fittingRoom(r, body, weapon, fx) {
       z = w.zoom;
     const fov = portrait ? 0.55 : 0.515,
       depth = mix(portrait ? 4.32 : 3.93, portrait ? 1.56 : 1.27, z);
-    const center = portrait ? 0.564 : 0.66;
+    const center = portrait ? 0.618 : 0.66;
     const shift = 2 * (center - 0.5) * depth * r.aspect * Math.tan(fov * 0.5);
-    const height = mix(portrait ? 0.978 : 0.921, 1.5, z);
+    const height = mix(portrait ? 1.002 : 0.921, 1.5, z);
     const v = {
       studio: true,
       eye: [-shift, height, -depth],
@@ -55,6 +55,10 @@ function fittingRoom(r, body, weapon, fx) {
     r.put(deck);
     fx.ground(16, 0, 0, 1.59, 1.59, w.hero ? "72ddff" : "ff8833", 0.84, 0.006);
     fx.ground(13, 0, 0, 1.12, 0.78, "06080a", 0.83, 0.012);
+    for (const { foot } of pose.legs) {
+      const [x, , z] = point(foot, 0, 0, -0.048);
+      fx.ground(13, x, z, 0.4, 0.44, "01050a", 0.91, 0.013);
+    }
     fx.sprite(11, [0.14, 1.28, 0.47], 2.45, 2.86, w.hero ? "3190dc" : "c87134", 0.23);
     fx.sprite(11, [-0.41, 1.62, 0.37], 1.11, 1.17, "c0e3ff", 0.18);
     r.paint(v, false);

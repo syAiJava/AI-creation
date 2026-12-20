@@ -192,6 +192,8 @@ async function init() {
         : "场景加载失败，请刷新页面或重新下载完整文件。",
     );
     if (error.message !== "WebGL 2") console.error(error);
+  } finally {
+    document.body.removeAttribute("data-loading");
   }
 }
 canvas.addEventListener("webglcontextlost", (e) => {

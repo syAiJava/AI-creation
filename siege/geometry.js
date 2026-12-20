@@ -143,6 +143,8 @@ const mat = {
   satin: 44,
   leather: 45,
   mutant: 46,
+  flexArm: 49,
+  flexLeg: 50,
 };
 class Shape {
   constructor() {

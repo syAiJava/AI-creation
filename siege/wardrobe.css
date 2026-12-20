@@ -111,16 +111,24 @@
 }
 #orbit {
   position: absolute;
-  bottom: max(3vh, env(safe-area-inset-bottom));
-  left: 66%;
-  transform: translateX(-50%);
-  display: flex;
+  bottom: max(5vh, env(safe-area-inset-bottom));
+  right: max(4vw, env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   align-items: center;
-  gap: 0.85em;
+  gap: 0.6em;
   white-space: nowrap;
   font-size: 14px;
   letter-spacing: 0.14em;
   text-shadow: 0 1px 4px #000;
+}
+#orbit span {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  text-align: center;
+  letter-spacing: 0.23em;
+  color: #d1dfe6;
+  font-size: 0.92em;
 }
 #orbit button,
 #exitAgent {
@@ -172,9 +180,7 @@
   #orbit {
     font-size: 11px;
     bottom: 2.7vh;
-    left: auto;
-    right: 2.7vw;
-    transform: none;
+    right: max(2.7vw, env(safe-area-inset-right));
   }
   #orbit button {
     padding: 0.48em;
@@ -234,8 +240,11 @@
   }
   #orbit {
     font-size: 11px;
-    bottom: 4.5vh;
+    bottom: max(4.5vh, env(safe-area-inset-bottom));
     left: 66%;
+    right: auto;
+    transform: translateX(-50%);
+    display: flex;
     gap: 0.5em;
   }
   #orbit button {

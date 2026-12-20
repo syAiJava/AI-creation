@@ -33,15 +33,27 @@ out vec4 variation;
 out vec2 uv;
 flat out int kind;
 void main(){
+  int surface=int(uvKind.z+.5);
   mat3 basis=mat3(ax,ay,az);
-  p=basis*pos+origin;
+  if(surface==49||surface==50){
+    // Flex meshes use the hinge axis and the two bone directions. Integrate
+    // the interpolated tangent for a smooth elbow/knee in both render passes.
+    float h=surface==49?.067:.089;
+    float w=clamp(.5+.5*pos.y/h,0.,1.);
+    float arc=h*w*w+max(0.,pos.y-h);
+    vec3 y=normalize(mix(az,ay,w));
+    vec3 z=cross(ax,y);
+    basis=mat3(ax,y*length(ax),z);
+    p=origin+az*pos.y+(ay-az)*arc+ax*pos.x+z*pos.z;
+    surface-=8;
+  }else p=basis*pos+origin;
 #ifdef DEPTH
   gl_Position=vec4(sunlight(p),1.);
 #else
   N=normalize(basis*(norm/max(vec3(.00000001),vec3(dot(ax,ax),dot(ay,ay),dot(az,az)))));
   vec3 absN=abs(norm);
   materialUV=absN.y>max(absN.x,absN.z)?pos.xz:(absN.z>absN.x?pos.xy:pos.zy);
-  tint=color; variation=mul; uv=uvKind.xy; kind=int(uvKind.z+.5);
+  tint=color; variation=mul; uv=uvKind.xy; kind=surface;
   vec3 v=p-eye;
   vec3 q=hand?p:vec3(dot(v,camX),dot(v,camY),dot(v,camZ));
   gl_Position=vec4(q.xy*lens,q.z*1.00059-.08002,q.z);
@@ -81,6 +93,13 @@ void main(){
     vec3 wall=mix(vec3(.025,.043,.063),vec3(.27,.355,.397),halo);
     wall+=vec3(.17,.109,.055)*pow(max(0.,st.x+.13),2.)*exp(-st.y*st.y*6.);
     wall+=.036*(noiseAt(st*vec2(1.24,.92)+clock*.007)-.5);
+    // Recessed steel plates and two diffused light strips in the ready room.
+    float panel=abs(st.x-.045*st.y);
+    float cut=abs(panel-.286);
+    wall*=1.-.26*smoothstep(.0,.013,panel-.282);
+    wall+=vec3(.11,.182,.214)*exp(-cut*90.);
+    wall+=vec3(.13,.19,.203)*exp(-cut*530.);
+    wall*=1.-.29*exp(-abs(panel-.327)*220.);
     wall+=vec3(.13,.2,.215)*exp(-abs(st.y+.253)*38.);
     frag=vec4(wall,1.);return;
   }
@@ -298,6 +317,7 @@ void main(){
     vec3 outer=vec3(.35,.619,.895)*edge*cool+vec3(.94,.45,.168)*edge*max(0.,-n.x);
     if(studio) {
       if(kind==41)wrap*=vec3(.909,.872,.857);
+      if(kind==33||kind==34)wrap*=vec3(1.095,1.076,1.046);
       col=c*wrap*(skin?1.:.95)+outer*(skin?.6:.84)+shine;
       col+=gloss*(skin?.039:reflectance*.65)*vec3(1.,.94,.85);
       if(kind==0||kind==21)col*=.83+.17*smoothstep(0.,1.,p.y);

@@ -18,6 +18,19 @@ def step(page, milliseconds):
     return state(page)
 
 
+def loading_screen(browser, game):
+    # Stop the HTML stream after the second of the seven WebGL textures.
+    partial = game[:game.index(b'<img id="armoryMap"')]
+    assert partial.count(b'data:image/webp;base64,') == 3
+    page = browser.new_page(offline=True)
+    page.set_content(partial.decode() + "</div></body></html>")
+    assert page.locator("#boot").is_visible() and page.is_disabled("#start")
+    assert page.inner_text("#loadCount") == "2 / 7"
+    assert page.evaluate("document.querySelector('#cover').naturalWidth > 0")
+    page.context.close()
+    print("PASS title, cover and progress before all textures arrive")
+
+
 def browser_round(browser, url, touch):
     ctx = browser.new_context(
         viewport={"width": 736, "height": 414}, is_mobile=touch, has_touch=touch,
@@ -33,6 +46,7 @@ def browser_round(browser, url, touch):
     page.goto(url)
     wait(page, "window.render_game_to_text && !document.querySelector('#start').disabled")
     assert state(page)["mode"] == "title", errors
+    assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "7 / 7"
     page.evaluate("window.advanceTime(0)")
     click = page.tap if touch else page.click
     assert state(page)["agent"] == "绯岚"
@@ -222,6 +236,7 @@ def main():
             browser = pw.chromium.launch(executable_path=CHROMIUM,
                                          args=["--enable-unsafe-swiftshader", "--no-proxy-server"])
             try:
+                loading_screen(browser, game)
                 lobby_round(browser, (root / "Frostfire-Lobby.html").as_uri(), True)
                 lobby_round(browser, url, False)
                 browser_round(browser, siege.as_uri(), False)

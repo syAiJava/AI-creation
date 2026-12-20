@@ -8,21 +8,13 @@
 <link rel="stylesheet" href="interface.css">
 <link rel="stylesheet" href="wardrobe.css">
 </head>
-<body data-screen="title">
-<img id="materials" hidden alt="" src="art/materials.webp">
-<img id="actors" hidden alt="" src="art/infected.webp">
-<img id="armoryMap" hidden alt="" src="art/armory.webp">
-<img id="districtMap" hidden alt="" src="art/district.webp">
-<img id="strainMap" hidden alt="" src="art/strain.webp">
-<img id="operatorsMap" hidden alt="" src="art/operatives.webp">
-<img id="atelierMap" hidden alt="" src="art/atelier.webp">
+<body data-screen="title" data-loading>
 <canvas id="view" aria-label="封锁区 07 三维战场"></canvas>
-<div id="cover"></div>
 <div id="shade"></div>
 <header id="bar">
  <div class="brand"><svg viewBox="0 0 44 42" fill="currentColor"><path d="M4 4h39l-5 8H15l-3 6h19l-5 8H9L2 38H0L5 15Z"/><path d="m17 29 13-1-8 10H12Z"/></svg><strong>霜火地牢</strong><span>3D</span></div>
  <div class="tools">
-  <a href="/" id="hallLink">游戏大厅</a>
+  <a href="/" id="hallLink" hidden>游戏大厅</a>
   <button id="mute" aria-label="关闭声音" title="声音"></button>
   <button id="settings" aria-label="操作设置" title="操作设置" data-icon="settings"></button>
   <button id="fullscreen" aria-label="全屏" title="全屏 F" data-icon="expand"></button>
@@ -32,6 +24,10 @@
  <div class="homeBody">
   <div class="locator"><i></i> QUARANTINE ZONE</div>
   <h1>封锁区<em>07</em></h1>
+  <div id="boot" role="status">
+   <span id="bootLabel">加载战场贴图</span><b id="loadCount">0 / 7</b>
+   <i aria-hidden="true"></i>
+  </div>
   <div id="modes" role="group" aria-label="行动模式">
     <button id="survive" aria-pressed="true"><span data-icon="shield"></span>生化生存</button>
     <button id="endless" aria-pressed="false"><span data-icon="infinite"></span>无尽尸潮</button>
@@ -47,7 +43,7 @@
    <button id="autoFire" aria-pressed="false" title="自动索敌并开火 H"><i></i>自动开火</button>
   </div>
   <div class="launch">
-   <button id="start" class="primary"><span>开始行动</span><span data-icon="go"></span></button>
+   <button id="start" class="primary" disabled><span>开始行动</span><span data-icon="go"></span></button>
    <button id="armory" title="选择初始武器"><span id="gunOutline"></span><span id="loadName">XR-36</span><span data-icon="swap"></span></button>
   </div>
   <p id="notice" role="alert" hidden></p>
@@ -200,6 +196,30 @@
   </section>
  </div>
 </dialog>
+<!-- Let the browser paint the title before parsing the large inline textures. -->
+<img id="cover" alt="" src="art/duo.webp">
+<div id="textures" hidden>
+<script>
+{
+  const pack = document.getElementById("textures");
+  const status = document.getElementById("boot");
+  let count = 0;
+  pack.addEventListener("load", (event) => {
+    if (event.target.tagName !== "IMG") return;
+    document.getElementById("loadCount").textContent = ++count + " / 7";
+    status.style.setProperty("--progress", count / 7);
+    if (count === 7) document.getElementById("bootLabel").textContent = "正在准备战场";
+  }, true);
+}
+</script>
+<img id="materials" hidden alt="" src="art/materials.webp">
+<img id="actors" hidden alt="" src="art/infected.webp">
+<img id="armoryMap" hidden alt="" src="art/armory.webp">
+<img id="districtMap" hidden alt="" src="art/district.webp">
+<img id="strainMap" hidden alt="" src="art/strain.webp">
+<img id="operatorsMap" hidden alt="" src="art/operatives.webp">
+<img id="atelierMap" hidden alt="" src="art/atelier.webp">
+</div>
 <script src="geometry.js"></script>
 <script src="shaders.js"></script>
 <script src="renderer.js"></script>
