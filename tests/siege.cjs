@@ -227,3 +227,163 @@ function run(seed, weapon, endless) {
 run(9, 0, false);
 run(13, 1, false);
 run(922, 2, true);
+// Built-in, single-player locks track a pose only while the trigger or ADS
+// is held, unless the user selects automatic fire. They never teleport.
+for (const mode of ["head", "body"]) {
+  const { g, p, add } = scenario();
+  const e = add(5, 2.45, -5);
+  g.assist = true;
+  g.setLock(mode);
+  tick(g, 12);
+  assert.equal(g.target, null);
+  assert.equal(p.yaw, 0);
+  g.input.ads = true;
+  tick(g, 21);
+  assert(g.target?.e === e && g.target.ready && g.target.zone === mode);
+  assert.equal(g.bullets, 0);
+  g.input.ads = false;
+  tick(g, 1);
+  assert(!g.target);
+  const old = p.yaw;
+  g.look(-0.47, 0);
+  tick(g, 3);
+  assert(Math.abs(p.yaw - old) > 0.1);
+  g.input.pull = true;
+  tick(g, 11);
+  assert.equal(g.bullets, 1);
+  assert.equal(g.hits, 1);
+  assert.equal(e.hitZone, mode);
+  assert.equal(g.heads, mode === "head" ? 1 : 0);
+  assert.equal(p.x, 0);
+  assert.equal(p.z, -12);
+  assert(g.impacts.length);
+  g.setLock("off");
+  assert(!g.target && !g.autoFire && g.assisted);
+  g.start();
+  assert(!g.assisted && !g.impacts.length && !g.marks.length);
+  console.log("PASS", mode, "ADS tracking, release and click with no displacement");
+}
+{
+  const { g, p, add } = scenario(2);
+  p.x = -14.8;
+  p.z = -18;
+  const e = add(5, -14.8, -6);
+  g.setLock("head", true);
+  tick(g, 20);
+  assert.equal(g.bullets, 0);
+  assert.equal(g.target, null);
+  assert.equal(e.hp, e.max);
+  g.shoulder = true;
+  p.yaw = PI;
+  p.z = -15.46;
+  assert(!g.camera().third, "near-wall camera must not clip the freight container");
+  p.z = -16.54;
+  const camera = g.camera();
+  assert(camera.third && camera.eye[2] < -15.05 && camera.boom < 1.42);
+  g.setLock("off");
+  p.yaw = 0;
+  g.fire();
+  assert.equal(e.hp, e.max);
+  assert.equal(g.marks.length, 1);
+  console.log("PASS freight blocks full-auto, camera and bullets with an impact decal");
+}
+{
+  const { g, p, add } = scenario();
+  const e = add(5, 0, -7.26);
+  e.prime = 0.13;
+  e.pose = poseOf(e);
+  g.barrels = [{ x: 0, z: -8.05, hp: 35 }];
+  assert.equal(barrelEntry([0, 1.23, -10], [0, 0, 1], g.barrels[0]), Infinity);
+  assert(barrelEntry([0, 1.19, -10], [0, 0, 1], g.barrels[0]) < 2);
+  g.setLock("body", true);
+  tick(g, 6);
+  assert(!g.target && !g.bullets && g.barrels[0].hp === 35);
+  g.setLock("head", true);
+  tick(g, 12);
+  assert(e.dead && g.heads === 1 && g.barrels[0].hp === 35);
+  const t = add(5, 0, -18);
+  tick(g, 45);
+  assert(t.dead && g.heads === 2);
+  const count = g.bullets;
+  tick(g, 40);
+  assert.equal(g.bullets, count);
+  assert.equal(p.z, -12);
+  console.log("PASS visible head over explosive cover, automatic turn and stop when clear");
+}
+{
+  const { g, p, add } = scenario();
+  const h = add(5, 0, -7.13);
+  h.leapCd = h.wait = p.invul = 0;
+  tick(g, 1);
+  assert(h.prime > 0);
+  const start = h.z;
+  tick(g, 53);
+  assert(h.prime > 0 && Math.abs(h.z - start) < 0.01);
+  tick(g, 13);
+  assert(h.lunge > 0 && h.z < start && h.z > start - 1.5);
+  g.pulse();
+  assert(!h.lunge && !h.prime && h.frozen > 0);
+  const side = scenario(),
+    a = side.add(5, 0, -7.1);
+  a.leapCd = a.wait = side.p.invul = 0;
+  tick(side.g, 3);
+  side.g.input.x = 1;
+  side.g.dash();
+  tick(side.g, 120);
+  assert.equal(side.p.hp, 100);
+  assert(Math.abs(a.x) < 1.2, "pounce should commit to its original direction");
+  console.log("PASS hunter windup, swept movement, pulse interruption and sidestep");
+}
+{
+  const { g, p, add } = scenario(2);
+  add(0, 0, -8);
+  add(0, 0, -5);
+  add(0, 0, -3);
+  g.setLock("head", true);
+  tick(g, 12);
+  assert(g.lastBurst >= 2 && g.multiTimer > 0);
+  assert(g.shells.length && g.impacts.length >= 2);
+  p.reload = 0;
+  g.inspect();
+  tick(g, 1);
+  assert(p.inspect > 0);
+  g.input.fire = true;
+  tick(g, 1);
+  assert(!p.inspect);
+  console.log("PASS piercing medal and interruptible inspection");
+}
+// Do not direct the crosshair in these runs. The same gameplay settings as
+// the menu must handle a mobile hunter and an entire shotgun body-lock run.
+for (const [mode, gun, seed] of [
+  ["body", 1, 1094],
+  ["head", 0, 9],
+]) {
+  const g = new Outbreak(() => {}, seed);
+  g.setLock(mode, true);
+  g.start(gun);
+  let supplies = 0;
+  for (let i = 0; i < 120 * 165; i++) {
+    if (g.mode === "upgrade") {
+      const ids = ["leech", "ap", "shards", "quick", "cap", "death", "repair", "pulse"];
+      const id = ids.find((value) => g.options.some((o) => o.id === value));
+      g.choose(g.options.findIndex((o) => o.id === id));
+      supplies++;
+    }
+    if (g.mode !== "play") break;
+    g.step(1 / 120);
+    if (g.player.charge >= 100) g.rage();
+  }
+  assert.equal(g.mode, "won");
+  assert.equal(g.kills, 181);
+  assert.equal(supplies, 4);
+  assert(g.assisted && g.hits <= g.bullets && g.hits > 0);
+  assert.equal(g.player.x, 0);
+  assert.equal(g.player.z, -12);
+  console.log(
+    "PASS automatic",
+    mode,
+    guns[gun].model,
+    g.kills,
+    "kills, four manual supply picks and charged overdrive",
+  );
+}

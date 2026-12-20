@@ -99,7 +99,7 @@ svg {
   outline: none;
 }
 #cover {
-  background: url("art/cover.webp") 53% 50% / cover no-repeat;
+  background: url("art/duo.webp") 53% 50% / cover no-repeat;
 }
 #shade {
   background:
@@ -909,15 +909,72 @@ kbd {
   white-space: nowrap;
 }
 #award {
-  top: 64%;
-  font-size: 1.22em;
-  color: #ffecb9;
+  top: 65%;
+  flex-direction: column;
+  gap: 0;
+  font-size: 1.12em;
+  color: #fee9d4;
+  pointer-events: none;
+  transform: translateX(-50%) scale(var(--kick, 1));
+  filter: drop-shadow(0 0.09em 0.33em #080504ae);
+  transform-origin: center center;
 }
 #award.gold {
   color: #ffba42;
 }
 #award svg {
-  font-size: 1.43em;
+  width: 6.9em;
+  height: 3.72em;
+  display: block;
+  margin-bottom: -0.35em;
+}
+#award:not(.gold) .seal {
+  display: none;
+}
+#award.multi {
+  color: #ffd35b;
+}
+#award div {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.49em;
+  padding: 0.36em 1.41em;
+  background: linear-gradient(90deg, transparent, #0b0b0bca 23% 77%, transparent);
+  transform: skewX(-10deg);
+}
+#award b {
+  font-weight: 950;
+  letter-spacing: 0.08em;
+}
+#award small {
+  font: 900 0.92em var(--type);
+  color: #fff;
+}
+#hit.head i,
+#hit.kill i {
+  box-shadow: 0 0 0.42em #ff511788;
+  clip-path: polygon(0 50%, 100% 0, 93% 100%);
+}
+#hit.head i {
+  width: 16px;
+  height: 4px;
+}
+#hit.kill i {
+  width: 13px;
+  height: 4px;
+}
+#chain b {
+  filter: drop-shadow(0 0 0.21em #ff930944);
+}
+@media (max-height: 540px) {
+  #award {
+    font-size: 0.93em;
+  }
+  #award svg {
+    width: 5em;
+    height: 2.72em;
+  }
 }
 #reload {
   top: 57%;

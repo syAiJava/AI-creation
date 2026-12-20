@@ -67,6 +67,7 @@ function optionChanged() {
 function pauseGame() {
   if (action.mode !== "play") return;
   action.mode = "paused";
+  action.target = null;
   release();
   setMode("paused");
   audioFX.active = false;
@@ -94,6 +95,7 @@ function launch() {
   audioFX.activate();
   action.seed = Math.floor(Math.random() * 4294967296);
   action.start(config.gun, config.endless);
+  reflectKit();
   enterPlay();
 }
 function acceptSupply(i) {
@@ -102,6 +104,7 @@ function acceptSupply(i) {
   enterPlay();
 }
 function menu() {
+  aspectCache = 0;
   release();
   action.mode = "title";
   audioFX.active = false;
@@ -145,6 +148,8 @@ function openArmory() {
         "<b>" +
         w.name +
         "</b><small>" +
+        w.skin +
+        " · " +
         w.model +
         "　/　" +
         w.mag +
@@ -170,6 +175,18 @@ function onKey(e) {
     e.preventDefault();
     return;
   }
+  if (action.mode === "wardrobe") {
+    if (c === "Escape") menu();
+    if (c === "ArrowLeft" || c === "ArrowRight") turnPreview(c === "ArrowLeft" ? -1 : 1);
+    if (c === "Digit1" || c === "Digit2") selectHero(Number(c.slice(-1)) - 1);
+    if (c === "Enter" && !e.repeat && document.activeElement === document.body) saveKit();
+    return;
+  }
+  if ((action.mode === "title" || action.mode === "play") && !e.repeat) {
+    if (c === "KeyV") toggleCamera();
+    if (c === "KeyG") cycleLock();
+    if (c === "KeyH") toggleAuto();
+  }
   if (action.mode === "title") {
     if (c === "Enter" && !e.repeat && document.activeElement === document.body) launch();
     return;
@@ -194,6 +211,7 @@ function onKey(e) {
     movement(0);
     action.dash();
   }
+  if (c === "KeyT") action.inspect();
   if (c === "KeyR") action.reload();
   if (c === "Enter") {
     action.input.fire = true;
@@ -239,6 +257,14 @@ function moveStick(e) {
   el("stick").firstElementChild.style.transform = "translate(" + joyX * max + "px," + -joyZ * max + "px)";
 }
 function bind() {
+  bindWardrobe();
+  show("hallLink", location.protocol !== "file:" && location.pathname.indexOf("/siege/") !== 0);
+  for (const n of document.querySelectorAll("[data-lock]"))
+    n.onclick = () => changeLock(n.dataset.lock, config.autoFire);
+  el("cycleLock").onclick = cycleLock;
+  el("cycleCam").onclick = toggleCamera;
+  el("cycleAuto").onclick = el("autoFire").onclick = toggleAuto;
+  action.setLock(config.lockMode, config.autoFire);
   for (const [id, handler] of Object.entries({
     start: launch,
     resume: enterPlay,

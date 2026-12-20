@@ -4,7 +4,7 @@ class Renderer {
   constructor(canvas, images) {
     const gl = (this.gl = canvas.getContext("webgl2", {
       alpha: false,
-      antialias: false,
+      antialias: true,
       powerPreference: "high-performance",
     }));
     if (!gl) throw new Error("WebGL 2");
@@ -30,11 +30,32 @@ class Renderer {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
       gl.useProgram(p);
       const u = { program: p };
-      for (const key of ["clock", "eye", "camX", "camY", "camZ", "lens", "hand", "flash", "shadows", "burns"])
+      for (const key of [
+        "clock",
+        "eye",
+        "camX",
+        "camY",
+        "camZ",
+        "lens",
+        "hand",
+        "flash",
+        "shadows",
+        "burns",
+        "studio",
+      ])
         u[key] = gl.getUniformLocation(p, key);
-      ["materials", "actors", "signs", "noiseMap", "shadow"].forEach((s, i) =>
-        gl.uniform1i(gl.getUniformLocation(p, s), i),
-      );
+      [
+        "materials",
+        "actors",
+        "signs",
+        "noiseMap",
+        "shadow",
+        "armoryMap",
+        "districtMap",
+        "strainMap",
+        "operatorsMap",
+        "atelierMap",
+      ].forEach((s, i) => gl.uniform1i(gl.getUniformLocation(p, s), i));
       return u;
     };
     this.world = program(objectVert, objectFrag);
@@ -51,10 +72,10 @@ class Renderer {
     };
     const anis = gl.getExtension("EXT_texture_filter_anisotropic");
     images.forEach((img, i) => {
-      texture(i);
+      texture(i < 3 ? i : i + 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.generateMipmap(gl.TEXTURE_2D);
-      if (anis && i === 0)
+      if (anis && (i === 0 || i === 3 || i === 4 || i === 6))
         gl.texParameterf(
           gl.TEXTURE_2D,
           anis.TEXTURE_MAX_ANISOTROPY_EXT,
@@ -176,6 +197,7 @@ class Renderer {
       gl.uniform3fv(u.camZ, z);
       gl.uniform2f(u.lens, lens / this.aspect, lens);
       gl.uniform1i(u.hand, 0);
+      gl.uniform1i(u.studio, !!frame.studio);
       gl.uniform1f(u.flash, flash);
       gl.uniform1i(u.shadows, shadows);
       gl.uniform3fv(u.burns, this.lights);
@@ -221,6 +243,8 @@ class Renderer {
     draw((b) => b.pass === "hand");
     gl.depthMask(false);
     gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    draw((b) => b.pass === "lens");
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     draw((b) => b.pass === "blast");
     gl.disable(gl.BLEND);

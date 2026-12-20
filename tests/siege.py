@@ -35,6 +35,27 @@ def browser_round(browser, url, touch):
     assert state(page)["mode"] == "title", errors
     page.evaluate("window.advanceTime(0)")
     click = page.tap if touch else page.click
+    assert state(page)["agent"] == "绯岚"
+    assert state(page)["outfit"] == "海岛特勤"
+    assert state(page)["targeting"]["mode"] == "off"
+    click("#agent")
+    assert step(page, 200)["mode"] == "wardrobe"
+    click("#rightTurn")
+    assert step(page, 600)["preview"]["angle"] > 1.2
+    click('[data-hero="1"]')
+    click('[data-clothes="1"]')
+    click("#zoomIn")
+    s = step(page, 600)
+    assert s["agent"] == "霜翎" and s["outfit"] == "战术夹克" and s["preview"]["zoom"] > .95
+    click("#acceptAgent")
+    page.reload()
+    wait(page, "window.render_game_to_text && !document.querySelector('#start').disabled")
+    s = step(page, 0)
+    assert s["agent"] == "霜翎" and s["outfit"] == "战术夹克"
+    click("#agent")
+    click('[data-clothes="0"]')
+    click("#exitAgent")
+    assert state(page)["outfit"] == "战术夹克"
     click("#settings")
     page.select_option("#quality", "low")
     click("#close")
@@ -43,6 +64,8 @@ def browser_round(browser, url, touch):
     click("#start")
     s = step(page, 450)
     assert s["mode"] == "play" and len(s["enemies"]) >= 9
+    assert s["camera"] == "shoulder"
+    assert sum(e["kind"] == "变异猎手" for e in s["enemies"]) >= 2
     pixels = page.evaluate("""() => {
         renderFrame();
         const gl=scene.r.gl, w=gl.drawingBufferWidth, h=gl.drawingBufferHeight;
@@ -70,6 +93,7 @@ def browser_round(browser, url, touch):
         page.mouse.down(button="right")
     pulse = step(page, 207)
     assert pulse["player"]["aim"] > .85 and pulse["player"]["pulse"] > 9
+    assert pulse["camera"] == "first"
     assert pulse["player"]["x"] == 0 and pulse["player"]["z"] == -12
     if touch:
         click("#aim")
@@ -99,10 +123,54 @@ def browser_round(browser, url, touch):
             box = page.locator(selector).bounding_box()
             assert box and box["x"] >= 0 and box["y"] >= 0
             assert box["x"] + box["width"] <= 390 and box["y"] + box["height"] <= 844
+    if touch:
+        click("#cycleCam")
+        click("#cycleLock")
+        click("#cycleAuto")
+    else:
+        page.keyboard.press("v")
+        page.keyboard.press("g")
+        page.keyboard.press("h")
+    assisted = step(page, 1200)
+    auto = assisted["targeting"]
+    assert auto["assisted"] and auto["auto"] and auto["mode"] == "head"
+    assert assisted["camera"] == "first"
+    assert assisted["player"]["shots"] > 1
+    if touch:
+        click("#cycleLock")
+        assert step(page, 50)["targeting"]["mode"] == "body"
+        click("#cycleAuto")
+        click("#cycleCam")
+    else:
+        page.keyboard.press("g")
+        assert step(page, 50)["targeting"]["mode"] == "body"
+        page.keyboard.press("h")
+        page.keyboard.press("v")
+        page.keyboard.press("t")
+        assert step(page, 350)["player"]["inspecting"] > .5
+        page.keyboard.press("t")
+    s = step(page, 100)
+    assert not s["targeting"]["auto"]
+    assert s["targeting"]["target"] is None and s["camera"] == "shoulder"
+    if touch:
+        click("#cycleLock")
+        click("#pause")
+    else:
+        page.keyboard.press("g")
+        page.keyboard.press("p")
+    click("#exit")
+    click('[data-lock="head"]')
+    click("#autoFire")
+    click("#start")
+    wave = step(page, 18500)
+    assert wave["kills"] == 18 and wave["headshots"] >= 12, wave["targeting"]
+    assert wave["mode"] == "upgrade" and wave["bestChain"] >= 5
+    click("#cards button:first-child")
+    assert step(page, 450)["wave"] == 2
     assert page.evaluate("!localStorage.getItem('frostfire.progress.v1')")
     assert page.evaluate("scene.r.gl.getError()") == 0 and not errors, errors
     ctx.close()
-    print("PASS", "touch / HTTP" if touch else "desktop / file", "WebGL draw, hit, ADS, pulse, dash, pause")
+    print("PASS", "touch / HTTP" if touch else "desktop / file", "WebGL, agents, outfits, locks, auto fire, camera, hit, ADS, pulse, dash, pause")
 
 
 def lobby_round(browser, url, local):
@@ -140,7 +208,7 @@ def main():
         classic = build(root)
         siege = root / "Frostfire-3D.html"
         game = siege.read_bytes()
-        assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 3
+        assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 8
         with sync_playwright() as pw, service(root) as url:
             assert urlopen(url, timeout=10).read() == (root / "Frostfire-Lobby.html").read_bytes()
             for route in ("/dungeon/", "/dungeon", "/dungeon/index.html", "/Frostfire-Save.html"):

@@ -101,6 +101,136 @@ function sign(s, m, x, y, z, w, h, i, rx = 0, ry = 0, rz = 0, tint = "ffffff") {
     UV.map(([a, b]) => [(u + 0.012 + 0.976 * a) / 4, (v + 0.012 + 0.976 * b) / 4]),
   );
 }
+// A rounded body shell, sloping greenhouse, separate pillars, recessed
+// windows and blackened wheel arches for the abandoned cars on the avenue.
+function sedan(s, m, paint) {
+  const steel = mat.steel,
+    black = "171e23",
+    trim = "757776";
+  function shell(rows, power, c, k) {
+    const fn = (v) => Math.sign(v) * Math.abs(v) ** power;
+    patchMesh(
+      s,
+      40,
+      rows.length - 1,
+      (u, v) => {
+        const a = TAU * u,
+          [y, x, z, off] = rows[Math.round(v * (rows.length - 1))];
+        return point(m, x * fn(Math.sin(a)), y, off - z * fn(Math.cos(a)));
+      },
+      c,
+      k,
+      true,
+    );
+  }
+  shell(
+    [
+      [0.225, 0.82, 2.16, 0],
+      [0.272, 0.947, 2.24, 0],
+      [0.38, 0.994, 2.29, 0],
+      [0.56, 1.012, 2.31, 0],
+      [0.7, 1.018, 2.285, 0],
+      [0.803, 0.99, 2.22, -0.005],
+      [0.852, 0.934, 2.04, 0.09],
+      [0.891, 0.813, 1.53, 0.24],
+      [0.898, 0.22, 0.48, 0.27],
+    ],
+    0.162,
+    paint,
+    steel,
+  );
+  shell(
+    [
+      [0.799, 0.925, 1.608, 0.177],
+      [0.89, 0.918, 1.576, 0.192],
+      [1.259, 0.808, 1.094, 0.223],
+      [1.351, 0.766, 0.905, 0.231],
+      [1.39, 0.628, 0.77, 0.223],
+      [1.404, 0.14, 0.41, 0.22],
+    ],
+    0.226,
+    black,
+    mat.glass,
+  );
+  shell(
+    [
+      [1.299, 0.796, 1.016, 0.224],
+      [1.362, 0.771, 0.921, 0.231],
+      [1.41, 0.601, 0.82, 0.218],
+      [1.424, 0.27, 0.48, 0.22],
+      [1.426, 0.008, 0.013, 0.21],
+    ],
+    0.36,
+    paint,
+    steel,
+  );
+  const box = (...a) => s.box(m, ...a);
+  const tube = (a, b, n, col, k = steel) => s.rod(m, a, b, n, n, col, k, 8);
+  for (const i of [-1, 1]) {
+    const panel = (side, points, c, k) => {
+      s.quad(
+        m,
+        points.map(([z, y]) => [i * (0.938 - (y - 0.865) * 0.276), y, z]),
+        c,
+        k,
+        UV,
+        [i, 0.23, 0],
+      );
+    };
+    panel(
+      i,
+      [
+        [-0.674, 1.302],
+        [0.14, 1.302],
+        [0.16, 0.876],
+        [-1.271, 0.876],
+      ],
+      "afbfcb",
+      mat.shattered,
+    );
+    panel(
+      i,
+      [
+        [0.22, 1.308],
+        [1.083, 1.305],
+        [1.484, 0.887],
+        [0.232, 0.877],
+      ],
+      "262e33",
+      mat.glass,
+    );
+    tube([i * 0.933, 0.863, -1.38], [i * 0.773, 1.33, -0.728], 0.041, paint);
+    tube([i * 0.927, 0.871, 1.69], [i * 0.765, 1.323, 1.17], 0.083, paint);
+    tube([i * 0.941, 0.86, 0.17], [i * 0.818, 1.311, 0.17], 0.046, black);
+    tube([i * 0.94, 0.85, -1.39], [i * 0.94, 0.877, 1.55], 0.024, trim);
+    box(i * 1.005, 0.49, 0, 0.024, 0.062, 2.74, black, steel, -0.011);
+    box(i * 1.02, 0.53, 0, 0.014, 0.012, 2.74, trim, steel);
+    box(i * 0.989, 0.291, 0, 0.035, 0.07, 2.4, black, steel);
+    for (const z of [-1.06, 0.165, 1.19]) {
+      box(i * 1.019, 0.627, z, 0.006, 0.291, 0.011, black, steel);
+      box(i * 1.012, 0.388, z, 0.008, 0.215, 0.013, black, steel);
+      if (z > 0) box(i * 1.025, 0.745, z - 0.169, 0.028, 0.043, 0.21, trim, steel);
+    }
+    box(i * 1.032, 0.888, -0.977, 0.187, 0.047, 0.043, black, steel);
+    s.oval(m, i * 1.129, 0.938, -0.961, 0.121, 0.077, 0.092, paint, steel, 10);
+    box(i * 0.845, 0.625, -2.264, 0.198, 0.109, 0.027, "b4aea1", mat.glass);
+    for (const side of [-1, 1]) {
+      const z = side * 1.54;
+      s.rod(m, [i * 0.915, 0.36, z], [i * 1.029, 0.36, z], 0.449, 0.437, "080d11", mat.cloth, 20);
+      for (let j = 0; j < 10; j++) {
+        const a = (j / 10) * PI;
+        const p = (t) => [i * 1.028, 0.355 + 0.441 * Math.sin(t), z + 0.441 * Math.cos(t)];
+        tube(p(a), p(a + PI / 10), 0.016, shade(paint, 0.64));
+      }
+    }
+  }
+  for (const i of [-1, 1]) {
+    for (let j = 0; j < 6; j++)
+      box(0, 0.547 + j * 0.035, 2.326 * i, 1.127, 0.011, 0.028, i > 0 ? black : trim, steel);
+    box(0, 0.44, 2.377 * i, 0.547, 0.148, 0.019, "b8b29c", steel);
+    box(0, 0.442, 2.391 * i, 0.405, 0.068, 0.009, black, steel);
+  }
+}
 function coverModel(s, o) {
   const { type, x, z, w, h, d, turn } = o,
     m = at(base, x, 0, z, 0, (turn * PI) / 2);
@@ -114,7 +244,31 @@ function coverModel(s, o) {
     B(0, 0.62, 0, w, 0.86, 0.4, "908f87", C);
     for (const i of [-1, 1]) {
       B(0, 0.38, i * 0.195, w, 0.42, 0.225, "8c8879", C, -i * 0.42);
-      sign(s, m, 0, 0.799, i * 0.203, w - 0.18, 0.255, 0, 0, i < 0 ? 0 : PI);
+      const face = at(m, 0, 0, 0, 0, i < 0 ? 0 : PI);
+      s.card(at(face, 0, 0.824, -0.206), w - 0.025, 0.444, "ddd3c2", mat.caution, [
+        [0, 0],
+        [1, 0],
+        [1, 0.47],
+        [0, 0.47],
+      ]);
+      s.quad(
+        face,
+        [
+          [-w * 0.496, 0.602, -0.207],
+          [w * 0.496, 0.602, -0.207],
+          [w * 0.496, 0.231, -0.382],
+          [-w * 0.496, 0.231, -0.382],
+        ],
+        "c3c0ba",
+        mat.caution,
+        [
+          [0, 0.47],
+          [1, 0.47],
+          [1, 0.96],
+          [0, 0.96],
+        ],
+      );
+      for (const side of [-1, 1]) B(side * 1.11, 1.064, i * 0.052, 0.18, 0.049, 0.09, black, S);
       for (const a of [-1, 1]) B(a * 1.2, 0.06, i * 0.36, 0.24, 0.13, 0.02, "333334");
     }
   } else if (type === "freight") {
@@ -150,14 +304,18 @@ function coverModel(s, o) {
       H = van ? 0.74 : 0.57;
     const paint = van ? "b7ae9c" : x > 0 ? "484e4d" : "574139";
     const tires = "171816";
-    B(0, H, 0, W, H * 0.98, L, paint, S);
-    B(0, H + 0.3, 0, W * 0.96, 0.15, L * 0.98, paint, S);
     if (van) {
+      B(0, H, 0, W, H * 0.98, L, paint, S);
+      B(0, H + 0.3, 0, W * 0.96, 0.15, L * 0.98, paint, S);
+      s.card(at(m, 0, 2.084, -2.13), 2.23, 0.779, "cad2d3", mat.shattered);
       B(0, 1.8, 1, W, 1.72, 3.6, paint, S);
       B(0, 1.4, -1.35, W * 0.95, 0.74, 1.83, paint, S);
       B(0, 2.1, -1.36, W * 0.92, 0.79, 1.5, black, mat.glass);
       B(0, 2.53, -1.3, W * 0.99, 0.14, 1.6, paint, S);
       for (let i of [-1, 1]) {
+        B(i * 1.232, 1.31, -1.472, 0.047, 0.047, 0.256, black, S);
+        B(i * 1.316, 1.846, 1.1, 0.009, 1.512, 0.017, black, S);
+        for (const z of [-0.27, -1.95]) B(i * 1.235, 1.339, z, 0.031, 1.07, 0.022, black, S);
         B(i * 1.146, 2.07, -2.15, 0.116, 0.94, 0.12, paint, S, 0.21);
         B(i * 1.304, 1.39, 1, 0.02, 0.33, 3.54, "aa331c", S);
         B(i * 1.314, 2.03, 1.73, 0.035, 0.68, 0.22, "b03521");
@@ -167,18 +325,10 @@ function coverModel(s, o) {
         B(i * 1.33, 1.81, -2.16, 0.22, 0.35, 0.17, black, S);
       }
     } else {
-      B(0, 1.11, 0.27, 1.83, 0.56, 2.28, "343e3d", mat.glass);
-      B(0, 1.4, 0.29, 1.87, 0.11, 1.97, paint, S);
-      B(0, 1.107, -1.119, 1.78, 0.09, 0.96, "232726", mat.glass, -0.72);
-      B(0, 1.106, 1.54, 1.79, 0.09, 0.79, "262927", mat.glass, 0.855);
-      for (let i of [-1, 1]) {
-        B(i * 0.917, 1.15, -1.09, 0.1, 0.1, 1, paint, S, -0.72);
-        B(i * 0.917, 1.15, 1.53, 0.11, 0.12, 0.87, paint, S, 0.855);
-        B(i * 0.921, 1.07, 0.11, 0.09, 0.65, 0.13, paint, S);
-      }
+      sedan(s, m, paint);
     }
     for (const i of [-1, 1]) {
-      B(0, H - 0.14, i * L * 0.5, W * 0.998, 0.26, 0.135, black, S);
+      B(0, H - 0.14, i * L * 0.5, W * 0.904, 0.26, 0.135, black, S);
       B(0, H + 0.13, i * L * 0.5, W * 0.55, 0.16, 0.06, black, S);
       for (const j of [-1, 1]) {
         B(j * W * 0.367, H + 0.146, i * L * 0.5, W * 0.19, 0.17, 0.076, i > 0 ? "85291a" : "b1a995", S);
@@ -194,6 +344,30 @@ function coverModel(s, o) {
           edge,
           S,
           12,
+        );
+        for (let k = 0; k < 10; k++) {
+          const a = (k * PI) / 5;
+          B(
+            i * (W * 0.5 + 0.09),
+            y + y * 0.324 * Math.cos(a),
+            z + y * 0.324 * Math.sin(a),
+            0.029,
+            y * 0.542,
+            0.025,
+            edge,
+            S,
+            a + 0.1,
+          );
+        }
+        s.rod(
+          m,
+          [i * (W * 0.5 + 0.09), y, z],
+          [i * (W * 0.5 + 0.12), y, z],
+          y * 0.18,
+          y * 0.139,
+          edge,
+          mat.metal,
+          10,
         );
         s.rod(m, [i * (W * 0.5 + 0.074), y, z], [i * (W * 0.5 + 0.09), y, z], y * 0.4, y * 0.4, black, S, 10);
       }
@@ -218,12 +392,27 @@ function skyline(r) {
       b = wall[q % 5];
     far.box(m, 0, h / 2, 0, w, h, 8, b, 2);
     far.box(m, -w * 0.18, h + 1, 0, w * 0.46, 2, 6, shade(b, 0.8));
+    const bands = Math.max(1, Math.round(h / w));
+    for (let i = 0; i < bands; i++) {
+      far.card(
+        at(m, 0, (h * (i + 0.5)) / bands, -4.026),
+        w,
+        h / bands,
+        q % 3 === 0 ? "a3a8ab" : q % 3 === 1 ? "e1dcd5" : "bdc1bb",
+        mat.ruined,
+      );
+      for (const j of [-1, 1])
+        far.card(
+          at(m, j * (w * 0.5 + 0.04), (h * (i + 0.5)) / bands, 0, 0, (-j * PI) / 2),
+          8,
+          h / bands,
+          "98989a",
+          mat.ruined,
+        );
+    }
     for (let i = 0; i < w; i += 2.35) {
-      const y = h + 3 * rnd();
-      far.box(m, i - w / 2, y / 2, -3.9, 0.18, y, 0.56, shade(b, 0.7));
-      for (let j = 4; j < h - 1; j += 3)
-        if (rnd() < 0.75)
-          far.card(at(m, i - w / 2 + 1.13, j, -4.06), 1.45, 1.7, rnd() < 0.039 ? "d88241" : "27303a");
+      far.box(m, i - w / 2, h + 0.83, -3.91, 0.074, rnd() * 3.31, 0.097, iron);
+      for (let j = 4; j < h - 1; j += 3) if (rnd() < 0.75) rnd();
     }
     if (q % 3 === 1)
       for (let i = 0; i < 5; i++) {
@@ -272,8 +461,8 @@ function skyline(r) {
               at(m, x, y + 1.59, -0.116),
               1.87,
               1.83,
-              brokenPane ? "191d1c" : "2b3638",
-              brokenPane ? 0 : 14,
+              brokenPane ? "eaf2f8" : "263238",
+              brokenPane ? mat.shattered : 14,
             );
             B(x, y + 0.63, -0.18, 2, 0.14, 0.31, "66696a", 2);
             B(x - 0.18, y + 1.56, -0.16, 0.07, 1.84, 0.095, iron, 3);
@@ -285,7 +474,11 @@ function skyline(r) {
           }
         }
       }
-      for (const x of [-2, 3]) B(x, 2, -0.4, 3.89, 4, 0.35, "3e4546", 3);
+      for (const x of [-2, 3]) {
+        B(x, 2, -0.4, 3.89, 4, 0.35, "3e4546", 3);
+        s.card(at(m, x, 1.93, -0.586), 3.708, 3.81, "c4c7cc", mat.shutter);
+        B(x, 3.74, -0.63, 4.31, 0.244, 0.267, iron, 3);
+      }
       if (f % 2 === 0) sign(s, m, 0, 5.34, -0.85, 4.33, 1.69, f === 2 ? 6 : 7);
     }
   }
@@ -518,6 +711,15 @@ function buildDistrict(r) {
         fx.ground(13, b.x, b.z, 1.67, 1.37, "13100f", 0.93);
       }
     const t = frame.time;
+    const blink = Math.floor(t * 4) % 4;
+    if (blink % 2 === 0)
+      for (const o of objects)
+        if (o.type === "van") {
+          const on = blink === 0 ? 1 : -1;
+          const tip = [o.x + on * 0.47, 2.79, o.z - 1.66];
+          fx.sprite(11, tip, 1.56, 0.8, on === 1 ? "ff2116" : "2688ff", 0.83);
+          fx.sprite(11, tip, 0.8, 0.17, on === 1 ? "ff6d45" : "83adff", 0.97);
+        }
     for (const [x, y, z] of fires) {
       for (let i = 0; i < 9; i++) {
         const a = t * 0.29 + i / 9,

@@ -117,6 +117,32 @@ const mat = {
   stain: 18,
   ink: 19,
   metal: 20,
+  graphite: 21,
+  dragon: 22,
+  carbon: 23,
+  falcon: 24,
+  ruined: 25,
+  shattered: 26,
+  caution: 27,
+  shutter: 28,
+  feral: 29,
+  devil: 30,
+  hazmat: 31,
+  carapace: 32,
+  iris: 33,
+  frost: 34,
+  crimson: 35,
+  arctic: 36,
+  hair: 37,
+  silk: 38,
+  lace: 39,
+  chitin: 40,
+  skin: 41,
+  hosiery: 42,
+  gilt: 43,
+  satin: 44,
+  leather: 45,
+  mutant: 46,
 };
 class Shape {
   constructor() {
@@ -179,7 +205,7 @@ class Shape {
     const rings = layers.map(([y, rx, rz = rx, dz = 0, dx = 0]) =>
       Array.from({ length: count }, (_, i) => {
         const a = (TAU * i) / count;
-        const face = front === mat.face || front === mat.scream;
+        const face = front === mat.face || front === mat.scream || front === mat.feral || front === mat.devil;
         const ridge = face && i === 0 ? Math.max(0, 1 - Math.abs(y - 0.013) * 15) * 0.028 : 0;
         return point(m, dx + rx * Math.sin(a), y, dz - rz * Math.cos(a) - ridge);
       }),
@@ -204,7 +230,7 @@ class Shape {
           const u = 0.5 + 0.5 * Math.sin((TAU * (a + UV[t][0])) / count);
           const level = layers[j - UV[t][1]][0];
           const v =
-            front === mat.face || front === mat.scream
+            front === mat.face || front === mat.scream || front === mat.feral || front === mat.devil
               ? clamp((0.142 - level) / 0.267)
               : 1 - (level - low) / height;
           this.vertex(p[t], n || ns[t], face ? frontTint : c, u, v, face ? front : k);
@@ -245,4 +271,24 @@ class Shape {
     }
     this.profile(at(m, x, y, z), L, n, c, k);
   }
+}
+
+// Indexed patches share both vertices and normals. The last column has its
+// own UVs so wrapping a texture never stretches a triangle across the seam.
+function patchMesh(s, nx, ny, sample, c, kind, wrap = false, flip = false) {
+  const start = s.data.length / 12;
+  const rows = Array.from({ length: ny + 1 }, (_, j) =>
+    Array.from({ length: nx + 1 }, (_, i) => sample(i / nx, j / ny)),
+  );
+  for (let j = 0; j <= ny; j++)
+    for (let i = 0; i <= nx; i++) {
+      const idx = start + j * (nx + 1) + i;
+      const a = rows[j],
+        t = a[i];
+      const dx = sub(a[i < nx ? i + 1 : wrap ? 1 : nx], a[i > 0 ? i - 1 : wrap ? nx - 1 : 0]);
+      const dy = sub(rows[Math.min(j + 1, ny)][i], rows[Math.max(j - 1, 0)][i]);
+      const n = unit(flip ? cross(dx, dy) : cross(dy, dx));
+      s.vertex(t.slice(0, 3), n, t[5] || c, t[3] ?? i / nx, t[4] ?? 1 - j / ny, kind);
+      if (i && j) s.indices.push(idx - nx - 2, idx - nx - 1, idx, idx, idx - 1, idx - nx - 2);
+    }
 }

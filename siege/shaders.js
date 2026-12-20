@@ -7,7 +7,7 @@ precision highp sampler2DShadow;
 uniform vec3 eye,camX,camY,camZ;
 uniform vec2 lens;
 uniform float clock, flash, focus;
-uniform bool hand;
+uniform bool hand,studio;
 const vec3 sun=vec3(0.494,0.568,0.658);
 const vec3 lightX=vec3(0.8,0.,-0.6);
 const vec3 lightY=vec3(-0.341,0.824,-0.455);
@@ -75,6 +75,15 @@ in vec3 ray;
 out vec4 frag;
 void main(){
   vec3 r=normalize(ray);
+  if(studio){
+    vec2 st=r.xy/max(r.z,.1);
+    float halo=exp(-dot(st,st)*4.6);
+    vec3 wall=mix(vec3(.025,.043,.063),vec3(.27,.355,.397),halo);
+    wall+=vec3(.17,.109,.055)*pow(max(0.,st.x+.13),2.)*exp(-st.y*st.y*6.);
+    wall+=.036*(noiseAt(st*vec2(1.24,.92)+clock*.007)-.5);
+    wall+=vec3(.13,.2,.215)*exp(-abs(st.y+.253)*38.);
+    frag=vec4(wall,1.);return;
+  }
   vec2 p=r.xz/max(r.y+.13,.035)*.17+vec2(clock*.001,0.);
   float cloud=noiseAt(p)*.56+noiseAt(p*2.21)*.27+noiseAt(p*5.17)*.17;
   float f=smoothstep(.31,.72,cloud+smoothstep(.23,1.,r.y)*.07);
@@ -94,6 +103,7 @@ in vec4 variation;
 in vec2 uv;
 flat in int kind;
 uniform sampler2D materials,actors,signs;
+uniform sampler2D armoryMap,districtMap,strainMap,operatorsMap,atelierMap;
 uniform sampler2DShadow shadow;
 uniform bool shadows;
 uniform vec3 burns[3];
@@ -141,6 +151,18 @@ void main(){
     }
     frag=vec4(c,opacity);return;
   }
+  if(kind==47) {
+    vec2 q=uv*2.-1.;
+    float r=length(q)*(.82+.41*noiseAt(uv*.53));
+    float rim=smoothstep(.43,.49,r)*(1.-smoothstep(.51,.69,r));
+    vec3 s=mix(vec3(.028,.024,.027),vec3(.55,.483,.406),rim*max(0.,.65-q.y));
+    frag=vec4(s,opacity*(1.-smoothstep(.59,1.,r)));return;
+  }
+  if(kind==48){
+    vec2 q=uv*2.-1.;float r=dot(q,q);
+    float tint=.085+r*.13+smoothstep(1.,1.24,q.x+q.y)*.22;
+    frag=vec4(mix(vec3(.1,.334,.41),vec3(.56,.833,.93),smoothstep(.4,1.3,q.y+q.x)),opacity*tint);return;
+  }
   vec3 a=abs(n);
   vec2 plane=materialUV;
   vec3 shine=vec3(0.);
@@ -181,6 +203,75 @@ void main(){
     reflectance=.85;
     shine=mix(vec3(.08,.128,.149),mist(reflect(v,n))*.48,smoothstep(0.,1.,abs(v.y)));
   }
+  vec2 tex=clamp(uv,.001,.999);
+  float facing=max(0.,dot(-v,n));
+  float edge=pow(1.-facing,2.8);
+  if(kind>=21&&kind<=24){
+    vec2 st=(kind==21||kind==23)?plane*vec2(5.3,6.):tex;
+    vec3 enamel=atlas(armoryMap,st,kind-21);
+    if(kind==21||kind==23)c*=.32+enamel*1.93;
+    else c*=enamel*1.11;
+    reflectance=kind==23?.13:.42;
+    if(kind==24&&tint.g<.8){
+      float luma=dot(enamel,vec3(.25,.6,.15));
+      enamel=mix(vec3(.23,.071,.022),vec3(1.,.72,.29),luma);
+      c=enamel;
+    }
+    vec3 rv=reflect(v,n);
+    shine=vec3(.31,.4,.54)*smoothstep(.08,.65,rv.y)*.23+edge*vec3(.11,.15,.19);
+    if(kind==22||kind==24) shine+=enamel*vec3(.21,.18,.16);
+  }else if(kind>=25&&kind<=28){
+    c*=atlas(districtMap,tex,kind-25)*(kind==27?1.56:1.27);
+    reflectance=kind==26?.32:.06;
+    if(kind==26)shine+=vec3(.065,.123,.171)*edge;
+  }else if(kind>=29&&kind<=32){
+    vec3 beast=atlas(strainMap,tex,kind-29);
+    c*=beast*1.45;
+    shine+=smoothstep(.58,.98,beast.r)*vec3(1.,.27,.04)*(.56-beast.g*.36);
+    reflectance=kind==31?.09:.175;
+  }else if((kind>=33&&kind<=36)||kind==46){
+    vec3 face=atlas(operatorsMap,tex,kind==46?1:kind-33);
+    if(kind==46){
+      face=mix(vec3(.113,.019,.187),vec3(.855,.79,.954),dot(face,vec3(.33,.45,.22)));
+      vec2 eyes=(abs(tex-vec2(.5,.247))-vec2(.253,0.))*vec2(1.,2.2);
+      float glow=exp(-dot(eyes,eyes)*230.);
+      shine+=vec3(1.42,.065,.51)*glow;
+    }
+    if(kind==33||kind==34||kind==46){
+      float fade=smoothstep(.41,.518,abs(uv.x-.5));
+      face=mix(face,kind==46?vec3(.78,.66,.84):(kind==34?vec3(1.,.854,.793):vec3(.99,.81,.736)),fade);
+    }
+    c*=face*(kind==35||kind==36?1.22:1.);
+    reflectance=kind==35||kind==36?.12:.036;
+  }else if(kind==37){
+    float hair=atlas(atelierMap,vec2(uv.x,tex.y),0).r;
+    c*=.51+hair*1.25;
+    float band=1.-abs(n.y+.2*v.y-.34);
+    shine+=(pow(max(0.,band),10.)*.26+.24*edge)*(.13+hair)*vec3(.72,.84,1.);
+    reflectance=.07;
+  }else if(kind==38||kind==44){
+    vec3 silk=atlas(atelierMap,tex,1);
+    c*=kind==38?silk*1.28:mix(vec3(.28,.48,.76),vec3(.81,.94,1.),smoothstep(.044,.4,silk.r-.34*silk.g));
+    reflectance=.24;
+    shine+=c*.06;
+  }else if(kind==39){
+    float net=atlas(atelierMap,vec2(uv.x,tex.y),2).r;
+    c*=.15+net*1.32;reflectance=.07;
+  }else if(kind==40){
+    vec3 scales=atlas(atelierMap,tex,3);
+    c*=scales*1.45;
+    shine+=vec3(1.,.1,.67)*smoothstep(.33,.76,scales.r)*(.7+.3*sin(clock*6.));
+    reflectance=.24;
+  }else if(kind==42){
+    float sheen=pow(facing,1.2);
+    c*=mix(vec3(.14,.15,.21),vec3(.54,.47,.47),sheen);
+    c*=.94+.12*noiseAt(plane*4.8);
+    reflectance=.087;
+  }else if(kind==43||kind==45){
+    reflectance=kind==43?.46:.115;
+    c*=kind==43?(hand?.86:1.13):.78+.47*noiseAt(plane*6.);
+    shine+=c*(kind==43?.13:.045);
+  }
   vec3 light=hand?normalize(vec3(-.52,.88,.17)):sun;
   float diffuse=clamp(dot(n,light),0.,1.);
   float shade=(shadows&&!hand)?visibility(p,n):1.;
@@ -192,16 +283,38 @@ void main(){
   float ao=hand?1.:.68+.32*smoothstep(0.,1.75,p.y);
   if(kind==1)ao=1.;
   vec3 col=c*(ambient+sunlit)*ao+rim*reflectance*2.+shine+spec*reflectance*shade*.47;
-  if(hand)col+=rim*.49+c*.116;
-  if(!hand)for(int i=0;i<3;i++){
+  if(hand){
+    col+=rim*.37+c*.093;
+    float high=max(max(col.r,col.g),col.b);
+    col/=1.+max(0.,high-.77)*.51;
+  }
+  bool skin=kind==41||kind==33||kind==34||kind==46;
+  if(skin||studio){
+    vec3 key=normalize(vec3(-.44,.69,-.58));
+    float warm=smoothstep(-.65,1.,dot(key,n));
+    float cool=smoothstep(-.1,1.,dot(normalize(vec3(.83,.13,.52)),n));
+    float gloss=pow(max(0.,dot(reflect(v,n),key)),21.);
+    vec3 wrap=vec3(.46,.535,.66)+vec3(.62,.527,.443)*warm;
+    vec3 outer=vec3(.35,.619,.895)*edge*cool+vec3(.94,.45,.168)*edge*max(0.,-n.x);
+    if(studio) {
+      if(kind==41)wrap*=vec3(.909,.872,.857);
+      col=c*wrap*(skin?1.:.95)+outer*(skin?.6:.84)+shine;
+      col+=gloss*(skin?.039:reflectance*.65)*vec3(1.,.94,.85);
+      if(kind==0||kind==21)col*=.83+.17*smoothstep(0.,1.,p.y);
+    }else{
+      vec3 soft=vec3(.68,.686,.73)+vec3(.43,.322,.25)*diffuse*shade;
+      col=c*soft+rim*.38+shine+.051*spec*shade;
+    }
+  }
+  if(!hand&&!studio)for(int i=0;i<3;i++){
     vec3 bx=burns[i]-p;
     float intensity=1./(1.+dot(bx,bx)*.37);
-    col+=(c+.19)*intensity*vec3(1.85,.56,.07)*(.96+.14*sin(clock*19.+float(i)*13.));
+    col+=(c+.14)*intensity*vec3(1.31,.39,.052)*(.96+.14*sin(clock*19.+float(i)*13.));
   }
   col+=max(vec3(0.),variation.rgb-1.);
   col+=vec3(1.,.55,.175)*flash*(hand?(.16+.60*smoothstep(.3,.87,p.z)):(.15+.8*max(dot(-v,n),0.))*2.5/(1.+.48*depth*depth));
-  if(!hand){
-    float fog=1.-exp(-max(depth-3.,0.)*(.0099+depth*.000061));
+  if(!hand&&!studio){
+    float fog=1.-exp(-max(depth-3.,0.)*(.0085+depth*.000052));
     col=mix(col,mist(v),fog);
   }
   col=pow(max(vec3(.0),col-.012),vec3(.922));

@@ -33,6 +33,7 @@ function freshPlayer(gun) {
     slide: 0,
     aim: 0,
     flash: 0,
+    inspect: 0,
     blastAngle: 0,
     tilt: 0,
     lastShot: -10,
@@ -123,6 +124,35 @@ class Routes {
     return q < 0 ? [dx, dz] : [(q % 39) - 19 - e.x, Math.floor(q / 39) - 23 - e.z];
   }
 }
+function barrelEntry(a, ray, b) {
+  // Intersect a capped cylinder. Three stacked spheres used to extend
+  // above the lid, intercepting shots that visibly cleared the drum.
+  const x = a[0] - b.x,
+    z = a[2] - b.z;
+  const d = ray[0] ** 2 + ray[2] ** 2,
+    f = x * ray[0] + z * ray[2];
+  const q = x * x + z * z - 0.414 ** 2;
+  let near = 0,
+    far = Infinity;
+  if (d < 1e-10) {
+    if (q > 0) return Infinity;
+  } else {
+    const disc = f * f - d * q;
+    if (disc < 0) return Infinity;
+    const h = Math.sqrt(disc);
+    near = Math.max(near, (-f - h) / d);
+    far = (-f + h) / d;
+  }
+  if (Math.abs(ray[1]) < 1e-8) {
+    if (a[1] < 0.018 || a[1] > 1.22) return Infinity;
+  } else {
+    const start = (0.018 - a[1]) / ray[1],
+      end = (1.22 - a[1]) / ray[1];
+    near = Math.max(near, Math.min(start, end));
+    far = Math.min(far, Math.max(start, end));
+  }
+  return near <= far ? near : Infinity;
+}
 class Outbreak {
   constructor(event = () => {}, seed = 8391) {
     this.event = event;
@@ -134,6 +164,8 @@ class Outbreak {
     this.shake = 1;
     this.shakeAmount = 0;
     this.assist = false;
+    this.shoulder = false;
+    this.setLock("off");
     this.clock = 0;
     this.time = 0;
     this.barrels = [];
@@ -141,6 +173,8 @@ class Outbreak {
     this.particles = [];
     this.shells = [];
     this.tracers = [];
+    this.marks = [];
+    this.impacts = [];
     this.shots = [];
     this.pools = [];
     this.numbers = [];
@@ -153,6 +187,7 @@ class Outbreak {
     this.player = freshPlayer(gun);
     this.input = freshInput();
     this.perks.clear();
+    this.assisted = this.lockMode !== "off";
     this.endless = endless;
     this.wave = 0;
     this.clock = 0;
@@ -163,6 +198,8 @@ class Outbreak {
     this.combo = 0;
     this.chain = 0;
     this.bestChain = 0;
+    this.marks.length = this.impacts.length = 0;
+    this.lastBurst = this.multiTimer = this.hitPulse = 0;
     this.bullets = 0;
     this.hits = 0;
     this.freeze = 0;
@@ -196,7 +233,9 @@ class Outbreak {
     this.pathTimer = 0;
     this.intro = 2.13;
     this.boss = null;
+    this.target = null;
     this.shots.length = 0;
+    this.lastBurst = this.multiTimer = 0;
     this.rewardTimer = 0;
     this.input = freshInput();
     const p = this.player;
@@ -206,6 +245,7 @@ class Outbreak {
     p.reload = 0;
     p.cd = 0;
     p.aim = 0;
+    p.inspect = 0;
     p.equip = 0.2;
     p.pulseCd = 0;
     p.dodgeCd = 0;
@@ -223,7 +263,7 @@ class Outbreak {
         [1.5, 6.31],
         [-2.1, 9],
       ])
-        this.spawn(0, x, z);
+        this.spawn(x === 2.16 || x === -3.23 ? 5 : 0, x, z);
     } else {
       if (this.wave % 5 === 0) {
         const [x, z] = this.pickEntry(true);
@@ -267,7 +307,7 @@ class Outbreak {
     const t = this.rng();
     const id =
       this.wave >= 3 && t < 0.1 ? 3 : this.wave >= 2 && t < 0.22 ? 2 : this.wave >= 2 && t < 0.45 ? 1 : 0;
-    this.spawn(id, x + (this.rng() - 0.5) * 3, z + (this.rng() - 0.5) * 3);
+    this.spawn(t > 0.46 && t < 0.621 ? 5 : id, x + (this.rng() - 0.5) * 3, z + (this.rng() - 0.5) * 3);
   }
   spawn(type, x, z) {
     const base = types[type],
@@ -304,6 +344,11 @@ class Outbreak {
       voice: 2 + v * 3,
       slowed: 0,
       heavy: type === 2 || type === 4,
+      prime: 0,
+      lunge: 0,
+      leapCd: 1.14 + v * 0.44,
+      leapX: 0,
+      leapZ: 0,
     };
     resolveWalls(e, e.radius);
     e.pose = poseOf(e);
@@ -339,6 +384,7 @@ class Outbreak {
     const fov =
       1.156 / mix(1, guns[p.gun].zoom, p.aim) +
       0.044 * (p.frenzy > 0) +
+      this.shake * (p.slide * 0.039 - (this.hitPulse || 0) * 0.078) +
       0.064 * Math.sin(clamp(p.dash / 0.168) * PI);
     return {
       eye,
@@ -353,6 +399,124 @@ class Outbreak {
       yaw,
     };
   }
+  setLock(mode, auto = false) {
+    this.lockMode = mode === "head" || mode === "body" ? mode : "off";
+    this.autoFire = !!auto && this.lockMode !== "off";
+    if (this.mode === "play" && this.lockMode !== "off") this.assisted = true;
+    this.target = null;
+  }
+  // A lock uses the same animated joints, walls and explosive drums as a
+  // normal shot. It may turn the view, never move the player or an enemy.
+  visibleLock(e, source) {
+    if (!e || e.dead || this.lockMode === "off") return null;
+    const head = this.lockMode === "head";
+    const joint = head ? point(e.pose.head, 0, 0.027, -0.014) : point(e.pose.torso, 0, 0.446, -0.017);
+    const delta = sub(joint, source);
+    const distance = Math.hypot(...delta);
+    if (distance < 0.05) return null;
+    const direction = unit(delta);
+    if (levelDistance(source, direction) < distance - 0.008) return null;
+    for (const b of this.barrels)
+      if (b.hp > 0 && Math.abs(b.x - source[0]) + Math.abs(b.z - source[2]) < 1.42 * distance + 1) {
+        if (barrelEntry(source, direction, b) < distance) return null;
+      }
+    return { e, joint, direction, distance, zone: this.lockMode };
+  }
+  track(dt) {
+    const u = this.input,
+      p = this.player;
+    if (this.lockMode === "off" || !(u.fire || u.pull || u.ads || this.autoFire)) {
+      this.target = null;
+      return false;
+    }
+    const f = this.frame();
+    let aim = this.visibleLock(this.target?.e, f.eye);
+    const turning = aim && dot(aim.direction, f.z) < 0.44 && !this.autoFire;
+    const scatter = p.gun === 1;
+    const urgent =
+      this.autoFire &&
+      aim &&
+      aim.distance > 5 &&
+      this.enemies.some((e) => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 3.34);
+    if (!aim || turning || urgent) {
+      aim = null;
+      let best = -Infinity;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const candidate = this.visibleLock(e, f.eye);
+        if (!candidate) continue;
+        const alignment = dot(f.z, candidate.direction);
+        if (!this.autoFire && alignment < 0.53) continue;
+        const danger = Math.max(0, 1 - candidate.distance / 8);
+        const priority =
+          alignment * (scatter ? 0.94 : 1.46) +
+          danger * (scatter ? 1.28 : 0.68) -
+          candidate.distance * (scatter ? 0.081 : 0.013) +
+          (e.wind ? 0.22 : 0) +
+          (this.autoFire && candidate.distance < 3.42 ? 2.78 : 0);
+        if (priority > best) {
+          best = priority;
+          aim = candidate;
+        }
+      }
+    }
+    this.target = aim;
+    if (!aim) return false;
+    const d = aim.direction;
+    const dx = deltaAngle(Math.atan2(d[0], d[2]), f.yaw);
+    const dy = Math.asin(clamp(d[1], -1, 1)) - f.pitch;
+    // Limit a 180 degree automatic turn. The trigger waits until the
+    // crosshair catches up, even on a single quick click between frames.
+    const turn = Math.min(0.52, (dt * 10.5) / Math.max(0.001, Math.hypot(dx, dy)));
+    p.yaw += turn * dx;
+    p.pitch = clamp(p.pitch + turn * dy, -1.47, 1.39);
+    aim.ready = dot(this.frame().z, d) > 0.99972;
+    return aim.ready;
+  }
+  camera(aspect = 1.6) {
+    const f = this.frame(),
+      p = this.player;
+    if (!this.shoulder || p.aim > 0.63 || p.inspect > 0) return f;
+    // Sweep the boom from the player's eye. Pull it in before the near
+    // plane intersects a truck, a building, street pavement or the fence.
+    const wide = clamp(aspect / 0.95, 0.59, 1);
+    const arm = offset(
+      offset(
+        f.z.map((x) => -2.15 * x),
+        f.x,
+        0.715 * wide,
+      ),
+      f.y,
+      0.21,
+    );
+    const dir = unit(arm),
+      end = Math.hypot(...arm) + (0.98 - wide) * 0.64;
+    let len = Math.min(end, levelDistance(f.eye, dir) - 0.21);
+    for (const o of objects) len = Math.min(len, blockDistance(f.eye, dir, o, 0.15) - 0.06);
+    len *= 1 - clamp(p.aim * 1.12);
+    if (len < 0.75) return f;
+    const eye = offset(f.eye, dir, len);
+    const focus = this.target ? this.target.distance : 9.5;
+    const z = unit(sub(offset(f.eye, f.z, focus), eye)),
+      x = unit(cross(f.y, z)),
+      y = cross(z, x);
+    // Project the actual first point of contact, not a parallel ray from
+    // the camera. This keeps a close headshot and a distant wall aligned.
+    let reach = levelDistance(f.eye, f.z);
+    for (const b of this.barrels) if (b.hp > 0) reach = Math.min(reach, barrelEntry(f.eye, f.z, b));
+    for (const e of this.enemies) {
+      if (e.dead || sphereEntry(f.eye, f.z, point(e.pose.torso, 0, 0.29, 0), 1.28 * e.size) >= reach)
+        continue;
+      for (const b of targetsOf(e)) reach = Math.min(reach, sphereEntry(f.eye, f.z, b.p, b.radius));
+    }
+    const reticle = offset(f.eye, f.z, reach);
+    return { ...f, x, y, z, eye, third: true, reticle, boom: len, fov: f.fov * 0.924 };
+  }
+  inspect() {
+    const p = this.player;
+    if (this.mode === "play" && !p.reload && !p.equip && !p.dash && !this.input.ads && !this.input.fire)
+      p.inspect = p.inspect > 0 ? 0 : 2.36;
+  }
   reload() {
     const p = this.player;
     if (
@@ -363,12 +527,14 @@ class Outbreak {
       p.ammo[p.gun] >= this.capacity()
     )
       return;
+    p.inspect = 0;
     p.reload = p.loadTime = guns[p.gun].reload * (this.perks.has("quick") ? 0.8 : 1);
     this.event("reload", p.gun);
   }
   swap(i) {
     const p = this.player;
     if (this.mode !== "play" || i === p.gun || !guns[i]) return;
+    p.inspect = 0;
     p.gun = i;
     p.equip = 0.235;
     p.reload = 0;
@@ -429,6 +595,32 @@ class Outbreak {
     this.event("rage");
   }
 
+  markSurface(p, ray) {
+    // Only keep decals on actual planar surfaces. Collision boxes around
+    // curved cars and drums don't represent their visible bodywork.
+    const [x, y, z] = p;
+    let normal = null;
+    if (y < 0.005) normal = [0, 1, 0];
+    else
+      for (const o of objects) {
+        if (Math.abs(x - o.x) > o.w / 2 + 0.01 || Math.abs(z - o.z) > o.d / 2 + 0.01 || y > o.h + 0.01)
+          continue;
+        if (o.type === "wall" && Math.abs(z - o.z) > o.d / 2 - 0.01 && y > 0.6) {
+          normal = [0, 0, Math.sign(z - o.z)];
+          p = [x, y, o.z + normal[2] * 0.208];
+        } else if (o.type === "crate" || o.type === "freight") {
+          if (Math.abs(x - o.l) < 0.01 || Math.abs(x - o.r) < 0.01) normal = [Math.sign(x - o.x), 0, 0];
+          else if (Math.abs(z - o.b) < 0.01 || Math.abs(z - o.t) < 0.01) normal = [0, 0, Math.sign(z - o.z)];
+          else if (Math.abs(y - o.h) < 0.01) normal = [0, 1, 0];
+        }
+        break;
+      }
+    if (!normal || dot(normal, ray) >= 0) return;
+    const size = (this.player.gun === 2 ? 0.183 : 0.119) * (0.86 + 0.28 * this.cosmetic());
+    const depth = offset(p, normal, y < 0.005 ? 0.028 : 0.004);
+    this.marks.push({ pos: depth, normal, size, angle: TAU * this.cosmetic(), t: 14 });
+    if (this.marks.length > 92) this.marks.shift();
+  }
   // Gather the whole trigger pull before applying damage. A shotgun can hit
   // multiple joints, but it only produces one flinch and damage label per victim.
   fire() {
@@ -443,7 +635,12 @@ class Outbreak {
     const f = this.frame(),
       a = f.eye;
     const spread = (w.spread + p.spread + 0.009 * p.walk) * (1 - p.aim * (p.gun === 1 ? 0.34 : 0.79));
-    let aim = f.z;
+    const tracking = this.target?.ready && this.visibleLock(this.target.e, a);
+    let aim = tracking ? tracking.direction : f.z;
+    // In lock mode the shotgun narrows its pellet cone with range.
+    // The normal manual pattern, damage and magazine are unchanged.
+    const pattern =
+      tracking && w.pellets > 1 ? spread * clamp(3.18 / tracking.distance, 0.225, 0.63) : spread;
     const candidates = [];
     let assist = 0.084;
     for (const e of this.enemies)
@@ -453,7 +650,7 @@ class Outbreak {
           continue;
         const balls = targetsOf(e);
         candidates.push({ e, balls });
-        if (!this.assist) continue;
+        if (!this.assist || this.lockMode !== "off") continue;
         for (const b of balls.slice(0, 2)) {
           const dx = sub(b.p, a),
             dir = unit(dx);
@@ -467,12 +664,13 @@ class Outbreak {
       }
     const penetrations = w.pierce + (this.perks.has("ap") ? 1 : 0);
     const scale = (this.perks.has("ap") ? 1.25 : 1) * (automatic ? 1.26 : 1);
+    const before = this.kills;
     const victims = new Map(),
       barrels = new Set();
     let connected = false;
     for (let i = 0; i < w.pellets; i++) {
       const angle = (i + this.rng() * 0.28) * 2.4;
-      const radius = i === 0 && w.pellets > 1 ? 0 : Math.sqrt(this.rng()) * spread;
+      const radius = i === 0 && (w.pellets > 1 || tracking) ? 0 : Math.sqrt(this.rng()) * pattern;
       const ray = unit(offset(offset(aim, f.x, Math.cos(angle) * radius), f.y, Math.sin(angle) * radius));
       let limit = levelDistance(a, ray),
         barrel = null,
@@ -480,9 +678,7 @@ class Outbreak {
       const direct = [];
       for (const b of this.barrels)
         if (b.hp > 0) {
-          const test = Math.min(
-            ...[0.265, 0.592, 0.927].map((y) => sphereEntry(a, ray, [b.x, y, b.z], 0.411)),
-          );
+          const test = barrelEntry(a, ray, b);
           if (test < limit) {
             limit = test;
             barrel = b;
@@ -492,6 +688,9 @@ class Outbreak {
         let best = limit,
           selected;
         for (const b of balls) {
+          // Prioritize the selected joint on the locked enemy. Other
+          // enemies and all world geometry still intercept the pellets.
+          if (e === tracking?.e && b.zone !== tracking.zone) continue;
           const t = sphereEntry(a, ray, b.p, b.radius);
           if (t < best) {
             best = t;
@@ -525,12 +724,15 @@ class Outbreak {
       if (barrel) barrels.add(barrel);
       const end = offset(a, ray, limit);
       if (i < 4) {
-        if (hitHard && limit < 64) this.spray(end, ray, "hard", i ? 2 : 6);
+        if (hitHard && limit < 64) {
+          this.spray(end, ray, "hard", i ? 3 : 8);
+          if (!barrel) this.markSurface(end, ray);
+        }
         this.tracers.push({
           a: offset(offset(offset(a, f.x, 0.082 * (1 - p.aim)), f.y, -0.113), f.z, 0.83),
           end,
-          ttl: 0.052,
-          t: 0.052,
+          ttl: 0.064,
+          t: 0.064,
           gun: p.gun,
         });
       }
@@ -564,7 +766,14 @@ class Outbreak {
       }
     if (connected) {
       this.hits++;
-      this.hitTime = 0.155;
+      this.hitTime = marker >= 3 ? 0.201 : 0.144;
+      this.hitPulse = marker >= 3 ? 0.18 : 0.103;
+      const burst = this.kills - before;
+      if (burst > 1) {
+        this.lastBurst = burst;
+        this.multiTimer = 0.86;
+        this.event("multi", burst);
+      }
       this.marker = ["", "hit", "crit", "kill", "head"][marker];
       this.event("hit", marker);
       if (armor) this.event("armor");
@@ -575,18 +784,25 @@ class Outbreak {
     p.tilt += 0.27 * (this.rng() - 0.5);
     p.spread = Math.min(0.038, p.spread + (p.gun === 0 ? 0.0085 : 0.014));
     p.lastShot = this.clock;
-    p.slide = Math.min(0.95, p.slide + 0.38 * w.impulse);
-    p.flash = 0.051;
+    p.slide = Math.min(1.14, p.slide + 0.49 * w.impulse);
+    p.flash = 0.058;
     p.blastAngle = this.cosmetic() * TAU;
     p.cd = w.rate / (this.perks.has("quick") ? 1.2 : 1) / (automatic ? 1.42 : 1);
     this.shakeAmount = Math.max(this.shakeAmount, (p.aim > 0.4 ? 0.003 : 0.006) * w.impulse);
-    this.shells.push({ age: 0 });
+    const eject = offset(offset(offset(a, f.z, 0.346), f.x, 0.146), f.y, -0.144);
+    const vel = offset(offset(f.x, f.y, 1.06), f.z, -0.41).map((n) => n * 2.36);
+    this.shells.push({ age: 0, origin: eject, vel, spin: TAU * this.cosmetic() });
   }
   wound(e, amount, zone, where, dir, impulse, side = 0) {
     if (e.dead) return false;
     e.hp -= amount;
     e.strike = side || Math.sign(where[0] - e.x) || 1;
-    e.flinch = zone === "head" ? 0.214 : 0.157;
+    e.flinch = zone === "head" ? 0.233 : 0.173;
+    e.hitZone = zone;
+    e.hitForce = clamp(impulse / 7, 0.54, 1.67);
+    e.hitSide = dot(rightOf(e.yaw), dir);
+    e.hitFront = dot(forward(e.yaw, 0), dir);
+    e.hitJoint = side;
     e.glow = 0.09;
     e.slowed = zone === "leg" ? 1.48 : Math.max(e.slowed, 0.145);
     const dead = e.hp <= 0,
@@ -595,8 +811,26 @@ class Outbreak {
     e.vx += dir[0] * actual;
     e.vz += dir[2] * actual;
     if (!e.heavy && impulse >= 7) e.wind = 0;
+    if (dead || e.frozen || impulse >= 7) {
+      e.prime = 0;
+      e.lunge = 0;
+    }
     const reaction = zone === "pulse" ? "ice" : e.heavy && !crit && zone !== "blast" ? "hard" : "flesh";
-    this.spray(where, dir, reaction, crit ? 22 : dead ? 13 : 8);
+    this.spray(where, dir, reaction, crit ? 22 : dead ? 15 : 8);
+    if (zone !== "pulse" && zone !== "blast") {
+      const life = crit ? 0.181 : dead ? 0.149 : 0.112;
+      this.impacts.push({
+        pos: offset(where, dir, -0.074),
+        t: life,
+        life,
+        crit,
+        dead,
+        metal: reaction === "hard",
+        spin: this.cosmetic() * TAU,
+        alien: e.type === 5,
+      });
+      if (this.impacts.length > 30) this.impacts.shift();
+    }
     if (this.numbers.length < 32)
       this.numbers.push({ p: [...where], amount, crit, dead, age: 0, bias: this.cosmetic() - 0.5 });
     if (!dead) return false;
@@ -621,7 +855,8 @@ class Outbreak {
       this.heads++;
       this.critical = 0.39;
     }
-    if (crit || e.type === 4) this.freeze = Math.max(this.freeze, e.type === 4 ? 0.19 : 0.048);
+    if (crit || e.type === 4 || zone === "body")
+      this.freeze = Math.max(this.freeze, e.type === 4 ? 0.19 : crit ? 0.056 : 0.024);
     const p = this.player;
     if (!p.frenzy) p.charge = Math.min(100, p.charge + (crit ? 13 : 8) * (this.perks.has("death") ? 1.6 : 1));
     if (this.perks.has("leech")) p.hp = Math.min(p.maxHp, p.hp + 3);
@@ -709,6 +944,7 @@ class Outbreak {
     if (this.mode !== "play") return;
     this.mode = win ? "won" : "dead";
     this.input = freshInput();
+    this.target = null;
     this.event(this.mode);
   }
   movePlayer(dt) {
@@ -730,6 +966,8 @@ class Outbreak {
     p.aim = damp(p.aim, u.ads && !p.reload && !p.equip && !p.dash ? 1 : 0, 17, dt);
     const move = clamp(Math.hypot(u.x, u.z));
     p.walk = damp(p.walk, move, 12, dt);
+    p.sideStep = damp(p.sideStep || 0, u.x / dir, 12, dt);
+    p.forwardStep = damp(p.forwardStep || 0, u.z / dir, 12, dt);
     p.bob += dt * p.walk * (u.sprint ? 11.7 : 9.23);
     p.tilt = damp(p.tilt, -u.x * 0.72, 12, dt);
     const speed = (u.sprint && !u.ads && !u.fire ? 7.5 : 5.3) * (1 - p.aim * 0.39);
@@ -746,10 +984,18 @@ class Outbreak {
       if (previous > 0.21 && p.reload <= 0.21) this.event("bolt");
       if (!p.reload) p.ammo[p.gun] = this.capacity();
     }
-    if (u.fire || u.pull) {
+    if (u.fire || u.pull || u.ads || p.dash) p.inspect = 0;
+    p.inspect = Math.max(0, p.inspect - dt);
+    if (p.inspect > 0) {
+      this.target = null;
+      return;
+    }
+    const acquired = this.track(dt);
+    if (((u.fire || u.pull) && (!this.target || acquired)) || (this.autoFire && acquired)) {
       this.fire();
       if (!p.equip) u.pull = false;
     }
+    if (this.target?.e.dead) this.target = null;
     if (p.ammo[p.gun] <= 0 && !p.cd) this.reload();
   }
   moveEnemy(e, p, dt) {
@@ -775,6 +1021,49 @@ class Outbreak {
     const blocked =
       d < range + 0.42 && objects.some((o) => blockDistance([e.x, 0.8, e.z], [dx, 0, dz], o, 0.01) < 1);
     const targetInRange = d < range && !blocked;
+    if (e.type === 5) {
+      // Fix the pounce direction at the start of the warning. A sideways
+      // step evades it, cover blocks it and a heavy hit interrupts it.
+      e.leapCd = Math.max(0, e.leapCd - dt);
+      if (e.prime > 0) {
+        e.prime = Math.max(0, e.prime - dt);
+        e.gait = damp(e.gait, 0, 16, dt);
+        if (!e.prime) e.lunge = 0.39;
+        resolveWalls(e, e.radius);
+        return;
+      }
+      if (e.lunge > 0) {
+        e.lunge = Math.max(0, e.lunge - dt);
+        const stride = Math.min(d - 0.683, dt * 12.8);
+        e.x += e.leapX * stride;
+        e.z += e.leapZ * stride;
+        resolveWalls(e, e.radius);
+        if (d < 1.07 && !blocked) {
+          e.lunge = 0;
+          e.swipe = 0.319;
+          e.wait = 0.79;
+          this.damage(kind.damage, e.x, e.z);
+        }
+        if (!e.lunge) e.route = 0;
+        return;
+      }
+      if (
+        !e.leapCd &&
+        !e.wind &&
+        !e.wait &&
+        d > 2.85 &&
+        d < 5.34 &&
+        !objects.some((o) => blockDistance([e.x, 0.91, e.z], [dx, 0, dz], o, e.radius) < 1)
+      ) {
+        e.prime = 0.47;
+        e.leapCd = 4.6;
+        e.leapX = dx / d;
+        e.leapZ = dz / d;
+        e.yaw = face;
+        this.event("hunt");
+        return;
+      }
+    }
     if (e.voice === 0 && d < 6) {
       e.voice = 3.8 + this.cosmetic() * 3;
       this.event("snarl", clamp(Math.sin(face + PI - p.yaw), -1, 1));
@@ -883,7 +1172,10 @@ class Outbreak {
   }
   updateEffects(dt) {
     for (const shell of this.shells) shell.age += dt;
-    this.shells = this.shells.filter((s) => s.age < 0.37);
+    this.shells = this.shells.filter((s) => s.age < 0.46);
+    for (const items of [this.marks, this.impacts]) {
+      for (let i = items.length - 1; i >= 0; i--) if ((items[i].t -= dt) <= 0) items.splice(i, 1);
+    }
     for (const t of this.tracers) t.t -= dt;
     this.tracers = this.tracers.filter((s) => s.t > 0);
     for (const n of this.numbers) n.age += dt;
@@ -921,6 +1213,8 @@ class Outbreak {
       "intro",
       "freeze",
       "hitTime",
+      "multiTimer",
+      "hitPulse",
       "critical",
       "streakTime",
       "shockwave",
@@ -947,6 +1241,7 @@ class Outbreak {
         this.options.push(bag.splice(Math.floor(this.rng() * bag.length), 1)[0]);
       this.mode = "upgrade";
       this.input = freshInput();
+      this.target = null;
       this.event("upgrade");
     }
   }

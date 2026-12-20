@@ -13,14 +13,62 @@ function worldEffects(r) {
   const f = new Shape();
   f.box(base, 0, 0, 0, 1, 1, 1, "ffffff");
   const pieces = r.mesh(f, "mist");
+  const sheet = new Shape();
+  sheet.card(base, 1, 1, "ffffff", 47);
+  const scar = r.mesh(sheet, "mist");
+  const brass = new Shape();
+  brass.rod(base, [0, -0.027, 0], [0, 0.026, 0], 0.008, 0.009, "dc9c35", mat.gilt, 9);
+  brass.rod(base, [0, -0.03, 0], [0, -0.025, 0], 0.011, 0.011, "ffedbb", mat.gilt, 9);
+  const shell = r.mesh(brass);
   return (g, frame, fx) => {
+    for (const m of g.marks) {
+      r.put(
+        scar,
+        at(base, ...m.pos, m.normal[1] ? PI / 2 : 0, Math.atan2(-m.normal[0], -m.normal[2]), m.angle, m.size),
+        null,
+        clamp(m.t),
+      );
+    }
+    if (frame.third)
+      for (const b of g.shells) {
+        const t = b.age,
+          p = offset(b.origin, b.vel, t);
+        p[1] -= 6.3 * t * t;
+        r.put(shell, at(base, ...p, b.spin + t * 27, t * 16, b.spin + t * 9));
+        fx.sprite(11, p, 0.065, 0.065, "ffbb67", 0.58 * clamp(1 - t * 3.32));
+      }
+    for (const t of g.impacts) {
+      const remain = t.t / t.life,
+        fade = remain * remain;
+      const w = (t.crit ? 0.69 : t.dead ? 0.51 : 0.31) * (1.06 - 0.57 * remain);
+      const color = t.metal ? "85d2ff" : t.alien ? "ff55de" : t.crit ? "ffbb53" : "ff6323";
+      const center = t.pos;
+      fx.sprite(11, center, w * 1.86, w * 1.47, color, fade * 0.84);
+      fx.sprite(17, center, w * 1.24, w * 0.73, "ffe3a2", fade, t.spin + remain * 0.36);
+      for (let i = 0; i < (t.crit ? 9 : 5); i++) {
+        const phi = t.spin + i * 2.39996;
+        const dir = offset(
+          frame.x.map((x) => x * Math.cos(phi)),
+          frame.y,
+          Math.sin(phi),
+        );
+        const dist = w * (0.37 + 0.47 * (1 - remain)) * (0.68 + 0.23 * Math.sin(i * 75.41));
+        fx.line(
+          offset(center, dir, dist * remain * 0.68),
+          offset(center, dir, dist),
+          0.013 * remain + 0.004,
+          color,
+          remain,
+        );
+      }
+    }
     for (const t of g.tracers)
       fx.line(
-        t.a,
+        frame.muzzle || t.a,
         t.end,
         t.gun === 2 ? 0.023 : 0.012,
         t.gun === 2 ? "ffdec0" : "ffb45d",
-        (t.t / t.ttl) * 0.88,
+        (t.t / t.ttl) ** 1.38 * 0.88,
       );
     for (const s of g.particles) {
       const f = s.t / s.life,
@@ -93,21 +141,31 @@ function worldEffects(r) {
   };
 }
 function sceneRenderer(canvas, images) {
-  const r = new Renderer(canvas, [...images, placards()]);
+  const r = new Renderer(canvas, [images[0], images[1], placards(), ...images.slice(2)]);
   const street = buildDistrict(r),
-    mob = infectedModels(r),
+    agent = operatorRenderer(r),
+    mob = infectedModels(r, agent),
     fx = spriteFactory(r),
     effects = worldEffects(r),
-    gun = newWeapons(r);
+    gun = newWeapons(r),
+    room = fittingRoom(r, agent, gun, fx);
   return {
     r,
     draw(game, shadows = true) {
-      const view = game.frame();
+      if (game.mode === "wardrobe") return room(game);
+      const view = game.camera(r.aspect);
       fx.frame = view;
       street(game, view, fx);
       mob(game, view, fx);
+      if (view.third) {
+        const p = game.player,
+          pose = agentPose(at(base, p.x, 0, p.z, 0, p.yaw + PI), game.time, p);
+        agent(game.hero || 0, pose, game.outfit, game.time, null, p.walk);
+        fx.ground(13, p.x, p.z, 1.44, 1.27, "08070a", 0.86);
+        view.muzzle = point(pose.gun, 0, 0, guns[p.gun].barrel);
+        gun(game, view, pose.gun, fx);
+      } else gun(game, view);
       effects(game, view, fx);
-      gun(game, view);
       r.paint(view, shadows);
       return view;
     },

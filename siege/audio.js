@@ -27,7 +27,7 @@ function soundBank(ctx) {
     Math.sin(TAU * (t * hz + (from - hz) * duration * (1 - Math.exp(-t / duration))));
   const fall = (t, s) => Math.exp(-Math.max(0, t) / s);
   function gun(id) {
-    const hz = [73, 51, 59][id],
+    const hz = [84, 53, 64][id],
       size = [1, 1.42, 1.81][id],
       bass = [1.08, 1.44, 1.25][id];
     return clip(0.68 * size, (t, raw, low, body, high) => {
@@ -46,7 +46,25 @@ function soundBank(ctx) {
       const slap =
         echo < 0 ? 0 : (body * 0.33 + low * 0.54 + sin(echo, 70) * 0.21) * fall(echo, 0.051 * size);
       const ping = id !== 2 ? 0 : (sin(t, 1960) * 0.16 + sin(t, 1371) * 0.13) * fall(t, 0.15);
-      return (crack + kick + powder + tail + mechanism + slap + ping) * 0.96;
+      // The body of each report follows the initial crack, with a
+      // second, softer reflection from the opposite wall of the street.
+      const punch = t - 0.008;
+      const transient =
+        punch < 0 ? 0 : (drop(punch, hz, 476, 0.008) * 0.82 + body * 0.55) * fall(punch, 0.023 * size);
+      const reflect = t - 0.164 * size;
+      const street = reflect < 0 ? 0 : (low * 0.39 + body * 0.19) * fall(reflect, 0.086 * size);
+      return (
+        (crack * 1.29 +
+          kick * 0.96 +
+          powder +
+          tail * 0.8 +
+          mechanism * 1.18 +
+          slap * 0.82 +
+          ping +
+          transient +
+          street) *
+        0.95
+      );
     });
   }
   const shots = [gun(0), gun(1), gun(2)];
@@ -72,6 +90,15 @@ function soundBank(ctx) {
       drop(t, 194, 738, 0.021) * fall(t, 0.037) +
       sin(t, 1738) * 0.44 * fall(t, 0.063) +
       (b > 0 ? (sin(b, 2745) * 0.42 + sin(b, 2220) * 0.41 + high * 0.174) * fall(b, 0.052) : 0)
+    );
+  });
+  const fracture = clip(0.26, (t, raw, low, body, high) => {
+    const tick = t - 0.014,
+      shard = t - 0.038;
+    return (
+      0.77 * drop(t, 137, 953, 0.0071) * fall(t, 0.031) +
+      (tick > 0 ? (0.77 * body + 0.62 * high) * fall(tick, 0.009) : 0) +
+      (shard > 0 ? (0.65 * sin(shard, 1584) + 0.18 * sin(shard, 2763) + 0.21 * body) * fall(shard, 0.042) : 0)
     );
   });
   const thud = clip(
@@ -120,6 +147,7 @@ function soundBank(ctx) {
   return {
     shots,
     hit,
+    fracture,
     crit,
     thud,
     boom,
@@ -234,10 +262,13 @@ class Soundscape {
         }
         break;
       case "hit":
-        play(b.hit, 0.44, vary, 0.024);
-        if (x === 2 || x === 4) play(b.crit, 0.53, 1.03, 0.034);
+        play(b.hit, 0.56, vary, 0.012);
+        if (x === 2 || x === 4) {
+          play(b.fracture, 0.48, vary, 0.017);
+          play(b.crit, 0.43, x === 4 ? 1.04 : 0.956, 0.028);
+        }
         if (x >= 3) {
-          play(b.thud, 0.57, 1, 0.031);
+          play(b.thud, 0.67, x === 4 ? 1.12 : 0.86, 0.036);
           play(b.tick, 0.24, x === 4 ? 1.13 : 0.81, 0.057);
         }
         break;
@@ -289,7 +320,21 @@ class Soundscape {
       case "spit":
         play(b.sweep, 0.36, 1.46);
         break;
-      case "chain":
+      case "hunt":
+        play(b.scream, 0.27, 1.77);
+        play(b.sweep, 0.19, 2.1, 0.21);
+        break;
+      case "multi":
+        play(b.tick, 0.22, 0.72, 0.033, -0.32);
+        play(b.chime, 0.25, 1.49, 0.103, 0.38);
+        break;
+      case "chain": {
+        const pitch = 1 + Math.min(x / 5, 5) * 0.062;
+        play(b.chime, 0.21, pitch, 0.038, -0.24);
+        play(b.chime, 0.21, pitch * 1.26, 0.093, 0.22);
+        play(b.chime, 0.225, pitch * 1.5, 0.159);
+        break;
+      }
       case "heal":
         play(b.chime, 0.29, 1.2);
         play(b.chime, 0.26, 1.5, 0.079);

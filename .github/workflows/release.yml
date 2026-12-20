@@ -32,7 +32,7 @@ jobs:
         run: |
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps --only-shell chromium
-      - name: Test first-person survival, 3D bundles and WebGL input
+      - name: Test survival, operators, aim modes, 3D bundles and WebGL input
         run: python tests/siege.py
       - name: Test offline play, combat and music
         run: python tests/overdrive.py
@@ -118,6 +118,7 @@ jobs:
               echo '- 服务器首页可选择两款游戏。离线使用时将三个 HTML 下载到同一文件夹后打开 Frostfire-Lobby.html。'
               echo '- 经典地牢离线版下载 Frostfire-Save.html 后用浏览器打开。'
               echo '- 3D 单人生化生存《封锁区 07》直接打开 Frostfire-3D.html 或访问游戏服务器的 /3d/，需要支持 WebGL 2 的浏览器。'
+              echo '- 点击特工名选择造型，V 切换越肩和第一人称，G 切换手动、锁头和锁身体，H 切换自动开火，T 检视涂装。'
               echo '- 服务器版解压 Frostfire-Server.zip 后使用 Node.js 24 运行 `node server/main.mjs`。'
               echo
               echo '- 同一可信局域网内组队或对战，房主用 `node server/main.mjs --lan` 启动，所有人打开终端显示的同一地址。'

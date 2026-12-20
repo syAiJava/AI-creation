@@ -1,5 +1,5 @@
 // Each part is authored once in joint space and instanced for the entire horde.
-function infectedModels(r) {
+function infectedModels(r, agent) {
   const bone = "857b6e",
     blood = "5b2119",
     boot = "262627",
@@ -10,7 +10,7 @@ function infectedModels(r) {
     build(s);
     return r.mesh(s, "solid", cast);
   }
-  const heads = Array.from({ length: 3 }, (_, i) =>
+  const heads = Array.from({ length: 4 }, (_, i) =>
     make((s) => {
       const hair = i === 1 ? "282423" : "413936";
       s.profile(
@@ -29,7 +29,7 @@ function infectedModels(r) {
         24,
         bone,
         C,
-        i === 0 ? 5 : 6,
+        [mat.face, mat.feral, mat.scream, mat.devil][i],
         i === 2 ? "ffeadd" : "eee4cf",
       );
       for (const j of [-1, 1]) {
@@ -65,6 +65,20 @@ function infectedModels(r) {
           0,
           a * 0.117,
         );
+      if (i === 3)
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < 3; j++)
+            s.rod(
+              base,
+              [0.078 * side, 0.122, 0.041 * j],
+              [side * (0.13 + j * 0.017), 0.281 - j * 0.03, 0.097 + j * 0.051],
+              0.038,
+              0.0024,
+              "f7b684",
+              mat.carapace,
+              8,
+            );
+        }
       if (i === 2) {
         s.profile(
           base,
@@ -103,8 +117,8 @@ function infectedModels(r) {
         12,
         tint,
         C,
-        armored ? 8 : 7,
-        ["fffcf1", "ff9d36", "ededed", "a8d37d"][i],
+        [mat.shirt, mat.hazmat, mat.carapace, mat.vest][i],
+        ["fffcf1", "fff5e3", "ffffff", "a8d37d"][i],
       );
       s.rod(base, [0, 0.502, 0], [0.002, 0.7, -0.094], 0.091, 0.077, bone, C);
       s.rod(base, [0, 0.014, 0], [0, 0.065, 0], 0.191, 0.189, boot, M, 12);
@@ -271,11 +285,42 @@ function infectedModels(r) {
         id = e.type === 4 ? 2 : e.type;
       const strength = clamp(e.glow / 0.088);
       const tint =
-        e.frozen > 0 ? [0.56, 0.92, 1.49] : [1 + strength * 0.85, 1 + strength * 0.17, 1 + strength * 0.046];
+        e.frozen > 0 ? [0.56, 0.92, 1.49] : [1 + strength * 0.46, 1 + strength * 0.132, 1 + strength * 0.053];
       fx.ground(13, e.x, e.z, 1.64 * e.size, 1.38 * e.size, "0b0b0d", 0.92);
+      if (e.type === 5) {
+        agent(2, b, 0, game.time + e.id, tint, e.gait);
+        if (!e.dead) {
+          for (const d of [-1, 1]) {
+            fx.sprite(11, point(b.head, 0.042 * d, 0.024, -0.107), 0.121, 0.079, "ff36aa", 0.95);
+            fx.sprite(
+              11,
+              point(b.arms[d < 0 ? 0 : 1].hand, 0, -0.15, 0),
+              0.36,
+              0.4,
+              "db29fc",
+              e.lunge ? 0.92 : 0.26,
+            );
+          }
+          if (e.prime || e.wind) {
+            const t = e.prime ? 1 - e.prime / 0.47 : 1 - e.wind / types[5].wind;
+            fx.ground(16, e.x, e.z, 1.8, 1.8, "ff45b2", 0.74, 0.054);
+            fx.ground(16, e.x, e.z, 0.1 + 1.7 * t, 0.1 + 1.7 * t, "fb73fe", 0.76, 0.068);
+            if (e.prime) {
+              const start = [e.x, 0.087, e.z],
+                v = [e.leapX, 0, e.leapZ];
+              for (let i = 0; i < 7; i++) {
+                const k = 0.6 + i * 0.63 + t * 0.24;
+                fx.line(offset(start, v, k), offset(start, v, k + 0.33), 0.053, "fa398d", 0.79);
+              }
+            }
+          }
+          if (e.lunge) fx.sprite(11, point(b.torso, 0, 0.24, 0), 1.5, 1.53, "ef1bd4", 0.34);
+        }
+        continue;
+      }
       r.put(chest[id], b.torso, tint);
       r.put(pants, b.hips, tint);
-      r.put(heads[id === 2 ? 2 : e.id % 2], b.head, tint);
+      r.put(heads[e.type === 4 ? 3 : id === 2 ? 2 : e.id % 2], b.head, tint);
       if (e.type === 4) r.put(boss, b.torso, tint);
       const sleeves = ["9b978d", "d36d29", "363c40", "687d3a"];
       for (const { shoulder: m, elbow, hand } of b.arms) {

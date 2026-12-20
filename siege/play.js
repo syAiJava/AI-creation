@@ -1,5 +1,12 @@
 const stepTime = 1 / 120;
 function simulate(seconds) {
+  if (action.mode === "wardrobe") {
+    const w = action.preview;
+    w.time += seconds;
+    w.angle = damp(w.angle, w.goal, 11, seconds);
+    w.zoom = damp(w.zoom, w.close ? 1 : 0, 9, seconds);
+    return;
+  }
   if (action.mode !== "play") return;
   stepDebt += seconds;
   while (stepDebt >= stepTime - 1e-9 && action.mode === "play") {
@@ -12,7 +19,7 @@ function simulate(seconds) {
 function renderFrame() {
   if (!scene || !innerWidth || !innerHeight) return;
   if (!aspectCache) {
-    scene.r.resize(innerWidth, innerHeight, scale);
+    scene.r.resize(innerWidth, innerHeight, action.mode === "wardrobe" ? 1 : scale);
     aspectCache = scene.r.aspect;
   }
   const frame = scene.draw(action, config.quality !== "low" && scale > 0.68);
@@ -20,10 +27,16 @@ function renderFrame() {
 }
 function animate(t) {
   frameRequest = 0;
-  if (action.mode !== "play" || manual) return;
+  if (!["play", "wardrobe"].includes(action.mode) || manual) return;
   const delta = prevTick ? Math.max(0, (t - prevTick) / 1000) : 0;
   prevTick = t;
-  if (config.quality === "auto" && t - transition > 1200 && delta > 0 && delta < 0.25) {
+  if (
+    action.mode === "play" &&
+    config.quality === "auto" &&
+    t - transition > 1200 &&
+    delta > 0 &&
+    delta < 0.25
+  ) {
     perfSpan += delta;
     perfSamples++;
     if (perfSpan > 1.7) {
@@ -41,7 +54,8 @@ function animate(t) {
   runLoop();
 }
 function runLoop() {
-  if (!frameRequest && action.mode === "play" && !manual) frameRequest = requestAnimationFrame(animate);
+  if (!frameRequest && ["play", "wardrobe"].includes(action.mode) && !manual)
+    frameRequest = requestAnimationFrame(animate);
 }
 // Deterministic frame stepping for replay tools. Return to real time with null.
 window.advanceTime = (ms) => {
@@ -64,6 +78,11 @@ window.render_game_to_text = () => {
   return JSON.stringify({
     mode: g.mode,
     ready: !!scene,
+    agent: roster[g.mode === "wardrobe" ? g.preview.hero : config.hero].name,
+    outfit: (g.mode === "wardrobe" ? g.preview.outfit : config.outfit) ? "战术夹克" : "海岛特勤",
+    preview:
+      g.mode === "wardrobe" ? { angle: round2(g.preview.angle), zoom: round2(g.preview.zoom) } : undefined,
+    perspective: config.shoulder ? "shoulder" : "first",
     map: "北区检查站 07",
     axis: "metres. +X east, +Z north, Y up. yaw 0 north, positive right. pitch positive up; radians",
     wave: g.wave,
@@ -99,7 +118,16 @@ window.render_game_to_text = () => {
       hits: g.hits,
       kick: round2(p.kick),
       flash: round2(p.flash),
+      inspecting: round2(p.inspect),
+      skin: guns[p.gun].skin,
     },
+    targeting: {
+      mode: g.lockMode,
+      auto: g.autoFire,
+      assisted: !!g.assisted,
+      target: g.target ? { id: g.target.e.id, zone: g.target.zone, aligned: !!g.target.ready } : null,
+    },
+    camera: scene?.r.last?.third ? "shoulder" : "first",
     locked: captured(),
     touch: touchMode,
     muted: config.silence,
@@ -115,6 +143,7 @@ window.render_game_to_text = () => {
         head: point(e.pose.head, 0, 0.027, -0.014).map(round2),
         hp: e.hp,
         attack: round2(e.wind),
+        pounce: e.type === 5 ? { warning: round2(e.prime), air: round2(e.lunge) } : undefined,
         ice: round2(e.frozen),
       })),
     projectiles: g.shots.map((s) => s.pos.map(round2)),
@@ -127,6 +156,9 @@ window.render_game_to_text = () => {
       hitStop: g.freeze > 0,
       particles: g.particles.length,
       shells: g.shells.length,
+      marks: g.marks.length,
+      impacts: g.impacts.length,
+      burst: g.multiTimer ? g.lastBurst : 0,
       dead: g.enemies.filter((e) => e.dead).length,
     },
     options: g.mode === "upgrade" ? g.options.map((k) => k.name) : [],
@@ -134,13 +166,21 @@ window.render_game_to_text = () => {
   });
 };
 async function init() {
-  el("start").disabled = true;
+  el("agent").disabled = el("start").disabled = true;
   try {
-    const images = [el("materials"), el("actors")];
+    const images = [
+      "materials",
+      "actors",
+      "armoryMap",
+      "districtMap",
+      "strainMap",
+      "operatorsMap",
+      "atelierMap",
+    ].map(el);
     await Promise.all(images.map((im) => im.decode()));
     scene = sceneRenderer(canvas, images);
     renderFrame();
-    el("start").disabled = false;
+    el("agent").disabled = el("start").disabled = false;
     show("notice", false);
   } catch (error) {
     scene = null;
@@ -158,7 +198,7 @@ canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
   pauseGame();
   scene = null;
-  el("start").disabled = true;
+  el("agent").disabled = el("start").disabled = true;
   el("resume").disabled = true;
   label(el("pausedStats"), "正在恢复图形设备…");
 });
