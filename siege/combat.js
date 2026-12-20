@@ -535,6 +535,9 @@ class Outbreak {
         });
       }
     }
+    // Spend the shot before resolving any kill rewards. Pulse and splash
+    // kills use the same refund path even when no round was fired.
+    if (!automatic) p.ammo[p.gun]--;
     this.bullets++;
     this.event("shot", p.gun);
     let marker = 0,
@@ -578,7 +581,6 @@ class Outbreak {
     p.cd = w.rate / (this.perks.has("quick") ? 1.2 : 1) / (automatic ? 1.42 : 1);
     this.shakeAmount = Math.max(this.shakeAmount, (p.aim > 0.4 ? 0.003 : 0.006) * w.impulse);
     this.shells.push({ age: 0 });
-    if (!automatic) p.ammo[p.gun]--;
   }
   wound(e, amount, zone, where, dir, impulse, side = 0) {
     if (e.dead) return false;
@@ -623,8 +625,7 @@ class Outbreak {
     const p = this.player;
     if (!p.frenzy) p.charge = Math.min(100, p.charge + (crit ? 13 : 8) * (this.perks.has("death") ? 1.6 : 1));
     if (this.perks.has("leech")) p.hp = Math.min(p.maxHp, p.hp + 3);
-    if (this.perks.has("cap"))
-      p.ammo[p.gun] = Math.min(p.ammo[p.gun] + 1, this.capacity() + (p.frenzy ? 0 : 1));
+    if (this.perks.has("cap")) p.ammo[p.gun] = Math.min(p.ammo[p.gun] + 1, this.capacity());
     if (this.kills % 9 === 0 || e.type === 4) this.pickups.push({ x: e.x, z: e.z, t: 18 });
     if (this.combo % 5 === 0) this.event("chain", this.combo);
     if (crit && this.perks.has("shards")) {

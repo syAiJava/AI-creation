@@ -140,6 +140,34 @@ function target(g, e, head = true) {
   assert.equal(lose.kills, 0);
   console.log("PASS environmental explosion and defeat/restart");
 }
+// All kills can restore one round with the expanded magazine. A pulse
+// does not consume a round and must never put a full magazine over capacity.
+for (let weapon = 0; weapon < guns.length; weapon++) {
+  const { g, p, add } = scenario(weapon);
+  g.perks.add("cap");
+  g.perks.add("pulse");
+  const full = g.capacity();
+  p.ammo[weapon] = full;
+  add(0, 0, -8);
+  add(0, 1, -8);
+  g.pulse();
+  assert.equal(g.kills, 2);
+  assert.equal(p.ammo[weapon], full);
+  const e = add(0, 0, -7);
+  target(g, e);
+  g.fire();
+  assert.equal(g.kills, 3);
+  assert.equal(p.ammo[weapon], full);
+  tick(g, 80);
+  p.pitch = 0.9;
+  g.fire();
+  assert.equal(p.ammo[weapon], full - 1);
+  p.pulseCd = 0;
+  add(0, 0, -9);
+  g.pulse();
+  assert.equal(p.ammo[weapon], full);
+  console.log("PASS", guns[weapon].model, "magazine limit on pulse, hit refund and miss");
+}
 function run(seed, weapon, endless) {
   const g = new Outbreak(() => {}, seed);
   g.start(weapon, endless);
