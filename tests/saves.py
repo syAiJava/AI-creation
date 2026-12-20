@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
+from activation import check_activation
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROMIUM = os.getenv("CHROMIUM", shutil.which("chromium")) or None
@@ -33,7 +34,8 @@ def build(root):
         assert sorted(archive.namelist()) == [
             ".dockerignore", html.name, "arena-core.js", "compose.https.yaml", "compose.yaml",
             "loot.js", "raid-rules.js", "save-format.js", "server/Dockerfile",
-            "server/README.md", "server/arena.mjs", "server/main.mjs",
+            "server/README.md", "server/arena.mjs", "server/frostfire.nginx.conf.example",
+            "server/frostfire.service", "server/frostfire.socket", "server/main.mjs",
             "server/raid-saves.mjs", "server/raid.mjs", "server/schema.sql"
         ]
         archive.extractall(root)
@@ -338,6 +340,7 @@ if __name__ == "__main__":
         directory = Path(tmp)
         content = build(directory)
         failures = []
+        check_activation(directory, content)
         check_devices(driver, directory, content, failures)
         engine = driver.chromium.launch(executable_path=CHROMIUM)
         try:

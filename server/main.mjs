@@ -12,6 +12,14 @@ import { createArena } from "./arena.mjs";
 import { createRaidSaves } from "./raid-saves.mjs";
 
 process.umask(0o077);
+// This deployment has no TCP fallback. Only the local web server can open
+// the systemd-owned Unix socket and it replaces X-Real-IP on every request.
+const nginxSocket = process.env.FROSTFIRE_PROXY === "nginx-unix";
+if (
+  nginxSocket &&
+  (process.env.LISTEN_PID !== String(process.pid) || process.env.LISTEN_FDS !== "1")
+)
+  throw Error("nginx-unix requires one socket from systemd");
 const data =
   process.env.FROSTFIRE_DATA || join(homedir(), ".local", "share", "frostfire");
 const game = readFileSync(new URL("../Frostfire-Save.html", import.meta.url));
@@ -104,13 +112,17 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  // Only the isolated HTTPS stack opts in. Caddy replaces client-supplied
-  // forwarding headers and the game has no published port in that stack.
-  const forwarded = req.headers["x-forwarded-for"];
-  const ip =
-    process.env.FROSTFIRE_PROXY === "caddy" && isIP(forwarded)
-      ? forwarded
-      : req.socket.remoteAddress;
+  // Neither the direct TCP server nor a misconfigured TCP listener should
+  // accept a client-supplied address as a rate-limit key.
+  let ip = req.socket.remoteAddress;
+  if (nginxSocket) {
+    const source = req.headers["x-real-ip"];
+    if (ip || !isIP(source)) return json(res, 400, { error: "proxy" });
+    ip = source;
+  } else if (process.env.FROSTFIRE_PROXY === "caddy") {
+    const forwarded = req.headers["x-forwarded-for"];
+    if (isIP(forwarded)) ip = forwarded;
+  }
   if (path === "/api/arena") return arena.handle(req, res, ip);
   if (limited(ip)) return json(res, 429, { error: "slow down" });
   const auth = req.headers.authorization ?? "";
@@ -191,7 +203,11 @@ const server = createServer(
 const host =
   process.env.HOST ||
   (process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1");
-server.listen(Number(process.env.PORT ?? 3000), host, () => {
+function listening() {
+  if (nginxSocket) {
+    console.log("Frostfire listening on the systemd Unix socket");
+    return;
+  }
   const port = server.address().port;
   console.log("Frostfire listening on port " + port);
   if (host === "0.0.0.0" && process.argv.includes("--lan")) {
@@ -210,7 +226,9 @@ server.listen(Number(process.env.PORT ?? 3000), host, () => {
       "和朋友组队或对战，请在可信局域网用 node server/main.mjs --lan 启动。",
     );
   }
-});
+}
+if (nginxSocket) server.listen({ fd: 3 }, listening);
+else server.listen(Number(process.env.PORT ?? 3000), host, listening);
 for (const signal of ["SIGTERM", "SIGINT"])
   process.once(signal, () => {
     arena.close();

@@ -14,7 +14,7 @@ node server/main.mjs
 
 ## 公网部署
 
-一台 Linux VPS 即可。朋友只需要浏览器。下面的命令在解压后的目录执行，该目录应包含 `compose.yaml`、`.dockerignore`、`Frostfire-Save.html` 和 `server/`。使用 Docker Engine 25 及以上和 Docker Compose 插件 2.24.4 及以上，无需给宿主机安装 Node.js。只运行一个游戏实例。
+一台 Linux VPS 即可。朋友只需要浏览器。已有 Nginx 和 Node.js 的主机可以直接参看[只使用 80 的方案](#已有-nginx游戏只用-http-80)。下面的 Docker 命令在解压后的目录执行，该目录应包含 `compose.yaml`、`.dockerignore`、`Frostfire-Save.html` 和 `server/`。使用 Docker Engine 25 及以上和 Docker Compose 插件 2.24.4 及以上，无需给宿主机安装 Node.js。只运行一个游戏实例。
 
 如果拿到带内置 ZIP 的 `Frostfire-VPS.sh`，可在首次安装时直接执行 `bash Frostfire-VPS.sh https 你的域名`、`bash Frostfire-VPS.sh http` 或 `bash Frostfire-VPS.sh local`，三选一。脚本使用 `ss`、`curl`、`unzip` 和常见 Linux 工具，自动校验解压到 `~/frostfire`、保存入口配置并启动容器。用 `bash Frostfire-VPS.sh check` 单独校验 ZIP，可比对 GitHub 发版说明中的 SHA-256。已有服务或数据卷请按下文换版。
 
@@ -55,6 +55,24 @@ location / {
     client_max_body_size 300k;
 }
 ```
+
+### 已有 Nginx，游戏只用 HTTP 80
+
+这一方案适合已经有其他网站的 Linux 主机。需要 systemd、Nginx 和安装在 `/usr/bin/node` 的 Node.js 22.13+ 或 24。游戏没有独立的 TCP 监听端口，Nginx 经 `/run/frostfire-game.sock` 连接服务。它与上面的 Compose 方案二选一。HTTP 会明文传输存档码，建议先用测试角色。
+
+1. 确认新站点的主机名或 IPv4 地址没有与既有站点重名，检查 `/opt/frostfire`、`/var/lib/frostfire`、同名服务和套接字没有其他用途。将发行 ZIP 解压到新的只读版本目录，例如 `/opt/frostfire/releases/v1`。目录应允许服务用户读取和进入。查看 Nginx 工作进程用户，如非 `www-data`，请先在待安装的 `frostfire.socket` 中修改 `SocketUser`。
+2. 首次安装时，使用有管理权限的账号在解压目录执行以下命令。套接字随系统启动，第一次访问会启动游戏。直接运行带 `nginx-unix` 的 Node 命令会因缺少套接字而退出。
+
+```sh
+ln -s /opt/frostfire/releases/v1 /opt/frostfire/current
+install -m 0644 server/frostfire.socket server/frostfire.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now frostfire.socket
+curl -fsS --unix-socket /run/frostfire-game.sock http://localhost/health
+```
+
+3. 把 `server/frostfire.nginx.conf.example` 里的 `game.example.com` 改为实际主机名或公网 IPv4，保留其他站点配置。若这个地址原来还有静态子目录，请把对应的 `location` 保留在新站点内。将单独的配置文件放入 Nginx 的 HTTP 配置目录，执行 `nginx -t && systemctl reload nginx`。从外网用该地址检查首页和 `/health`，用两台设备复制邀请链接并加入同一房间。不要将模板直接设为默认站点。
+4. 角色存放在 `/var/lib/frostfire/saves.sqlite`。升级前等所有人离房，停止 `frostfire.socket` 和 `frostfire.service` 后备份整个数据目录（复制实际目录内容，注意 systemd 可能创建的符号链接）。新版本放在独立目录，切换 `current` 后启动 `frostfire.socket`，再检查健康和原角色。若单元文件有改动，同步安装后运行 `systemctl daemon-reload`。回退时切回旧版目录，保留数据。移除入口只需撤下游戏的独立站点，检查配置并平滑重载，再停用游戏套接字和服务。
 
 ### 邀请与验收
 
@@ -109,7 +127,7 @@ node server/main.mjs --lan
 | `FROSTFIRE_DATA` | 用户主目录下的 `.local/share/frostfire` | SQLite 数据目录 |
 | `FROSTFIRE_MAX_SAVES` | Node 直接启动为 0，Compose 为 2000 | 服务器角色数量上限，0 表示不限。满额时现有角色仍可更新和结算 |
 | `FROSTFIRE_BIND` | `127.0.0.1:3000` | Compose 直接对外发布的地址与端口，HTTPS 模式下游戏端口不对外开放 |
-| `FROSTFIRE_PROXY` | 未设置 | 仅配套的隔离网关设置 `caddy`，用于按来源限流。直接对外开放的服务不要信任转发头 |
+| `FROSTFIRE_PROXY` | 未设置 | 配套的隔离网关使用 `caddy`，systemd 私有套接字使用 `nginx-unix`。直接对外提供 TCP 服务时保持未设置 |
 
 - 数据目录应独立于版本目录，跨版本保留。停服后可备份整个目录，恢复时将服务指向该目录。使用非特权系统用户运行服务。
 - 公网使用时建议在前面配置 HTTPS 反向代理，将 80 端口的 HTTP 请求重定向到 HTTPS，代理到本机 3000 端口。仅在可信网络使用明文 HTTP。代理需保留原始 `Host` 和 `Authorization` 请求头、允许至少 257 KiB 请求并禁用 API 缓存，不要记录存档码或对战令牌。

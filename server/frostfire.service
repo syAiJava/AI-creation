@@ -1,0 +1,31 @@
+[Unit]
+Description=Frostfire game and saves
+Requires=frostfire.socket
+After=frostfire.socket
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/frostfire/current
+Environment=FROSTFIRE_PROXY=nginx-unix
+Environment=FROSTFIRE_DATA=/var/lib/frostfire
+Environment=FROSTFIRE_MAX_SAVES=2000
+StateDirectory=frostfire
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node server/main.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LimitCORE=0
+MemoryMax=160M
+TasksMax=32

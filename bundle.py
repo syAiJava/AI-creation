@@ -37,7 +37,8 @@ def package(destination, html):
     for name in (".dockerignore", "compose.yaml", "compose.https.yaml", "server/Dockerfile",
                  "arena-core.js", "save-format.js", "loot.js", "raid-rules.js",
                  "server/arena.mjs", "server/raid.mjs", "server/raid-saves.mjs", "server/main.mjs",
-                 "server/schema.sql", "server/README.md"):
+                 "server/schema.sql", "server/README.md", "server/frostfire.socket",
+                 "server/frostfire.service", "server/frostfire.nginx.conf.example"):
         files[name] = (ROOT / name).read_bytes()
     with ZipFile(destination, "w") as archive:
         for name, content in files.items():

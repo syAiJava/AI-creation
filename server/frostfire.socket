@@ -1,0 +1,11 @@
+[Unit]
+Description=Frostfire private game socket for Nginx
+
+[Socket]
+ListenStream=/run/frostfire-game.sock
+SocketUser=www-data
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

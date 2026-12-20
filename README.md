@@ -21,6 +21,8 @@ node server/main.mjs
 
 从大家都能打开的公网地址进入游戏，点「组队地牢 → 创建房间 → 复制邀请链接」。朋友打开链接就会坐进房间，点「准备」后房主即可出发。链接不含任何人的存档码。每人每层的奖励单独写入服务器，换版或重启后仍可读取。房间只在本次服务运行期间有效。
 
+如果已有 Nginx，可选[只使用 HTTP 80 的部署方案](server/README.md#已有-nginx游戏只用-http-80)。发行包内含独立站点模板和 systemd 单元，游戏通过本机 Unix 套接字通信，角色保存在版本目录外。
+
 从源码运行 `python3 bundle.py --server-zip Frostfire-Server.zip --vps-installer Frostfire-VPS.sh` 可额外生成带同一 ZIP 的 Linux 首次安装脚本。将脚本上传到已安装 Docker 和 Compose 的 VPS，运行 `bash Frostfire-VPS.sh --help` 查看域名、80 端口和已有网站三种用法。脚本不会覆盖已有安装、修改防火墙或安装系统软件。
 
 ## 组队地牢 · 烬王圣堂
@@ -205,7 +207,7 @@ node server/main.mjs
 在已有 Python 3、Playwright、Chromium 和 Node.js 24 的开发环境中运行以下测试。离线游玩无需这些开发工具。
 
 - `python3 tests/overdrive.py` 断网加载打包的 HTML，验证两种模式、技能、失败重试、连续 90 秒怪潮、装备、药剂和强化。通过 Web Audio 检查三首曲子的音量、循环接缝、战斗切换、静音和暂停恢复。
-- `python3 tests/saves.py` 核对 ZIP 文件清单和包内 HTML，从解压目录启动服务，测试重启、跨设备续玩、断网补传、并发冲突、强化与角色外观、备份恢复、导入、远征进度及禁用存储和后台线程的场景。
+- `python3 tests/saves.py` 核对 ZIP 文件清单和包内 HTML，从解压目录启动服务。在 Unix 上验证套接字交接、不同来源独立限流和进程重启。测试还涵盖跨设备续玩、断网补传、并发冲突、强化与角色外观、备份恢复、导入、远征进度及禁用存储和后台线程的场景。
 - GitHub 发版还会用 `python3 tests/saves.py --file-url` 断网打开下载文件，关闭标签页后重开，核对技能、装备、关卡和音乐。开发环境允许浏览器直接访问本地文件时，可使用此选项。
 - `python3 tests/multiplayer.py` 验证 6 种流派招式、4 人房间、身份与输入校验、操作请求的完成状态、断网恢复、房主交接、双浏览器胜负、再战、退出和离线 AI 练习。
 - `python3 tests/coop.py` 用独立角色通关组队地牢，验证断线补发、个人装备、旧档、重启恢复和小屏结算。还会运行 `tests/raid.mjs` 检查四人深渊、救援、团灭、超时、重复结算和事务回滚。
