@@ -50,7 +50,15 @@ function poseOf(e) {
     0,
     0,
     0,
-    (hunter ? -0.195 - 0.365 * leap - 0.261 * telegraph : fast ? -0.33 : -0.165) -
+    (hunter
+      ? -0.195 - 0.365 * leap - 0.261 * telegraph
+      : fast
+        ? -0.39
+        : e.type === 3
+          ? -0.31
+          : e.type === 4
+            ? -0.22
+            : -0.165) -
       0.083 * wave * gait +
       recoil * front * 0.31 -
       0.16 * swing +
@@ -66,7 +74,11 @@ function poseOf(e) {
     0,
     hunter ? 0.706 : 0.719,
     hunter ? -0.034 : -0.093,
-    0.12 + 0.3 * leap + 0.21 * telegraph + 0.385 * snap * front + 0.093 * Math.sin(phase * 2),
+    (e.type === 3 ? 0.273 : fast ? 0.195 : 0.12) +
+      0.3 * leap +
+      0.21 * telegraph +
+      0.385 * snap * front +
+      0.093 * Math.sin(phase * 2),
     0.05 * wave + hit * snap * 0.27,
     side * 0.127 - hit * 0.3 * stumble,
     heavy ? 0.826 : 0.922,

@@ -37,6 +37,9 @@ function freshPlayer(gun) {
     blastAngle: 0,
     tilt: 0,
     lastShot: -10,
+    spool: 0,
+    rotor: 0,
+    burst: 0,
     dash: 0,
     dx: 0,
     dz: 0,
@@ -172,6 +175,8 @@ class Outbreak {
     this.enemies = [];
     this.particles = [];
     this.shells = [];
+    this.rings = [];
+    this.arcs = [];
     this.tracers = [];
     this.marks = [];
     this.impacts = [];
@@ -181,7 +186,13 @@ class Outbreak {
     this.pickups = [];
     this.perks = new Set();
   }
-  start(gun = 0, endless = false) {
+  start(gun = 0, endless = false, surge = false) {
+    this.surge = surge;
+    this.ionHits = 0;
+    this.waveLimit = surge ? surgeTotals.length : waveTotals.length;
+    this.arcs.length = this.rings.length = 0;
+    this.danger = this.beacon = null;
+    this.crates = this.evades = this.shatters = this.breakTime = this.frameTick = 0;
     this.rng = seeded(this.seed);
     this.cosmetic = seeded(97);
     this.player = freshPlayer(gun);
@@ -226,7 +237,9 @@ class Outbreak {
     this.wave++;
     this.mode = "play";
     this.clearTime = -1;
-    this.waveTotal = waveTotals[this.wave - 1] ?? Math.min(108, 50 + 5 * (this.wave - 4));
+    this.waveTotal = this.surge
+      ? (surgeTotals[this.wave - 1] ?? Math.min(400, 282 + 12 * (this.wave - 6)))
+      : (waveTotals[this.wave - 1] ?? Math.min(108, 50 + 5 * (this.wave - 4)));
     this.remaining = this.waveTotal;
     this.queued = this.remaining;
     this.spawnIn = 1.64;
@@ -239,7 +252,7 @@ class Outbreak {
     this.rewardTimer = 0;
     this.input = freshInput();
     const p = this.player;
-    p.hp = Math.min(p.maxHp, p.hp + 18);
+    p.hp = Math.min(p.maxHp, p.hp + (this.surge ? 12 : 18));
     p.invul = 1;
     p.ammo = guns.map((_, i) => this.capacity(i));
     p.reload = 0;
@@ -247,10 +260,13 @@ class Outbreak {
     p.aim = 0;
     p.inspect = 0;
     p.equip = 0.2;
+    p.spool = p.burst = p.kick = p.kickX = p.spread = 0;
+    p.lastShot = -10;
     p.pulseCd = 0;
     p.dodgeCd = 0;
     p.dash = 0;
-    if (this.wave === 1) {
+    if (this.surge) surgeWave(this);
+    else if (this.wave === 1) {
       for (const [x, z] of [
         [0, -4.8],
         [-1.59, -3],
@@ -306,14 +322,22 @@ class Outbreak {
     const [x, z] = this.pickEntry(front || this.wave === 1);
     const t = this.rng();
     const id =
-      this.wave >= 3 && t < 0.1 ? 3 : this.wave >= 2 && t < 0.22 ? 2 : this.wave >= 2 && t < 0.45 ? 1 : 0;
+      this.wave >= 3 && t < 0.1
+        ? 3
+        : this.wave >= 2 && t < (this.surge && this.assisted ? 0.34 : 0.22)
+          ? 2
+          : this.wave >= 2 && t < 0.45
+            ? 1
+            : 0;
     this.spawn(t > 0.46 && t < 0.621 ? 5 : id, x + (this.rng() - 0.5) * 3, z + (this.rng() - 0.5) * 3);
   }
   spawn(type, x, z) {
     const base = types[type],
       v = this.rng(),
       size = base.scale * (type === 4 ? 1 : 0.951 + 0.089 * v);
-    const hp = Math.round(base.hp * (1 + 0.074 * (this.wave - 1) + Math.max(0, this.wave - 6) * 0.083));
+    // Grunts stay vulnerable to a single headshot through all six surge waves.
+    const growth = this.surge && (type === 0 || type === 1 || type === 5) ? 0 : 0.074;
+    const hp = Math.round(base.hp * (1 + growth * (this.wave - 1) + Math.max(0, this.wave - 6) * 0.083));
     const e = {
       id: ++this.serial,
       type,
@@ -350,6 +374,10 @@ class Outbreak {
       leapX: 0,
       leapZ: 0,
     };
+    if (this.surge && type === 2)
+      e.plate = e.plateMax = this.assisted ? Math.min(390, 101 + this.wave * 31) : 96;
+    if (this.surge && type === 4) e.speed *= 1.21;
+    if (this.surge && type === 2 && this.assisted) e.hp = e.max = Math.round(e.max * 0.88);
     resolveWalls(e, e.radius);
     e.pose = poseOf(e);
     this.queued--;
@@ -432,7 +460,7 @@ class Outbreak {
     const f = this.frame();
     let aim = this.visibleLock(this.target?.e, f.eye);
     const turning = aim && dot(aim.direction, f.z) < 0.44 && !this.autoFire;
-    const scatter = p.gun === 1;
+    const closeRange = p.gun === 3;
     const urgent =
       this.autoFire &&
       aim &&
@@ -449,9 +477,9 @@ class Outbreak {
         if (!this.autoFire && alignment < 0.53) continue;
         const danger = Math.max(0, 1 - candidate.distance / 8);
         const priority =
-          alignment * (scatter ? 0.94 : 1.46) +
-          danger * (scatter ? 1.28 : 0.68) -
-          candidate.distance * (scatter ? 0.081 : 0.013) +
+          alignment * (closeRange ? 0.94 : 1.46) +
+          danger * (closeRange ? 1.28 : 0.68) -
+          candidate.distance * (closeRange ? 0.081 : 0.013) +
           (e.wind ? 0.22 : 0) +
           (this.autoFire && candidate.distance < 3.42 ? 2.78 : 0);
         if (priority > best) {
@@ -467,7 +495,7 @@ class Outbreak {
     const dy = Math.asin(clamp(d[1], -1, 1)) - f.pitch;
     // Limit a 180 degree automatic turn. The trigger waits until the
     // crosshair catches up, even on a single quick click between frames.
-    const turn = Math.min(0.52, (dt * 10.5) / Math.max(0.001, Math.hypot(dx, dy)));
+    const turn = Math.min(0.52, (dt * (this.surge ? 7.3 : 10.5)) / Math.max(0.001, Math.hypot(dx, dy)));
     p.yaw += turn * dx;
     p.pitch = clamp(p.pitch + turn * dy, -1.47, 1.39);
     aim.ready = dot(this.frame().z, d) > 0.99972;
@@ -536,6 +564,8 @@ class Outbreak {
     if (this.mode !== "play" || i === p.gun || !guns[i]) return;
     p.inspect = 0;
     p.gun = i;
+    p.kick = p.kickX = p.spool = p.burst = 0;
+    p.lastShot = -10;
     p.equip = 0.235;
     p.reload = 0;
     p.aim = 0;
@@ -575,7 +605,7 @@ class Outbreak {
       e.swipe = 0;
       this.wound(
         e,
-        boosted ? 136 : 68,
+        this.perks.has("vortex") && !e.heavy ? e.hp : boosted ? 136 : 68,
         "pulse",
         point(e.pose.torso, 0, 0.36, 0),
         unit([e.x - p.x, 0.02, e.z - p.z]),
@@ -591,7 +621,11 @@ class Outbreak {
     p.frenzy = this.perks.has("death") ? 8 : 6;
     p.reload = 0;
     p.ammo = guns.map((_, i) => this.capacity(i));
-    p.hp = Math.min(p.maxHp, p.hp + 18);
+    p.hp = Math.min(p.maxHp, p.hp + (this.surge ? 6 : 18));
+    if (this.surge) {
+      pulseRing(this, p.x, p.z, 10, "fff583");
+      discharge(this, [p.x, 1.54, p.z], 9, 10, 138, "ffd24c");
+    }
     this.event("rage");
   }
 
@@ -627,20 +661,17 @@ class Outbreak {
     const p = this.player,
       w = guns[p.gun],
       automatic = p.frenzy > 0;
-    if (p.cd > 0 || p.reload > 0 || p.equip > 0 || this.mode !== "play") return;
+    if (p.cd > 0 || p.reload > 0 || p.equip > 0 || this.mode !== "play" || (p.gun === 3 && p.spool < 0.46))
+      return;
     if (!automatic && !p.ammo[p.gun]) {
       this.reload();
       return;
     }
     const f = this.frame(),
       a = f.eye;
-    const spread = (w.spread + p.spread + 0.009 * p.walk) * (1 - p.aim * (p.gun === 1 ? 0.34 : 0.79));
+    const spread = (w.spread + p.spread + 0.009 * p.walk) * (1 - p.aim * 0.79);
     const tracking = this.target?.ready && this.visibleLock(this.target.e, a);
     let aim = tracking ? tracking.direction : f.z;
-    // In lock mode the shotgun narrows its pellet cone with range.
-    // The normal manual pattern, damage and magazine are unchanged.
-    const pattern =
-      tracking && w.pellets > 1 ? spread * clamp(3.18 / tracking.distance, 0.225, 0.63) : spread;
     const candidates = [];
     let assist = 0.084;
     for (const e of this.enemies)
@@ -665,78 +696,56 @@ class Outbreak {
     const penetrations = w.pierce + (this.perks.has("ap") ? 1 : 0);
     const scale = (this.perks.has("ap") ? 1.25 : 1) * (automatic ? 1.26 : 1);
     const before = this.kills;
-    const victims = new Map(),
-      barrels = new Set();
-    let connected = false;
-    for (let i = 0; i < w.pellets; i++) {
-      const angle = (i + this.rng() * 0.28) * 2.4;
-      const radius = i === 0 && (w.pellets > 1 || tracking) ? 0 : Math.sqrt(this.rng()) * pattern;
-      const ray = unit(offset(offset(aim, f.x, Math.cos(angle) * radius), f.y, Math.sin(angle) * radius));
-      let limit = levelDistance(a, ray),
-        barrel = null,
-        hitHard = true;
-      const direct = [];
-      for (const b of this.barrels)
-        if (b.hp > 0) {
-          const test = barrelEntry(a, ray, b);
-          if (test < limit) {
-            limit = test;
-            barrel = b;
-          }
-        }
-      for (const { e, balls } of candidates) {
-        let best = limit,
-          selected;
-        for (const b of balls) {
-          // Prioritize the selected joint on the locked enemy. Other
-          // enemies and all world geometry still intercept the pellets.
-          if (e === tracking?.e && b.zone !== tracking.zone) continue;
-          const t = sphereEntry(a, ray, b.p, b.radius);
-          if (t < best) {
-            best = t;
-            selected = b;
-          }
-        }
-        if (selected) direct.push({ e, b: selected, t: best });
-      }
-      direct.sort((u, v) => u.t - v.t);
-      for (let j = 0; j < direct.length && j < penetrations; j++) {
-        const { e, b, t } = direct[j];
-        const impact = offset(a, ray, t),
-          head = b.zone === "head";
-        const factor = head ? 2.55 : b.zone === "body" ? 1 : 0.79;
-        const distance = p.gun === 1 ? clamp(1 - (t - 6) * 0.057, 0.25) : 1;
-        const damage = w.damage * factor * scale * distance * 0.86 ** j;
-        const packet = victims.get(e) || { damage: 0, pos: impact, zone: b.zone, side: b.side, ray };
-        packet.damage += damage;
-        if (head || (packet.zone !== "head" && b.zone === "body")) {
-          packet.zone = b.zone;
-          packet.side = b.side;
-          packet.pos = impact;
-        }
-        victims.set(e, packet);
-        if (j + 1 === penetrations) {
+    const angle = this.rng() * TAU;
+    const radius = tracking ? 0 : Math.sqrt(this.rng()) * spread;
+    const ray = unit(offset(offset(aim, f.x, Math.cos(angle) * radius), f.y, Math.sin(angle) * radius));
+    let limit = levelDistance(a, ray),
+      barrel = null,
+      hitHard = true,
+      connected = false;
+    for (const b of this.barrels)
+      if (b.hp > 0) {
+        const t = barrelEntry(a, ray, b);
+        if (t < limit) {
+          barrel = b;
           limit = t;
-          barrel = null;
-          hitHard = false;
         }
       }
-      if (barrel) barrels.add(barrel);
-      const end = offset(a, ray, limit);
-      if (i < 4) {
-        if (hitHard && limit < 64) {
-          this.spray(end, ray, "hard", i ? 3 : 8);
-          if (!barrel) this.markSurface(end, ray);
+    // Keep only the nearest joint for each enemy. A lock follows the
+    // chosen joint, while closer bodies and physical cover can intercept it.
+    const victims = [];
+    for (const { e, balls } of candidates) {
+      let t = limit,
+        joint;
+      for (const b of balls) {
+        if (e === tracking?.e && b.zone !== tracking.zone) continue;
+        const d = sphereEntry(a, ray, b.p, b.radius);
+        if (d < t) {
+          t = d;
+          joint = b;
         }
-        this.tracers.push({
-          a: offset(offset(offset(a, f.x, 0.082 * (1 - p.aim)), f.y, -0.113), f.z, 0.83),
-          end,
-          ttl: 0.064,
-          t: 0.064,
-          gun: p.gun,
-        });
       }
+      if (joint) victims.push({ e, t, zone: joint.zone, side: joint.side, pos: offset(a, ray, t) });
     }
+    victims.sort((u, v) => u.t - v.t);
+    if (victims.length >= penetrations) {
+      victims.length = penetrations;
+      limit = victims.at(-1).t;
+      barrel = null;
+      hitHard = false;
+    }
+    const end = offset(a, ray, limit);
+    if (hitHard && limit < 64) {
+      this.spray(end, ray, "hard", 8);
+      if (!barrel) this.markSurface(end, ray);
+    }
+    this.tracers.push({
+      a: offset(offset(offset(a, f.x, 0.082 * (1 - p.aim)), f.y, -0.113), f.z, 0.83),
+      end,
+      ttl: 0.064,
+      t: 0.064,
+      gun: p.gun,
+    });
     // Spend the shot before resolving any kill rewards. Pulse and splash
     // kills use the same refund path even when no round was fired.
     if (!automatic) p.ammo[p.gun]--;
@@ -744,26 +753,39 @@ class Outbreak {
     this.event("shot", p.gun);
     let marker = 0,
       armor = false;
-    for (const [e, info] of victims) {
-      if (e.heavy && info.zone !== "head") armor = true;
+    for (let j = 0; j < victims.length; j++) {
+      const info = victims[j],
+        e = info.e;
+      const factor =
+        info.zone === "head" ? 2.55 : info.zone === "body" ? (this.surge && e.plate > 0 ? 1.31 : 1) : 0.79;
+      const damage = w.damage * factor * scale * 0.86 ** j;
+      if (e.heavy && (info.zone !== "head" || e.plate > 0)) armor = true;
       const dead = this.wound(
         e,
-        Math.round(info.damage),
+        Math.round(damage),
         info.zone,
         info.pos,
-        info.ray,
-        (p.gun === 1 ? 12 : p.gun === 2 ? 8 : 3.8) * (info.zone === "head" ? 1.2 : 1),
+        ray,
+        (p.gun === 2 ? 9 : p.gun === 0 ? 4.25 : 3.4) * (info.zone === "head" ? 1.2 : 1),
         info.side,
       );
       marker = Math.max(marker, dead ? (info.zone === "head" ? 4 : 3) : info.zone === "head" ? 2 : 1);
       connected = true;
     }
-    for (const b of barrels)
-      if (b.hp > 0) {
-        connected = true;
-        this.detonate(b);
-        marker = Math.max(marker, 1);
+    if (this.surge && victims.length) {
+      const first = victims[0],
+        e = first.e;
+      if (p.gun === 2 || (this.perks.has("nova") && (this.hits + 1) % 8 === 0)) {
+        pulseRing(this, e.x, e.z, 3.9, "ffcb54");
+        this.splash(e.x, e.z, 3.9, p.gun === 2 ? 142 : 123);
       }
+      if (p.gun === 1 && ++this.ionHits % 6 === 0) discharge(this, first.pos, 3, 5, 89, "46e8ff");
+    }
+    if (barrel?.hp > 0) {
+      connected = true;
+      this.detonate(barrel);
+      marker = Math.max(marker, 1);
+    }
     if (connected) {
       this.hits++;
       this.hitTime = marker >= 3 ? 0.201 : 0.144;
@@ -778,16 +800,22 @@ class Outbreak {
       this.event("hit", marker);
       if (armor) this.event("armor");
     } else if (this.rng() > 0.71) this.event("stone");
-    const recoil = w.kick * (p.aim > 0.55 ? 0.62 : 1);
+    // A deliberate pause resets the climb. The first rounds remain precise.
+    p.burst = this.clock - p.lastShot > 0.24 ? 1 : Math.min(p.burst + 1, 11);
+    const recoil = w.kick * (p.aim > 0.55 ? 0.62 : 1) * (1 + 0.021 * (p.burst - 1));
     p.kick = Math.min(0.126, p.kick + recoil);
-    p.kickX += recoil * (this.rng() - 0.48) * 0.64;
+    p.kickX += recoil * ((this.rng() - 0.5) * 0.53 + Math.sin(p.burst * 0.73) * 0.17);
     p.tilt += 0.27 * (this.rng() - 0.5);
-    p.spread = Math.min(0.038, p.spread + (p.gun === 0 ? 0.0085 : 0.014));
+    p.spread = Math.min(p.gun === 3 ? 0.032 : 0.023, p.spread + w.bloom);
     p.lastShot = this.clock;
     p.slide = Math.min(1.14, p.slide + 0.49 * w.impulse);
     p.flash = 0.058;
     p.blastAngle = this.cosmetic() * TAU;
-    p.cd = w.rate / (this.perks.has("quick") ? 1.2 : 1) / (automatic ? 1.42 : 1);
+    p.cd =
+      w.rate /
+      (this.perks.has("quick") ? 1.2 : 1) /
+      (automatic ? 1.42 : 1) /
+      (p.gun === 3 ? 0.5 + 0.5 * p.spool : 1);
     this.shakeAmount = Math.max(this.shakeAmount, (p.aim > 0.4 ? 0.003 : 0.006) * w.impulse);
     const eject = offset(offset(offset(a, f.z, 0.346), f.x, 0.146), f.y, -0.144);
     const vel = offset(offset(f.x, f.y, 1.06), f.z, -0.41).map((n) => n * 2.36);
@@ -795,6 +823,30 @@ class Outbreak {
   }
   wound(e, amount, zone, where, dir, impulse, side = 0) {
     if (e.dead) return false;
+    let cracked = false;
+    if (e.plate > 0 && zone === "blast") amount = Math.ceil(amount * 0.47);
+    if (e.plate > 0 && zone === "head") {
+      const piercing = (this.perks.has("breach") ? 2 : 1) * (this.player.gun === 0 ? 1.2 : 1);
+      const absorbed = Math.min(amount, Math.ceil(e.plate / piercing));
+      e.plate = Math.max(0, e.plate - Math.round(absorbed * piercing));
+      amount -= absorbed;
+      if (!e.plate) {
+        cracked = true;
+        this.shatters++;
+        this.breakTime = 0.64;
+        this.spray(where, dir, "hard", 22);
+        this.event("breakPlate");
+        pulseRing(this, e.x, e.z, 1.8, "ffe79a");
+      }
+      if (!amount) {
+        e.glow = 0.082;
+        this.spray(where, dir, "hard", 8);
+        if (this.numbers.length < 32)
+          this.numbers.push({ p: [...where], amount: absorbed, plate: true, age: 0, bias: 0 });
+        if (cracked && this.perks.has("breach")) this.splash(e.x, e.z, 3.6, 135);
+        return !!e.dead;
+      }
+    }
     e.hp -= amount;
     e.strike = side || Math.sign(where[0] - e.x) || 1;
     e.flinch = zone === "head" ? 0.233 : 0.173;
@@ -833,7 +885,10 @@ class Outbreak {
     }
     if (this.numbers.length < 32)
       this.numbers.push({ p: [...where], amount, crit, dead, age: 0, bias: this.cosmetic() - 0.5 });
-    if (!dead) return false;
+    if (!dead) {
+      if (cracked && this.perks.has("breach")) this.splash(e.x, e.z, 3.6, 135);
+      return !!e.dead;
+    }
     e.hp = 0;
     e.dead = 0.001;
     e.wind = 0;
@@ -858,14 +913,22 @@ class Outbreak {
     if (crit || e.type === 4 || zone === "body")
       this.freeze = Math.max(this.freeze, e.type === 4 ? 0.19 : crit ? 0.056 : 0.024);
     const p = this.player;
-    if (!p.frenzy) p.charge = Math.min(100, p.charge + (crit ? 13 : 8) * (this.perks.has("death") ? 1.6 : 1));
-    if (this.perks.has("leech")) p.hp = Math.min(p.maxHp, p.hp + 3);
+    if (!p.frenzy)
+      p.charge = Math.min(
+        100,
+        p.charge + (this.surge ? (crit ? 6 : 4) : crit ? 13 : 8) * (this.perks.has("death") ? 1.6 : 1),
+      );
+    if (this.perks.has("leech") && (!this.surge || this.kills % 4 === 0))
+      p.hp = Math.min(p.maxHp, p.hp + (this.surge ? 1 : 3));
     if (this.perks.has("cap")) p.ammo[p.gun] = Math.min(p.ammo[p.gun] + 1, this.capacity());
-    if (this.kills % 9 === 0 || e.type === 4) this.pickups.push({ x: e.x, z: e.z, t: 18 });
+    if (this.kills % (this.surge ? 26 : 9) === 0 || e.type === 4)
+      this.pickups.push({ x: e.x, z: e.z, t: 18 });
     if (this.combo % 5 === 0) this.event("chain", this.combo);
+    if (cracked && this.perks.has("breach")) this.splash(e.x, e.z, 3.6, 135);
+    if (crit && this.perks.has("arc") && this.heads % 4 === 0) discharge(this, where, 4, 5, 83, "4cdeff");
     if (crit && this.perks.has("shards")) {
       this.spray(where, dir, "blast", 15);
-      this.splash(e.x, e.z, 3, 78);
+      this.splash(e.x, e.z, 3, this.surge ? 69 : 78);
     }
     if (e.type === 4) this.event("boom");
     return true;
@@ -984,6 +1047,16 @@ class Outbreak {
       if (previous > 0.21 && p.reload <= 0.21) this.event("bolt");
       if (!p.reload) p.ammo[p.gun] = this.capacity();
     }
+    if (p.gun === 3) {
+      const trigger =
+        (u.fire || u.pull || u.ads || (this.autoFire && this.remaining > 0)) &&
+        !p.equip &&
+        !p.reload &&
+        !p.inspect;
+      if (trigger && !p.spool) this.event("spin");
+      p.spool = clamp(p.spool + dt * (trigger ? 2.43 : -1.97));
+      p.rotor = (p.rotor + p.spool * dt * 28) % TAU;
+    }
     if (u.fire || u.pull || u.ads || p.dash) p.inspect = 0;
     p.inspect = Math.max(0, p.inspect - dt);
     if (p.inspect > 0) {
@@ -991,7 +1064,10 @@ class Outbreak {
       return;
     }
     const acquired = this.track(dt);
-    if (((u.fire || u.pull) && (!this.target || acquired)) || (this.autoFire && acquired)) {
+    if (
+      (p.gun !== 3 || p.spool >= 0.46) &&
+      (((u.fire || u.pull) && (!this.target || acquired)) || (this.autoFire && acquired))
+    ) {
       this.fire();
       if (!p.equip) u.pull = false;
     }
@@ -1128,7 +1204,8 @@ class Outbreak {
       this.routes.fill(p.x, p.z);
     }
     this.spawnIn -= dt;
-    if (this.spawnIn <= 0 && this.queued > 0) {
+    if (this.surge) feedSurge(this);
+    else if (this.spawnIn <= 0 && this.queued > 0) {
       const count = Math.min(this.queued, 3 + Math.floor(this.wave * 0.81));
       for (let i = 0; i < count; i++) this.spawnNext(this.wave === 1);
       this.spawnIn = Math.max(0.94, 2.06 - this.wave * 0.133);
@@ -1155,9 +1232,10 @@ class Outbreak {
           b.z -= z;
         }
       resolveWalls(a, a.radius);
-      a.pose = poseOf(a);
+      if (!this.surge || !a.pose || a.flinch > 0 || (a.id + this.frameTick) % 2 === 0) a.pose = poseOf(a);
     }
-    this.enemies = this.enemies.filter((e) => e.dead < 2.36);
+    this.frameTick++;
+    this.enemies = this.enemies.filter((e) => e.dead < (this.surge ? 1.09 : 2.36));
     for (const b of this.shots) {
       const d = offset(b.pos, b.vel, dt);
       if (objects.some((o) => blockDistance(b.pos, b.vel, o) < dt) || d[1] < 0) b.t = 0;
@@ -1173,7 +1251,7 @@ class Outbreak {
   updateEffects(dt) {
     for (const shell of this.shells) shell.age += dt;
     this.shells = this.shells.filter((s) => s.age < 0.46);
-    for (const items of [this.marks, this.impacts]) {
+    for (const items of [this.marks, this.impacts, this.rings, this.arcs]) {
       for (let i = items.length - 1; i >= 0; i--) if ((items[i].t -= dt) <= 0) items.splice(i, 1);
     }
     for (const t of this.tracers) t.t -= dt;
@@ -1220,29 +1298,52 @@ class Outbreak {
       "shockwave",
       "chain",
       "rewardTimer",
+      "breakTime",
     ])
       this[name] = Math.max(0, this[name] - dt);
     if (this.chain === 0) this.combo = 0;
     this.movePlayer(dt);
     // A kill impulse slows enemies briefly, without delaying aiming or controls.
-    this.updateEnemies(dt * (this.freeze > 0 ? 0.13 : this.player.frenzy ? 0.69 : 1));
+    if (this.surge) updateSurge(this, dt);
+    if (this.mode !== "play") return;
+    this.updateEnemies(
+      dt *
+        (this.surge
+          ? this.freeze > 0
+            ? 0.63
+            : this.player.frenzy
+              ? 0.88
+              : 1
+          : this.freeze > 0
+            ? 0.13
+            : this.player.frenzy
+              ? 0.69
+              : 1),
+    );
     this.updateEffects(dt);
     if (this.mode !== "play" || this.remaining > 0) return;
     if (this.clearTime < 0) this.clearTime = 1.15;
     this.clearTime -= dt;
     if (this.clearTime <= 0) {
-      if (this.wave === 5 && !this.endless) {
+      if (this.wave === this.waveLimit && !this.endless) {
         this.finish(true);
         return;
       }
-      const bag = upgrades.filter((k) => !this.perks.has(k.id) || k.id === "repair");
-      this.options = [];
-      for (let i = 0; i < 3 && bag.length; i++)
-        this.options.push(bag.splice(Math.floor(this.rng() * bag.length), 1)[0]);
-      this.mode = "upgrade";
-      this.input = freshInput();
-      this.target = null;
-      this.event("upgrade");
+      this.offerSupply();
     }
+  }
+  offerSupply() {
+    const bag = (this.surge ? upgrades.concat(surgeCards) : upgrades)
+      .filter((k) => !this.perks.has(k.id) || k.id === "repair")
+      .map((k) =>
+        k.id === "leech" && this.surge ? { ...k, desc: "每击杀 4 名感染者，回复 1 点生命。" } : k,
+      );
+    this.options = [];
+    for (let i = 0; i < 3 && bag.length; i++)
+      this.options.push(bag.splice(Math.floor(this.rng() * bag.length), 1)[0]);
+    this.mode = "upgrade";
+    this.input = freshInput();
+    this.target = null;
+    this.event("upgrade");
   }
 }

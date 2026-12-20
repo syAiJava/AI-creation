@@ -65,7 +65,15 @@ function fittingRoom(r, body, weapon, fx) {
     return v;
   };
 }
-function scoreKey(endless, assisted) {
+function scoreKey(endless, assisted, surge = false) {
+  if (surge)
+    return endless
+      ? assisted
+        ? "aidedHordeRecord"
+        : "hordeRecord"
+      : assisted
+        ? "aidedSurgeBest"
+        : "surgeBest";
   return assisted ? (endless ? "aidedRecord" : "aidedBest") : endless ? "record" : "best";
 }
 function changeLock(mode, automatic) {

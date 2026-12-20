@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-for (const file of ["geometry", "level", "skeleton", "weapons", "combat"]) {
+for (const file of ["geometry", "level", "skeleton", "weapons", "surge", "combat"]) {
   const name = path.join(__dirname, "../siege/", file + ".js");
   vm.runInThisContext(fs.readFileSync(name, "utf8"), { filename: name });
 }
@@ -74,7 +74,7 @@ function target(g, e, head = true) {
   g.reload();
   tick(g, 210);
   assert.equal(p.ammo[0], 36);
-  console.log("PASS shotgun pellet grouping, stagger, interrupt reload, retained magazines");
+  console.log("PASS MC1 hit, stagger, interrupt reload, retained magazines");
 }
 {
   const { g, add, p } = scenario(2);
@@ -148,6 +148,7 @@ for (let weapon = 0; weapon < guns.length; weapon++) {
   g.perks.add("pulse");
   const full = g.capacity();
   p.ammo[weapon] = full;
+  if (weapon === 3) p.spool = 1;
   add(0, 0, -8);
   add(0, 1, -8);
   g.pulse();
@@ -159,6 +160,7 @@ for (let weapon = 0; weapon < guns.length; weapon++) {
   assert.equal(g.kills, 3);
   assert.equal(p.ammo[weapon], full);
   tick(g, 80);
+  if (weapon === 3) p.spool = 1;
   p.pitch = 0.9;
   g.fire();
   assert.equal(p.ammo[weapon], full - 1);
@@ -227,6 +229,7 @@ function run(seed, weapon, endless) {
 run(9, 0, false);
 run(13, 1, false);
 run(922, 2, true);
+run(47, 3, false);
 // Built-in, single-player locks track a pose only while the trigger or ADS
 // is held, unless the user selects automatic fire. They never teleport.
 for (const mode of ["head", "body"]) {
@@ -353,7 +356,7 @@ for (const mode of ["head", "body"]) {
   console.log("PASS piercing medal and interruptible inspection");
 }
 // Do not direct the crosshair in these runs. The same gameplay settings as
-// the menu must handle a mobile hunter and an entire shotgun body-lock run.
+// the menu must handle a mobile hunter and an entire rifle body-lock run.
 for (const [mode, gun, seed] of [
   ["body", 1, 1094],
   ["head", 0, 9],
@@ -385,5 +388,184 @@ for (const [mode, gun, seed] of [
     guns[gun].model,
     g.kills,
     "kills, four manual supply picks and charged overdrive",
+  );
+}
+
+// Check the action definitions and the actual recoil used by the camera.
+// None of the guns should move the player, even through sustained fire.
+assert.deepEqual(
+  guns.map((g) => g.model),
+  ["AK47", "MC1", "巴雷特", "加特林"],
+);
+assert.equal(new Set(guns.map((g) => g.skin)).size, 4);
+assert.equal(new Set(guns.map((g) => g.color)).size, 4);
+for (const id of guns.keys()) {
+  const impulses = [];
+  for (const ads of [false, true]) {
+    const { g, p, add } = scenario(id);
+    add(0, 4, 17);
+    p.pitch = 0.81;
+    p.aim = +ads;
+    g.input.ads = ads;
+    if (id === 3) p.spool = 1;
+    g.fire();
+    const up = p.kick;
+    assert(up > 0 && up <= 0.089 && Math.abs(p.kickX) < up);
+    assert(g.frame().pitch > p.pitch && p.spread > 0);
+    assert.equal(p.ammo[id], guns[id].mag - 1);
+    assert.deepEqual([p.x, p.z], [0, -12]);
+    tick(g, 81);
+    assert(Math.abs(p.kickX) < 0.001 && p.kick < 0.001);
+    impulses.push(up);
+  }
+  assert(impulses[1] < impulses[0] && impulses[1] > 0.5 * impulses[0]);
+}
+console.log("PASS four original skins, recoil and recovery, lower kick while aiming");
+{
+  const { g, p, add } = scenario(3);
+  add(0, 7, 19);
+  p.pitch = 0.84;
+  g.fire();
+  assert.equal(g.bullets, 0);
+  g.input.fire = true;
+  tick(g, 19);
+  assert(p.spool > 0 && p.spool < 0.46 && p.rotor > 0 && g.bullets === 0);
+  tick(g, 65);
+  assert(p.spool === 1 && g.bullets > 7 && p.burst > 6 && p.kick > guns[3].kick);
+  g.input.fire = false;
+  tick(g, 75);
+  assert.equal(p.spool, 0);
+  const n = g.bullets;
+  g.input.ads = true;
+  tick(g, 55);
+  assert.equal(g.bullets, n);
+  assert.equal(p.spool, 1);
+  g.input.fire = true;
+  tick(g, 1);
+  assert.equal(g.bullets, n + 1);
+  g.swap(1);
+  assert(p.spool === 0 && !p.kick && !p.burst);
+  console.log("PASS six-barrel spool, sustained climb, spin-down, ADS pre-spin and switch");
+}
+{
+  const { g, p, add } = scenario();
+  g.surge = true;
+  g.assisted = true;
+  g.wave = 3;
+  const a = add(2, 0, -7);
+  assert(a.plate > 0);
+  const pos = point(a.pose.head);
+  g.wound(a, 80, "head", pos, [0, 0, 1], 2);
+  assert.equal(a.hp, a.max);
+  assert.equal(a.plate, a.plateMax - 96);
+  g.wound(a, 120, "body", pos, [0, 0, 1], 2);
+  assert.equal(a.hp, a.max - 120);
+  g.wound(a, 92, "head", pos, [0, 0, 1], 2);
+  assert.equal(a.plate, 0);
+  assert.equal(g.shatters, 1);
+  assert(g.rings.length > 0 && g.breakTime > 0);
+  p.hp = 31;
+  p.ammo[1] = 0;
+  p.charge = 0;
+  g.beacon = { active: true, x: p.x, z: p.z };
+  g.flank = g.reinforce = 0;
+  g.strikeIn = 3;
+  updateSurge(g, 1 / 120);
+  assert.equal(g.crates, 1);
+  assert.equal(p.ammo[1], 45);
+  assert.equal(p.hp, 66);
+  assert.equal(p.charge, 100);
+  assert(g.arcs.length);
+  updateSurge(g, 1 / 120);
+  assert.equal(g.crates, 1);
+  console.log("PASS breakable visor, body bypass, charged single-use cache and lightning");
+}
+{
+  const g = new Outbreak(() => {}, 900);
+  g.setLock("head", true);
+  g.start(0, false, true);
+  g.strikeIn = 0;
+  g.wave = 2;
+  g.player.invul = 0;
+  updateSurge(g, 0.02);
+  assert(g.danger?.t > 1.5);
+  const { x, z } = g.danger;
+  g.player.x += 4;
+  updateSurge(g, 2.4);
+  assert.equal(g.evades, 1);
+  assert.equal(g.player.hp, 100);
+  assert.deepEqual([g.rings.at(-1).x, g.rings.at(-1).z], [x, z]);
+  g.strikeIn = 0;
+  updateSurge(g, 0.02);
+  updateSurge(g, 2.4);
+  assert(g.player.hp < 100);
+  console.log("PASS artillery snapshots its impact point, movement evades it, staying costs health");
+}
+// A whole 1,000-kill run, including both bosses and the transition into
+// endless mode. Drive only the same lock, skills and supply choices as the UI.
+{
+  const g = new Outbreak(() => {}, 9);
+  g.setLock("head", true);
+  g.start(0, false, true);
+  assert.equal(g.remaining, 72);
+  assert.equal(g.remaining - g.queued, 44);
+  let peak = 0;
+  const bosses = new Set(),
+    waves = [];
+  for (let i = 0; i < 120 * 300; i++) {
+    if (g.mode === "upgrade") {
+      waves.push(g.kills);
+      const priority = [
+        "arc",
+        "nova",
+        "leech",
+        "breach",
+        "vortex",
+        "ap",
+        "shards",
+        "quick",
+        "cap",
+        "death",
+        "repair",
+        "pulse",
+      ];
+      const best = priority.find((id) => g.options.some((o) => o.id === id));
+      g.choose(g.options.findIndex((o) => o.id === best));
+    }
+    if (g.mode !== "play") break;
+    g.step(1 / 120);
+    if (g.boss) bosses.add(g.wave);
+    if (g.player.charge >= 100) g.rage();
+    if (g.danger && g.danger.t < 0.62 && g.danger.t > 0.56 && !g.player.dodgeCd) g.dash();
+    if (
+      !g.player.pulseCd &&
+      g.enemies.some((e) => !e.dead && Math.hypot(e.x - g.player.x, e.z - g.player.z) < 3)
+    )
+      g.pulse();
+    if (i % 30 === 0) {
+      const alive = g.enemies.filter((e) => !e.dead).length;
+      assert.equal(alive + g.queued, g.remaining);
+      assert(alive <= 108 && g.queued >= 0);
+      peak = Math.max(peak, alive);
+    }
+  }
+  assert.deepEqual(waves, [72, 180, 322, 500, 718]);
+  assert.deepEqual([...bosses], [3, 6]);
+  assert.equal(g.mode, "won");
+  assert.equal(g.kills, 1000);
+  assert(peak >= 70 && g.shatters > 20 && g.evades > 0);
+  const score = g.score,
+    perks = Array.from(g.perks);
+  g.endless = true;
+  g.offerSupply();
+  g.choose(0);
+  assert(g.mode === "play" && g.wave === 7 && g.score === score && g.remaining > 282);
+  assert(perks.every((k) => g.perks.has(k)));
+  g.start(1, false, false);
+  assert.equal(g.kills, 0);
+  assert.equal(g.waveLimit, 5);
+  assert(!g.surge && !g.danger && !g.beacon && !g.rings.length && !g.arcs.length);
+  console.log(
+    "PASS 1,000 kills, incremental reinforcements, both bosses, optional endless wave 7, classic restart",
   );
 }

@@ -1,8 +1,10 @@
 const stepTime = 1 / 120;
 function simulate(seconds) {
-  if (action.mode === "wardrobe") {
+  if (action.mode === "wardrobe" || action.mode === "armory") {
     const w = action.preview;
     w.time += seconds;
+    if (action.mode === "armory" && audioFX.active && audioFX.music && !audioFX.muted)
+      audioFX.score?.tick(action);
     w.angle = damp(w.angle, w.goal, 11, seconds);
     w.zoom = damp(w.zoom, w.close ? 1 : 0, 9, seconds);
     return;
@@ -14,12 +16,12 @@ function simulate(seconds) {
     action.step(stepTime);
     stepDebt -= stepTime;
   }
-  audioFX.tick(seconds, action.player);
+  audioFX.tick(seconds, action.player, action);
 }
 function renderFrame() {
   if (!scene || !innerWidth || !innerHeight) return;
-  if (!aspectCache) {
-    scene.r.resize(innerWidth, innerHeight, action.mode === "wardrobe" ? 1 : scale);
+  if (!aspectCache || scene.r.viewportWidth !== innerWidth || scene.r.viewportHeight !== innerHeight) {
+    scene.r.resize(innerWidth, innerHeight, ["wardrobe", "armory"].includes(action.mode) ? 1 : scale);
     aspectCache = scene.r.aspect;
   }
   const frame = scene.draw(action, config.quality !== "low" && scale > 0.68);
@@ -27,7 +29,7 @@ function renderFrame() {
 }
 function animate(t) {
   frameRequest = 0;
-  if (!["play", "wardrobe"].includes(action.mode) || manual) return;
+  if (!["play", "wardrobe", "armory"].includes(action.mode) || manual) return;
   const delta = prevTick ? Math.max(0, (t - prevTick) / 1000) : 0;
   prevTick = t;
   if (
@@ -54,7 +56,7 @@ function animate(t) {
   runLoop();
 }
 function runLoop() {
-  if (!frameRequest && ["play", "wardrobe"].includes(action.mode) && !manual)
+  if (!frameRequest && ["play", "wardrobe", "armory"].includes(action.mode) && !manual)
     frameRequest = requestAnimationFrame(animate);
 }
 // Deterministic frame stepping for replay tools. Return to real time with null.
@@ -80,13 +82,23 @@ window.render_game_to_text = () => {
     ready: !!scene,
     agent: roster[g.mode === "wardrobe" ? g.preview.hero : config.hero].name,
     outfit: (g.mode === "wardrobe" ? g.preview.outfit : config.outfit) ? "战术夹克" : "海岛特勤",
-    preview:
-      g.mode === "wardrobe" ? { angle: round2(g.preview.angle), zoom: round2(g.preview.zoom) } : undefined,
+    preview: ["wardrobe", "armory"].includes(g.mode)
+      ? { angle: round2(g.preview.angle), zoom: round2(g.preview.zoom), gun: guns[g.preview.gun].name }
+      : undefined,
     perspective: config.shoulder ? "shoulder" : "first",
     map: "北区检查站 07",
     axis: "metres. +X east, +Z north, Y up. yaw 0 north, positive right. pitch positive up; radians",
     wave: g.wave,
-    limit: g.endless ? null : 5,
+    limit: g.endless ? null : g.waveLimit,
+    surge: !!g.surge,
+    live: g.remaining - g.queued,
+    armorBreaks: g.shatters,
+    crates: g.crates,
+    dodges: g.evades,
+    beacon: g.beacon?.active ? [g.beacon.x, g.beacon.z] : null,
+    danger: g.danger
+      ? { x: round2(g.danger.x), z: round2(g.danger.z), radius: g.danger.r, time: round2(g.danger.t) }
+      : null,
     remaining: g.remaining,
     queued: g.queued,
     score: g.score,
@@ -116,7 +128,11 @@ window.render_game_to_text = () => {
       firing: g.input.fire,
       shots: g.bullets,
       hits: g.hits,
-      kick: round2(p.kick),
+      kick: Math.round(p.kick * 1000) / 1000,
+      kickX: Math.round(p.kickX * 1000) / 1000,
+      burst: p.burst,
+      spool: round2(p.spool),
+      rotor: round2(p.rotor),
       flash: round2(p.flash),
       inspecting: round2(p.inspect),
       skin: guns[p.gun].skin,
@@ -131,6 +147,8 @@ window.render_game_to_text = () => {
     locked: captured(),
     touch: touchMode,
     muted: config.silence,
+    music: config.music,
+    volume: config.volume,
     quality: config.quality,
     scale: round2(scale),
     enemies: g.enemies
@@ -142,6 +160,7 @@ window.render_game_to_text = () => {
         z: round2(e.z),
         head: point(e.pose.head, 0, 0.027, -0.014).map(round2),
         hp: e.hp,
+        plate: e.plate,
         attack: round2(e.wind),
         pounce: e.type === 5 ? { warning: round2(e.prime), air: round2(e.lunge) } : undefined,
         ice: round2(e.frozen),
@@ -166,7 +185,7 @@ window.render_game_to_text = () => {
   });
 };
 async function init() {
-  el("agent").disabled = el("start").disabled = true;
+  el("armory").disabled = el("agent").disabled = el("start").disabled = true;
   try {
     const images = [
       "materials",
@@ -176,11 +195,14 @@ async function init() {
       "strainMap",
       "operatorsMap",
       "atelierMap",
+      "regaliaMap",
+      "mutantMap",
+      "skylineMap",
     ].map(el);
     await Promise.all(images.map((im) => im.decode()));
     scene = sceneRenderer(canvas, images);
     renderFrame();
-    el("agent").disabled = el("start").disabled = false;
+    el("armory").disabled = el("agent").disabled = el("start").disabled = false;
     show("notice", false);
   } catch (error) {
     scene = null;
@@ -200,7 +222,7 @@ canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
   pauseGame();
   scene = null;
-  el("agent").disabled = el("start").disabled = true;
+  el("armory").disabled = el("agent").disabled = el("start").disabled = true;
   el("resume").disabled = true;
   label(el("pausedStats"), "正在恢复图形设备…");
 });

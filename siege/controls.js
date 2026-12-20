@@ -58,6 +58,7 @@ function optionChanged() {
   action.assist = config.assist;
   action.shake = config.shake / 100;
   audioFX.volume = config.volume / 100;
+  audioFX.music = config.music / 100;
   audioFX.muted = config.silence;
   audioFX.sync();
   el("mute").innerHTML = icon(config.silence ? "mute" : "audio");
@@ -94,7 +95,8 @@ function launch() {
   if (!scene) return;
   audioFX.activate();
   action.seed = Math.floor(Math.random() * 4294967296);
-  action.start(config.gun, config.endless);
+  audioFX.score?.reset();
+  action.start(config.gun, config.endless, config.surge);
   reflectKit();
   enterPlay();
 }
@@ -112,7 +114,8 @@ function menu() {
   setMode("title");
   homeInfo();
 }
-function changeMode(endless) {
+function changeMode(endless, surge = true) {
+  config.surge = surge;
   config.endless = endless;
   persist();
   homeInfo();
@@ -138,41 +141,20 @@ function openSettings() {
 function openHelp() {
   openDialog("controls", "操作指南", "CONTROLS");
 }
-function openArmory() {
-  el("loadouts").replaceChildren(
-    ...guns.map((w, i) => {
-      const b = document.createElement("button");
-      b.setAttribute("aria-pressed", String(i === config.gun));
-      b.innerHTML =
-        weaponIcon(i) +
-        "<b>" +
-        w.name +
-        "</b><small>" +
-        w.skin +
-        " · " +
-        w.model +
-        "　/　" +
-        w.mag +
-        " 发<br>" +
-        w.brief +
-        "</small>";
-      b.onclick = () => {
-        config.gun = i;
-        persist();
-        homeInfo();
-        el("modal").close();
-      };
-      return b;
-    }),
-  );
-  openDialog("selectGun", "选择出战武器", "LOADOUT");
-}
 function onKey(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || el("modal").open) return;
   const c = e.code;
   if (c === "KeyF" || c === "KeyM") {
     if (!e.repeat) (c === "KeyF" ? fullScreen : mute)();
     e.preventDefault();
+    return;
+  }
+  if (action.mode === "armory") {
+    if (c === "Escape") menu();
+    if (/^Digit[1234]$/.test(c)) selectGun(+c.slice(-1) - 1);
+    if (c === "ArrowLeft" || c === "ArrowRight")
+      selectGun((action.preview.gun + (c === "ArrowLeft" ? guns.length - 1 : 1)) % guns.length);
+    if (c === "Enter" && !e.repeat && document.activeElement === document.body) saveGun();
     return;
   }
   if (action.mode === "wardrobe") {
@@ -217,7 +199,7 @@ function onKey(e) {
     action.input.fire = true;
     action.input.pull = true;
   }
-  if (/^Digit[123]$/.test(c)) action.swap(+c.slice(-1) - 1);
+  if (/^Digit[1234]$/.test(c)) action.swap(+c.slice(-1) - 1);
   if (c === "Space" || c === "Enter" || c.startsWith("Arrow")) e.preventDefault();
 }
 function movement(dt) {
@@ -258,6 +240,7 @@ function moveStick(e) {
 }
 function bind() {
   bindWardrobe();
+  bindArmory();
   show("hallLink", location.protocol !== "file:" && location.pathname.indexOf("/siege/") !== 0);
   for (const n of document.querySelectorAll("[data-lock]"))
     n.onclick = () => changeLock(n.dataset.lock, config.autoFire);
@@ -269,6 +252,11 @@ function bind() {
     start: launch,
     resume: enterPlay,
     again: launch,
+    continueWave: () => {
+      if (action.mode !== "won" || !action.surge || action.endless) return;
+      action.endless = true;
+      action.offerSupply();
+    },
     retry: launch,
     back: menu,
     exit: menu,
@@ -281,21 +269,22 @@ function bind() {
     armory: openArmory,
     fullscreen: fullScreen,
     close: () => el("modal").close(),
-    survive: () => changeMode(false),
+    survive: () => changeMode(false, false),
+    surge: () => changeMode(false),
     endless: () => changeMode(true),
     aim: () => (action.input.ads = !action.input.ads),
     load: () => action.reload(),
     pulse: () => action.pulse(),
     dodge: () => action.dash(),
     rage: () => action.rage(),
-    ammoView: () => action.swap((action.player.gun + 1) % 3),
+    ammoView: () => action.swap((action.player.gun + 1) % guns.length),
   }))
     el(id).onclick = handler;
   el("modal").addEventListener("click", (e) => {
     if (e.target === el("modal")) el("modal").close();
   });
   if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) show("fullscreen", false);
-  for (const id of ["sensitivity", "volume", "shake", "quality", "digits", "assist", "silence"]) {
+  for (const id of ["sensitivity", "volume", "music", "shake", "quality", "digits", "assist", "silence"]) {
     const n = el(id);
     if (n.type === "checkbox") n.checked = config[id];
     else n.value = config[id];
@@ -326,11 +315,15 @@ function bind() {
   window.addEventListener("blur", pauseGame);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pauseGame();
+    if (action.mode === "armory") {
+      audioFX.active = !document.hidden;
+      audioFX.sync();
+    }
   });
   window.addEventListener("pagehide", pauseGame);
   window.addEventListener("resize", () => {
     aspectCache = 0;
-    if (action.mode === "paused") renderFrame();
+    if (action.mode === "paused" || (manual && action.mode !== "title")) renderFrame();
   });
   document.addEventListener("contextmenu", (e) => {
     if (action.mode === "play") e.preventDefault();
@@ -357,7 +350,7 @@ function bind() {
       if (action.mode !== "play") return;
       e.preventDefault();
       if (!e.deltaY || performance.now() < scrollReady) return;
-      action.swap((action.player.gun + (e.deltaY > 0 ? 1 : 2)) % 3);
+      action.swap((action.player.gun + (e.deltaY > 0 ? 1 : guns.length - 1)) % guns.length);
       scrollReady = performance.now() + 235;
     },
     { passive: false },

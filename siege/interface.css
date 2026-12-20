@@ -498,8 +498,7 @@ dialog::backdrop {
 .options button.primary {
   justify-content: space-between;
 }
-.wide,
-#modal.load .panel {
+.wide {
   width: min(890px, 95vw);
 }
 .cards,
@@ -540,11 +539,6 @@ dialog::backdrop {
   position: absolute;
   right: 12px;
   top: 12px;
-}
-#loadouts svg {
-  width: 100%;
-  height: 62px;
-  color: #d9dede;
 }
 #stats {
   margin-top: 20px;
@@ -1328,14 +1322,6 @@ body[data-screen="play"] #view {
     position: absolute;
     left: 14px;
     font-size: 25px;
-  }
-  #loadouts button {
-    padding-left: 110px;
-  }
-  #loadouts svg {
-    left: 12px;
-    width: 87px;
-    height: 55px;
   }
   .cards kbd {
     display: none;

@@ -1144,13 +1144,17 @@ function agentPose(root, time, player, stance = 0) {
     const ref = vector(root, 0, 0, 1);
     legs.push({ hip: mountBone(a, knee, 0.416, ref), knee: mountBone(knee, b, 0.409, ref), foot });
     const arm = point(torso, d * 0.177, 0.462, 0.001);
-    const pump = p.gun === 1 ? 0.086 * Math.sin(PI * clamp((time - p.lastShot - 0.058) / 0.284)) : 0;
     const handPoint =
       d < 0
         ? point(gun, 0.027, -0.091, -0.023)
         : show
           ? point(hips, 0.186, 0.092, -0.034)
-          : point(gun, -0.04, -0.097 - 0.181 * reload, 0.292 - 0.145 * reload - pump);
+          : point(
+              gun,
+              p.gun === 3 ? -0.116 : -0.04,
+              -0.097 - 0.181 * reload,
+              (p.gun === 3 ? 0.338 : 0.322) - 0.145 * reload,
+            );
     const elbow = elbowFor(
       arm,
       handPoint,
@@ -1163,7 +1167,7 @@ function agentPose(root, time, player, stance = 0) {
             gun,
             d < 0 ? 0.027 : -0.04,
             d < 0 ? -0.091 : -0.097 - 0.181 * reload,
-            d < 0 ? -0.023 : 0.292 - 0.145 * reload - pump,
+            d < 0 ? -0.023 : (p.gun === 3 ? 0.338 : 0.322) - 0.145 * reload,
             d < 0 ? -0.09 : 2.44,
             d * 0.5,
             d < 0 ? 0.16 : 0.71,

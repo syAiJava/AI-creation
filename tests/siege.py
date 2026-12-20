@@ -19,13 +19,13 @@ def step(page, milliseconds):
 
 
 def loading_screen(browser, game):
-    # Stop the HTML stream after the second of the seven WebGL textures.
+    # Stop the HTML stream after the second of the ten WebGL textures.
     partial = game[:game.index(b'<img id="armoryMap"')]
     assert partial.count(b'data:image/webp;base64,') == 3
     page = browser.new_page(offline=True)
     page.set_content(partial.decode() + "</div></body></html>")
     assert page.locator("#boot").is_visible() and page.is_disabled("#start")
-    assert page.inner_text("#loadCount") == "2 / 7"
+    assert page.inner_text("#loadCount") == "2 / 10"
     assert page.evaluate("document.querySelector('#cover').naturalWidth > 0")
     page.context.close()
     print("PASS title, cover and progress before all textures arrive")
@@ -46,7 +46,7 @@ def browser_round(browser, url, touch):
     page.goto(url)
     wait(page, "window.render_game_to_text && !document.querySelector('#start').disabled")
     assert state(page)["mode"] == "title", errors
-    assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "7 / 7"
+    assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "10 / 10"
     # On a short landscape screen, both faces occupy the right half of the cover.
     assert page.locator("#bar .tools").evaluate("node => node.getBoundingClientRect().right < innerWidth * .58")
     page.evaluate("window.advanceTime(0)")
@@ -74,13 +74,28 @@ def browser_round(browser, url, touch):
     assert state(page)["outfit"] == "战术夹克"
     click("#settings")
     page.select_option("#quality", "low")
+    for key, gain in (("volume", 70),("music", 40)):
+        page.locator("#" + key).evaluate(
+            "(n, v) => {n.value=v; n.dispatchEvent(new Event('input', {bubbles:true}))}", gain)
+    assert state(page)["volume"] == 70 and state(page)["music"] == 40
     click("#close")
     click("#armory")
+    assert state(page)["mode"] == "armory"
+    assert page.locator("#loadouts button").count() == 4
+    for slot, model in enumerate(["AK47","MC1","巴雷特","加特林"]):
+        click(f'[data-gun="{slot}"]')
+        assert step(page, 45)["preview"]["gun"] == model
     click("#loadouts button:first-child")
+    click("#acceptGun")
+    assert page.get_attribute("#surge","aria-pressed")=="true"
     click("#start")
     s = step(page, 450)
-    assert s["mode"] == "play" and len(s["enemies"]) >= 9
+    assert s["mode"] == "play" and len(s["enemies"]) >= 32
     assert s["camera"] == "shoulder"
+    assert s["surge"] and s["limit"] == 6 and s["remaining"] == 72
+    assert s["live"]+s["queued"] == 72 and s["beacon"] and s["player"]["ammo"] == [36,45,10,220]
+    assert page.evaluate("!!audioFX.score?.gate && audioFX.bank.shots.length===4")
+    assert page.evaluate("audioFX.volume === .7 && audioFX.music === .4")
     assert sum(e["kind"] == "变异猎手" for e in s["enemies"]) >= 2
     pixels = page.evaluate("""() => {
         renderFrame();
@@ -122,19 +137,27 @@ def browser_round(browser, url, touch):
         click("#ammoView")
     else:
         page.keyboard.press("2")
-    assert step(page, 320)["player"]["gun"] == "HS-08"
+    assert step(page, 320)["player"]["gun"] == "MC1"
     if touch:
         click("#pause")
     else:
         page.keyboard.press("p")
     paused = state(page)
     assert paused["mode"] == "paused"
+    assert page.evaluate("audioFX.score.gate===null")
     assert step(page, 1300)["time"] == paused["time"]
     click("#resume")
     assert step(page, 100)["mode"] == "play"
+    assert page.evaluate("!!audioFX.score.gate")
+    page.keyboard.press("m")
+    assert step(page, 25)["muted"] and page.evaluate("audioFX.score.gate===null")
+    page.keyboard.press("m")
+    assert not step(page, 25)["muted"] and page.evaluate("!!audioFX.score.gate")
     if touch:
         page.set_viewport_size({"width": 390, "height": 844})
         step(page, 240)
+        assert page.evaluate("Math.abs(scene.r.aspect-innerWidth/innerHeight)<.006")
+        assert page.evaluate("document.querySelector('.wavePanel').getBoundingClientRect().right <= document.querySelector('.rightHud').getBoundingClientRect().left")
         for selector in ("#stick", "#fire", "#pause", "#pulse", "#life", "#ammoView"):
             box = page.locator(selector).bounding_box()
             assert box and box["x"] >= 0 and box["y"] >= 0
@@ -175,6 +198,7 @@ def browser_round(browser, url, touch):
         page.keyboard.press("g")
         page.keyboard.press("p")
     click("#exit")
+    click("#survive")
     click('[data-lock="head"]')
     click("#autoFire")
     click("#start")
@@ -183,10 +207,27 @@ def browser_round(browser, url, touch):
     assert wave["mode"] == "upgrade" and wave["bestChain"] >= 5
     click("#cards button:first-child")
     assert step(page, 450)["wave"] == 2
+    if touch:
+        click("#pause")
+    else:
+        page.keyboard.press("p")
+    click("#exit")
+    click("#surge")
+    click("#armory")
+    click("[data-gun='3']")
+    click("#acceptGun")
+    click("#start")
+    first=step(page,300)
+    assert first["player"]["gun"]=="加特林" and first["player"]["shots"]==0
+    assert first["live"]==44 and 0<first["player"]["spool"]<.46
+    burst=step(page,900)
+    assert burst["player"]["shots"]>=5 and burst["player"]["spool"]==1
+    assert step(page,26000)["kills"] == 72
+    assert state(page)["mode"] == "upgrade"
     assert page.evaluate("!localStorage.getItem('frostfire.progress.v1')")
     assert page.evaluate("scene.r.gl.getError()") == 0 and not errors, errors
     ctx.close()
-    print("PASS", "touch / HTTP" if touch else "desktop / file", "WebGL, agents, outfits, locks, auto fire, camera, hit, ADS, pulse, dash, pause")
+    print("PASS", "touch / HTTP" if touch else "desktop / file", "WebGL, 4 weapons, music, agents, locks, camera, ADS, pulse, dash, classic and surge")
 
 
 def lobby_round(browser, url, local):
@@ -224,7 +265,7 @@ def main():
         classic = build(root)
         siege = root / "Frostfire-3D.html"
         game = siege.read_bytes()
-        assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 8
+        assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 11
         with sync_playwright() as pw, service(root) as url:
             assert urlopen(url, timeout=10).read() == (root / "Frostfire-Lobby.html").read_bytes()
             for route in ("/dungeon/", "/dungeon", "/dungeon/index.html", "/Frostfire-Save.html"):

@@ -55,6 +55,9 @@ class Renderer {
         "strainMap",
         "operatorsMap",
         "atelierMap",
+        "regaliaMap",
+        "mutantMap",
+        "skylineMap",
       ].forEach((s, i) => gl.uniform1i(gl.getUniformLocation(p, s), i));
       return u;
     };
@@ -75,7 +78,7 @@ class Renderer {
       texture(i < 3 ? i : i + 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.generateMipmap(gl.TEXTURE_2D);
-      if (anis && (i === 0 || i === 3 || i === 4 || i === 6))
+      if (anis && (i === 0 || i === 3 || i === 4 || i === 6 || i === 9))
         gl.texParameterf(
           gl.TEXTURE_2D,
           anis.TEXTURE_MAX_ANISOTROPY_EXT,
@@ -164,6 +167,8 @@ class Renderer {
     arr[i + 15] = alpha;
   }
   resize(w, h, res = 1) {
+    this.viewportWidth = w;
+    this.viewportHeight = h;
     const ratio = Math.min(devicePixelRatio || 1, 1.75, Math.sqrt(2380000 / (w * h))) * res;
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio);

@@ -1,4 +1,93 @@
+// Dense volleys reuse the sprite and line batches used by human gunfire.
+function surgeEffects(r) {
+  const crate = new Shape();
+  crate.box(base, 0, 0.269, 0, 1.04, 0.491, 0.704, "143147", mat.graphite);
+  crate.box(base, 0, 0.522, 0, 1.086, 0.103, 0.749, "215d77", mat.metal);
+  for (const d of [-1, 1]) {
+    crate.box(base, 0.357 * d, 0.278, 0, 0.09, 0.574, 0.773, "19202a", mat.carbon);
+    crate.box(base, 0.357 * d, 0.579, 0, 0.061, 0.014, 0.644, "54eeff", mat.light);
+    crate.box(base, 0, 0.293, d * 0.361, 0.36, 0.068, 0.034, "31eaff", mat.light);
+    crate.box(base, 0, 0.293, d * 0.361, 0.068, 0.299, 0.034, "31eaff", mat.light);
+    crate.box(base, d * 0.525, 0.294, 0, 0.026, 0.081, 0.561, "31d9ff", mat.light);
+  }
+  const mesh = r.mesh(crate);
+  return (g, frame, fx) => {
+    const kit = g.beacon,
+      time = frame.time;
+    if (kit?.active) {
+      const { x, z } = kit;
+      const y = 1.07 + 0.072 * Math.sin(time * 3.2);
+      r.put(mesh, at(base, x, 0, z, 0, 0.32));
+      fx.ground(16, x, z, 2.81, 2.81, "1bdcff", 0.68);
+      fx.sprite(11, [x, 0.24, z], 2.1, 0.86, "2ebdff", 0.79);
+      fx.sprite(11, [x, y, z], 0.8, 2.8, "20c4ff", 0.4);
+      fx.sprite(11, [x, 1.95, z], 0.29, 4.44, "48bfff", 0.28);
+      const pos = [x, y, z];
+      for (const dir of [frame.x, frame.y])
+        fx.line(offset(pos, dir, -0.216), offset(pos, dir, 0.216), 0.061, "77f9ff", 1);
+      for (let i = 0; i < 7; i++) {
+        const k = time * 1.41 + i * 2.61;
+        fx.sprite(
+          11,
+          [x + 0.47 * Math.cos(k), (time * 0.56 + i * 0.27) % 1.75, z + 0.49 * Math.sin(k)],
+          0.093,
+          0.167,
+          "6bfcff",
+          0.85,
+        );
+      }
+    }
+    const h = g.danger;
+    if (h) {
+      const f = 1 - h.t / h.life,
+        diameter = h.r * 2;
+      const a = 0.77 + 0.21 * Math.sin(time * 18);
+      fx.ground(16, h.x, h.z, diameter, diameter, "ff3012", a, 0.076);
+      fx.ground(16, h.x, h.z, diameter * f + 0.01, diameter * f + 0.01, "ff8a19", 0.94, 0.08);
+      for (let i = 0; i < 14; i++) {
+        const phi = (i * TAU) / 14;
+        const pt = [h.x + h.r * 0.964 * Math.sin(phi), 0.076, h.z + h.r * 0.964 * Math.cos(phi)];
+        fx.line(pt, offset(pt, [0, 1, 0], 0.18 + 0.39 * f), 0.042, "ff3814", a);
+      }
+      fx.sprite(11, [h.x, 0.38, h.z], diameter, 1.18, "ff3212", 0.31 * a);
+      if (h.t < 0.45) {
+        const tip = [h.x, (h.t / 0.45) * 16, h.z];
+        fx.line(tip, offset(tip, [0, 1, 0], 3), 0.125, "ff6023", 1);
+        fx.sprite(11, tip, 2.14, 2.14, "ff9126", 1);
+      }
+    }
+    for (const { x, z, r, color, t } of g.rings) {
+      const life = t / 0.47;
+      const d = 0.01 + 2 * r * (1 - life * life);
+      fx.ground(16, x, z, d, d, color, life * 0.86, 0.09);
+      if (life > 0.58) fx.sprite(11, [x, 0.47, z], 2 * r * 0.71, r * 0.64, color, (life - 0.58) * 1.14);
+    }
+    for (const arc of g.arcs) {
+      const fade = clamp(arc.t / 0.23),
+        { a, b, hue, spin } = arc;
+      let prev = a;
+      for (let i = 1; i <= 7; i++) {
+        let target = b;
+        if (i !== 7) {
+          const phase = spin + time * 33 + i * 8.44;
+          const p = offset(a, sub(b, a), i / 7);
+          target = [
+            p[0] + Math.cos(phase) * 0.116,
+            p[1] + Math.sin(phase) * 0.173,
+            p[2] + Math.cos(1.17 * phase) * 0.16,
+          ];
+        }
+        fx.line(prev, target, 0.043, hue, fade * 0.55);
+        fx.line(prev, target, 0.014, "fffef1", fade);
+        prev = target;
+      }
+      fx.sprite(11, b, 1.21, 1.21, hue, fade * 0.81);
+    }
+  };
+}
+
 function worldEffects(r) {
+  const surgeFX = surgeEffects(r);
   const s = new Shape();
   s.box(base, 0, 0, 0, 0.49, 0.317, 0.215, "34443f", 3);
   for (let i of [-1, 1]) {
@@ -21,6 +110,7 @@ function worldEffects(r) {
   brass.rod(base, [0, -0.03, 0], [0, -0.025, 0], 0.011, 0.011, "ffedbb", mat.gilt, 9);
   const shell = r.mesh(brass);
   return (g, frame, fx) => {
+    if (g.surge) surgeFX(g, frame, fx);
     for (const m of g.marks) {
       r.put(
         scar,
@@ -67,7 +157,7 @@ function worldEffects(r) {
         frame.muzzle || t.a,
         t.end,
         t.gun === 2 ? 0.023 : 0.012,
-        t.gun === 2 ? "ffdec0" : "ffb45d",
+        ["ff9651", "72e9ff", "ffdf8d", "e998ff"][t.gun],
         (t.t / t.ttl) ** 1.38 * 0.88,
       );
     for (const s of g.particles) {
@@ -152,6 +242,7 @@ function sceneRenderer(canvas, images) {
   return {
     r,
     draw(game, shadows = true) {
+      if (game.mode === "armory") return showGun(r, gun, fx, game);
       if (game.mode === "wardrobe") return room(game);
       const view = game.camera(r.aspect);
       fx.frame = view;

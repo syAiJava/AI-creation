@@ -145,6 +145,18 @@ const mat = {
   mutant: 46,
   flexArm: 49,
   flexLeg: 50,
+  phoenix: 51,
+  lion: 52,
+  thunder: 53,
+  brocade: 54,
+  gold: 55,
+  pulse: 56,
+  aurora: 57,
+  lacquer: 58,
+  ghoul: 60,
+  viper: 61,
+  tyrant: 62,
+  basalt: 63,
 };
 class Shape {
   constructor() {

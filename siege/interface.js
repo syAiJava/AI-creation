@@ -45,9 +45,10 @@ function icon(k) {
 }
 function weaponIcon(i) {
   const path = [
-    "M2 12h19l5-4h12V4h8l3 4h24l3 2h9v-3h2v4h14v3H87v2H53l3 10-8 2-4-10h-8l-3 9h-6l2-11h-8L4 23H2Zm37 4-1 4h5l-1-4ZM58 11v2h5v-2Zm8 0v2h5v-2Z",
-    "m2 18 22-8h11l4-3h5v2h48V6h3v3h7v4H89v4H73v2H53v-2H39l-5 5h-6l-5-6-17 9H2Zm25-2 2 4h5l2-4Z",
+    "M1 13h19l5-4h12V6h7v3h26l6 2h7l6-6h2v6h5v-1h7v4h-12v1h-9v-1h-7l-4 3H53q2 5 10 8l-5 5q-10-6-13-12h-8l-3 9h-6l2-11h-8L4 23H1Zm37 3v3h5l-1-3ZM58 11v2h5v-2Zm8 0v2h5v-2Z",
+    "M2 10h8l4 2h11l6-5h12V3h13l4 5h21l2 3h3v-1h16v6H84v-1h-3l-4 4H55l2 8-8 1-3-10h-9l-2 9h-6l2-11H18L5 23H2Zm37 6v3h5l-1-3ZM60 11v3h4v-3Zm7 0v3h4v-3Zm7 0v3h4v-3Z",
     "M1 13h29v-2h7V8h-8V3h9l1 1h5V2h6v2h8l5-2v7h-8l-4-1h-4v3h22v2h26v-1h8v5h-8v-1H68v2h-6l6 9h-3l-7-9h-7v8h-9v-7h-8l-2 7h-7l2-10h-6L4 24H1Zm35 3v3h4v-3Z",
+    "M2 10h18l4-4h12l2 3h5V5h7l3 4h4v1h13V8h4v2h17V8h5v2h6v2H57v1h45v2H57v1h45v2h-6v2h-5v-2H74v2h-4v-2H57l-3 4H42a9 9 0 1 1-17-4h-9l-4 9H7l2-11H2Zm25 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0Zm3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z",
   ][i];
   return (
     '<svg viewBox="0 0 104 30" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="' +
@@ -61,6 +62,7 @@ document.body.classList.toggle("touch", touchMode);
 const settingKey = "frostfire.zone07.v1";
 const config = {
   volume: 65,
+  music: 55,
   shake: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 72,
   sensitivity: 100,
   quality: "auto",
@@ -72,6 +74,11 @@ const config = {
   outfit: 0,
   shoulder: true,
   endless: false,
+  surge: true,
+  surgeBest: 0,
+  aidedSurgeBest: 0,
+  hordeRecord: 0,
+  aidedHordeRecord: 0,
   lockMode: "off",
   autoFire: false,
   aidedBest: 0,
@@ -87,11 +94,22 @@ for (const k of ["hero", "outfit"]) if (config[k] !== 1) config[k] = 0;
 if (!Number.isInteger(config.gun) || !guns[config.gun]) config.gun = 0;
 if (!["off", "head", "body"].includes(config.lockMode)) config.lockMode = "off";
 if (config.lockMode === "off") config.autoFire = false;
-for (const k of ["shake", "volume", "sensitivity", "record", "best", "aidedBest", "aidedRecord"])
+if (config.endless) config.surge = true;
+const scores = [
+  "record",
+  "best",
+  "aidedBest",
+  "aidedRecord",
+  "surgeBest",
+  "aidedSurgeBest",
+  "aidedHordeRecord",
+  "hordeRecord",
+];
+for (const k of ["shake", "volume", "music", "sensitivity", ...scores])
   config[k] = clamp(
     config[k],
     k === "sensitivity" ? 30 : 0,
-    k === "sensitivity" ? 220 : ["record", "best", "aidedBest", "aidedRecord"].includes(k) ? 999999999 : 100,
+    k === "sensitivity" ? 220 : scores.includes(k) ? 999999999 : 100,
   );
 if (!["auto", "high", "low"].includes(config.quality)) config.quality = "auto";
 const persist = () => {
@@ -114,6 +132,7 @@ function setMode(mode) {
     ["play", "hud"],
     ["paused", "break"],
     ["wardrobe", "wardrobe"],
+    ["armory", "armoryRoom"],
     ["upgrade", "supply"],
   ])
     show(id, mode === key);
@@ -126,18 +145,26 @@ function homeInfo() {
   el("gunOutline").innerHTML = weaponIcon(config.gun);
   label(el("loadName"), w.model);
   el("armory").setAttribute("aria-label", "当前武器 " + w.name + "，更换武器");
-  el("survive").setAttribute("aria-pressed", String(!end));
+  el("survive").setAttribute("aria-pressed", String(!end && !config.surge));
+  el("surge").setAttribute("aria-pressed", String(!end && config.surge));
   el("endless").setAttribute("aria-pressed", String(end));
-  label(el("brief"), end ? "感染者不断涌入，尽可能长久地生存。" : "守住北区检查站，挺过 5 波感染者的围攻。");
+  label(
+    el("brief"),
+    end
+      ? "尸潮无上限，每 3 波迎战一次破城者。"
+      : config.surge
+        ? "6 波共 1,000 名感染者。抢补给，躲开红圈。"
+        : "守住北区检查站，挺过 5 波感染者的围攻。",
+  );
   const aided = config.lockMode !== "off";
-  const score = config[scoreKey(end, aided)];
+  const score = config[scoreKey(end, aided, config.surge)];
   label(el("recordName"), aided ? "解压最高分" : "最高得分");
   label(el("recordValue"), score ? score.toLocaleString("zh-CN") : "—");
 }
 function openDialog(id, title, en) {
   const m = el("modal");
-  m.className = id === "selectGun" ? "load" : "";
-  for (const k of ["controls", "preferences", "selectGun"]) show(k, k === id);
+  m.className = "";
+  for (const k of ["controls", "preferences"]) show(k, k === id);
   label(el("modalTitle"), title);
   el("modalSub").innerHTML = "<i></i>" + en;
   if (!m.open) m.showModal();
@@ -157,13 +184,15 @@ function showSupply(g) {
   );
 }
 function showResults(g) {
-  const key = scoreKey(g.endless, g.assisted);
+  show("continueWave", g.surge && !g.endless && g.mode === "won");
+  el("again").classList.toggle("primary", el("continueWave").hidden);
+  const key = scoreKey(g.endless, g.assisted, g.surge);
   const best = g.score > config[key];
   if (best) {
     config[key] = g.score;
     persist();
   }
-  label(el("verdict"), g.mode === "won" ? "封锁解除" : "防线失守");
+  label(el("verdict"), g.mode === "won" ? (g.surge ? "千人狂潮 · 肃清" : "封锁解除") : "防线失守");
   label(
     el("report"),
     (g.assisted ? "解压模式　" : "") +
@@ -192,7 +221,7 @@ function drawRadar(g, frame) {
     cy = Math.cos(frame.yaw),
     sy = Math.sin(frame.yaw),
     box = el("dots");
-  sizePool(box, g.enemies.length + g.pickups.length, "i");
+  sizePool(box, g.enemies.length + g.pickups.length + (g.beacon?.active ? 1 : 0), "i");
   let i = 0;
   function dotAt(x, z, kind) {
     const d = Math.max(17, Math.hypot(x, z));
@@ -215,6 +244,7 @@ function drawRadar(g, frame) {
               ? "close"
               : "",
       );
+  if (g.beacon?.active) dotAt(g.beacon.x - p.x, g.beacon.z - p.z, "kitDot");
   for (const b of g.pickups) dotAt(b.x - p.x, b.z - p.z, "heal");
   for (; i < box.childElementCount; i++) box.children[i].hidden = true;
 }
@@ -258,9 +288,9 @@ function drawLabels(g, frame) {
       "px) translate(-50%,-50%) scale(" +
       (1 + 0.4 * Math.exp(-n.age * 11)) +
       ")";
-    node.className = n.crit ? "crit" : "";
+    node.className = n.plate ? "plate" : n.crit ? "crit" : "";
     node.style.opacity = clamp((0.64 - n.age) * 3.1);
-    label(node, n.amount);
+    label(node, n.plate ? "甲 " + n.amount : n.amount);
   }
 }
 function placeCross(view) {
@@ -300,10 +330,12 @@ function updateHUD(g, view) {
   }
   const p = g.player;
   const line = (id, x) => (el(id).style.transform = "scaleX(" + clamp(x) + ")");
-  label(el("waveNo"), "第 " + num(g.wave) + (g.endless ? "" : " / 05") + " 波");
+  label(el("waveNo"), "第 " + num(g.wave) + (g.endless ? "" : " / " + num(g.waveLimit)) + " 波");
   label(el("remain"), "剩余 " + num(g.remaining));
   line("progress", g.remaining / g.waveTotal);
   label(el("score"), num(g.score, 6));
+  show("sweepCount", g.surge);
+  if (g.surge) label(el("sweepCount"), "击杀 " + g.kills + (g.endless ? "" : " / 1,000"));
   label(el("hp"), p.hp);
   label(el("maxLife"), "/ " + p.maxHp);
   el("life").classList.toggle("danger", p.hp < 0.32 * p.maxHp);
@@ -311,9 +343,31 @@ function updateHUD(g, view) {
   show("boss", g.boss?.hp > 0);
   if (g.boss?.hp > 0) {
     line("bossLife", g.boss.hp / g.boss.max);
-    label(el("bossState"), g.boss.wind > 0 ? "重击预警" : Math.ceil((g.boss.hp / g.boss.max) * 100) + "%");
+    label(
+      el("bossState"),
+      g.boss.plate > 0
+        ? "面甲 " + g.boss.plate
+        : g.boss.wind > 0
+          ? "重击预警"
+          : Math.ceil((g.boss.hp / g.boss.max) * 100) + "%",
+    );
   }
   const ammo = p.ammo[p.gun];
+  show("spinGauge", p.gun === 3 && p.spool > 0);
+  if (p.gun === 3) line("spinGauge", p.spool);
+  show("dangerZone", !!g.danger);
+  if (g.danger) {
+    const h = g.danger;
+    const safe = (p.x - h.x) ** 2 + (p.z - h.z) ** 2 >= h.r ** 2;
+    el("dangerZone").classList.toggle("clear", safe);
+    label(
+      el("dangerZone"),
+      (safe ? "已离开轰击区" : touchMode ? "闪避离开红圈" : "轰击预警　空格闪避") +
+        "　" +
+        h.t.toFixed(1) +
+        "s",
+    );
+  }
   label(el("ammo"), p.frenzy ? "∞" : num(ammo));
   label(el("magSize"), "/ " + g.capacity());
   el("ammo").classList.toggle("low", !p.frenzy && ammo <= g.capacity() * 0.22);
@@ -327,7 +381,7 @@ function updateHUD(g, view) {
   el("pulseFlash").style.opacity = clamp((g.shockwave - 0.15) * 2.1);
   el("reticle").style.setProperty(
     "--radius",
-    7 + p.spread * 515 + p.walk * 4 + p.slide * 12 + (p.gun === 1 ? 17 : 0) + "px",
+    7 + p.spread * 515 + p.walk * 4 + p.slide * 12 + (p.gun === 3 ? 4 : 0) + "px",
   );
   el("reticle").style.opacity = p.inspect ? 0 : 1 - p.aim;
   const hit = el("hit");
@@ -378,13 +432,16 @@ function updateHUD(g, view) {
   if (p.inspect) text = guns[p.gun].skin + "　" + guns[p.gun].model;
   else if (g.remaining === 0) text = "区域肃清";
   else if (g.intro > 0.38) text = g.boss ? "警告　破城者现身" : "第 " + num(g.wave) + " 波";
+  else if (g.surge && g.reinforce > 0) text = "补给到手　狂热充满";
+  else if (g.surge && g.flank > 0) text = "注意侧翼";
+  else if (g.breakTime > 0) text = "击碎头甲";
   else if (p.frenzy) text = "狂热　" + p.frenzy.toFixed(1) + "s";
   else if (p.hp <= 30) text = "生命垂危　寻找急救包";
   else if (p.charge >= 100) text = touchMode ? "狂热就绪" : "按 Q 开启狂热";
   else if (g.autoFire && g.clock < 5) text = "自动开火";
   else if (g.lockMode !== "off" && !g.autoFire && g.clock < 5 && !g.target) text = "按住射击锁定目标";
   else if (!g.autoFire && !captured() && !touchMode && g.clock < 8) text = "拖动瞄准　按住左键射击";
-  label(el("callout"), text);
+  label(el("callout"), g.danger ? "" : text);
   el("aim").classList.toggle("active", g.input.ads);
   if (g.clock < lastRadar || g.clock - lastRadar > 1 / 30 || lastRadar < 0) {
     lastRadar = g.clock;

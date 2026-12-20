@@ -68,8 +68,8 @@ function placards() {
     } else if (i === 9) {
       ink("MED", 255, 167, 115, "#c7d5d1");
     } else if (i < 13) {
-      ink(["X R  /  3 6", "H S  /  0 8", "M K  /  0 5"][i - 10], 256, 111, 68, "#ddd4bc");
-      ink("A U T O    ⟩    07", 256, 195, 35, "#b6c0c0");
+      ink("N O R T H   T R A N S I T", 256, 112, 36, "#fff4cc");
+      ink("S E C T O R   0 7", 256, 209, 49, "#b2e1ed");
     } else if (i === 13) {
       ink("危险", 256, 155, 151, "#f2ca6d");
       ink("DANGER", 256, 218, 54, "#f2ca6d");
@@ -559,11 +559,150 @@ function skyline(r) {
       }
     }
   }
+  brokenRail(s);
   return [r.mesh(far, "solid", false), r.mesh(s)];
 }
 
+// A derailed commuter train bridges the broken approach. All of its
+// geometry is beyond the perimeter, leaving the playable road unchanged.
+function brokenRail(s) {
+  const steel = mat.steel,
+    carbon = mat.graphite;
+  for (let car = 0; car < 2; car++) {
+    const m = car
+      ? at(base, -17.72, 9.98, 26.15, 0, -0.025, 0.008)
+      : at(base, -4.1, 9.43, 25.39, -0.065, 0.084, -0.124);
+    const B = (...a) => s.box(m, ...a);
+    B(0, -1.31, 0, 13, 0.31, 2.81, "221e1a", steel);
+    B(0, -0.76, 0, 13.15, 0.93, 3.17, "858579", steel);
+    B(0, 0.26, 0, 13.17, 1.39, 3.08, "252b30", carbon);
+    B(0, 1.14, 0, 13.1, 0.42, 3.08, "747c78", steel);
+    B(0, 1.34, 0, 12.98, 0.19, 2.8, "64695e", steel);
+    B(0, -0.51, -1.626, 13.19, 0.216, 0.053, "167c88", steel);
+    B(0, -0.682, -1.631, 13.22, 0.079, 0.057, "d78829", steel);
+    B(0.24, 1.52, 0.15, 4.48, 0.24, 2.14, "464f54", steel);
+    for (const d of [-1, 1]) {
+      B(d * 4.4, 1.482, 0.24, 1.84, 0.16, 1.71, "454644", steel);
+      for (let j = 0; j < 2; j++) {
+        const x = d * (3.92 + j * 1.28);
+        s.rod(m, [x, -1.43, -1.28], [x, -1.43, 1.28], 0.371, 0.371, "1c1e23", steel, 12);
+        s.rod(m, [x, -1.43, -1.29], [x, -1.43, -1.34], 0.223, 0.222, "625545", steel, 12);
+      }
+    }
+    for (let j = 0; j < 8; j++) {
+      const x = -5.76 + 1.58 * j;
+      B(x + 0.776, 0.329, -1.57, 0.16, 1.272, 0.074, "72766e", steel);
+      if (j === 1 || j === 5) {
+        B(x, -0.085, -1.619, 1.44, 2.221, 0.108, "315965", steel);
+        for (const d of [-1, 1]) B(x + 0.31 * d, 0.406, -1.676, 0.49, 0.867, 0.029, "1a232a", mat.glass);
+        B(x, -0.146, -1.68, 0.054, 2.24, 0.024, "252829", carbon);
+      } else {
+        B(x, 0.31, -1.556, 1.326, 1.005, 0.048, "374048", mat.glass);
+        if ((j + car) % 3) sign(s, m, x, 0.31, -1.583, 1.324, 1.004, 5, 0.01);
+        if (j % 3 === 2) B(x, 0.736, -1.62, 1.12, 0.039, 0.044, "ffc56c", mat.light);
+      }
+    }
+    sign(s, m, -0.982, -0.928, -1.654, 2.31, 0.48, 10);
+    if (!car) {
+      B(6.47, 0.091, 0, 0.44, 2.53, 3.17, "b68335", steel, 0.0, 0.0, 0.105);
+      B(6.73, 0.348, 0, 0.046, 1.3, 2.83, "222d32", mat.glass, 0, 0, 0.105);
+      B(6.69, -0.71, 0, 0.23, 0.26, 3.06, "25222a", carbon);
+      B(6.494, -0.713, -1.605, 0.27, 0.16, 0.068, "fff7b1", mat.light);
+      for (let j = 0; j < 4; j++) {
+        s.rod(
+          m,
+          [6.162 - j * 0.38, -1.061, -1.08],
+          [6.61 - j * 0.67, -2.56 - 0.812 * j, -1.12],
+          0.03,
+          0.021,
+          "1d1e26",
+          carbon,
+          5,
+        );
+      }
+    }
+  }
+  // Luminous wayfinding above the checkpoint, with alternating hazard bars.
+  for (const d of [-1, 1]) {
+    const m = at(base, 0, 0, d * 26.6, 0, d > 0 ? 0 : PI);
+    for (let k = 0; k < 3; k++) {
+      s.box(m, d * (4.05 + k * 0.52), 5.11, -2.86, 0.371, 0.065, 0.073, "ff852d", mat.light);
+    }
+    for (const v of [-1, 1]) {
+      s.box(m, v * 3.65, 3.99, -2.879, 0.052, 1.87, 0.053, "5cdafa", mat.light);
+      s.box(m, v * 5.495, 3.99, -2.879, 0.055, 1.87, 0.053, "5cdafa", mat.light);
+      s.box(m, 0, 3.96 + v * 0.983, -2.879, 7.18, 0.052, 0.057, "5cdafa", mat.light);
+      s.box(m, v * 5.544, 1.612, -2.929, 0.12, 2.72, 0.081, "ffa12c", mat.light);
+      for (const y of [1, 1.52, 2.04]) s.box(m, v * 5.544, y, -2.982, 0.132, 0.149, 0.043, "35342d", steel);
+    }
+  }
+}
+
+function evacFlight(r) {
+  const s = new Shape(),
+    metal = mat.steel;
+  const body = "313d40",
+    rail = "232526",
+    gold = "c99439";
+  // Longitudinal fuselage, engine pods, canopy, tail boom and landing gear.
+  s.profile(
+    at(base, 0, 0, 0, 0, 0, -PI / 2),
+    [
+      [-3.66, 0.33, 0.3, -0.0, -0.35],
+      [-2.47, 0.86, 0.82, 0, -0.16],
+      [-1.35, 1.074, 1.11],
+      [1.274, 1.132, 1.19],
+      [2.21, 0.83, 0.95, 0, 0.084],
+      [2.94, 0.423, 0.587, 0, 0.255],
+      [3.2, 0.16, 0.21, 0, 0.32],
+    ],
+    14,
+    body,
+    metal,
+  );
+  s.oval(base, 1.801, 0.246, 0, 1.206, 0.844, 1.041, "25333a", mat.glass, 14);
+  s.rod(base, [-2.5, 0.16, 0], [-8.2, 0.99, 0], 0.53, 0.16, body, metal, 12);
+  s.box(base, -8.22, 1.55, 0, 0.714, 2.01, 0.155, body, metal, 0, 0, 0.38);
+  s.box(base, -7.19, 0.929, 0, 0.56, 0.103, 3.1, body, metal);
+  s.rod(base, [0, 1.07, 0], [0, 1.87, 0], 0.13, 0.101, rail, metal);
+  s.box(base, 0, 1.22, 0, 2.14, 0.388, 1.13, rail, metal);
+  for (const d of [-1, 1]) {
+    s.rod(base, [-2.48, 0.86, 0.624 * d], [0.635, 0.946, 0.624 * d], 0.323, 0.397, body, metal, 11);
+    s.rod(base, [-2.601, 0.866, 0.624 * d], [-2.47, 0.866, 0.624 * d], 0.246, 0.261, rail, metal, 9);
+    s.box(base, 0.08, 0.14, d * 1.089, 2.11, 1.51, 0.094, body, metal);
+    s.box(base, 0.073, 0.482, d * 1.147, 1.983, 0.65, 0.046, "18232c", mat.glass);
+    s.box(base, 0.106, 0.481, d * 1.18, 0.074, 0.666, 0.036, rail, metal);
+    s.box(base, 0.075, -0.284, d * 1.147, 2.11, 0.196, 0.043, gold, metal);
+    s.rod(base, [0.857, 0.962, 0.738 * d], [2.722, -0.348, 0.754 * d], 0.055, 0.067, rail, metal);
+    s.rod(base, [1.306, 0.912, 0.212 * d], [2.948, -0.316, 0.256 * d], 0.049, 0.057, rail, metal);
+    s.rod(base, [-1.79, -0.5, 0.827 * d], [-2.104, -1.404, 1.313 * d], 0.074, 0.059, rail, metal);
+    s.rod(base, [-2.115, -1.457, 1.21 * d], [-2.115, -1.457, 1.446 * d], 0.286, 0.286, rail, metal, 12);
+    s.box(base, -1.693, -0.211, 1.37 * d, 0.88, 0.087, 1.62, body, metal);
+    s.rod(base, [-5.54, 0.6, 0], [-5.753, 0.635, 0], 0.347, 0.338, gold, metal);
+  }
+  s.oval(base, 2.39, -0.673, 0, 0.319, 0.198, 0.206, "ffda99", mat.light, 8);
+  const rotor = new Shape();
+  for (let j = 0; j < 4; j++) {
+    const hub = at(base, 0, 0, 0, 0, (j * PI) / 2);
+    rotor.box(hub, 3.281, 0, 0, 6.547, 0.069, 0.28, rail, metal, 0, 0.049);
+    rotor.box(hub, 6.528, 0, -0.162, 0.34, 0.073, 0.28, gold, metal, 0, 0.049);
+  }
+  const craft = r.mesh(s, "solid", false),
+    spin = r.mesh(rotor, "solid", false);
+  return (time, fx) => {
+    const t = time * 0.108 - 0.341;
+    const m = at(base, 33 * Math.sin(t), 15.07 + 0.79 * Math.sin(t * 5), 32 * Math.cos(t), 0.081, t, -0.046);
+    r.put(craft, m);
+    r.put(spin, at(m, 0, 1.82, 0, 0, time * 15.7));
+    r.put(spin, at(at(m, -8.363, 1.943, -0.21, PI / 2), 0, 0, 0, 0, time * 35, 0, 0.158));
+    if (time % 1.3 < 0.19) fx.sprite(11, point(m, -8.55, 2.568, 0), 1.96, 1.966, "ff310d", 0.97);
+    fx.sprite(11, point(m, 2.5, -0.72, 0), 1.63, 0.91, "fff4c1", 0.83);
+  };
+}
+
 function buildDistrict(r) {
-  const backdrop = skyline(r);
+  const backdrop = skyline(r),
+    helicopter = evacFlight(r);
   const s = new Shape(),
     decals = new Shape(),
     rnd = seeded(9245);
@@ -711,6 +850,23 @@ function buildDistrict(r) {
         fx.ground(13, b.x, b.z, 1.67, 1.37, "13100f", 0.93);
       }
     const t = frame.time;
+    helicopter(t, fx);
+    for (const side of [-1, 1]) {
+      fx.sprite(11, [side * 3.661, 4.961, 23.597], 1.56, 0.56, "38cdff", 0.42);
+      fx.sprite(11, [side * 5.271, 5.137, 23.577], 2.066, 1.376, "ff4108", 0.51 + 0.44 * Math.sin(t * 7.86));
+    }
+    for (let j = 0; j < 6; j++) {
+      const fall = (j * 0.618 + t * 0.916) % 1;
+      fx.sprite(
+        11,
+        [1.81 + 0.54 * Math.sin(j * 74.88 + fall * 3), 7.732 - 3.75 * fall, 23.553],
+        0.098,
+        0.446,
+        "ff9e43",
+        0.897 * (1 - fall),
+        j * 0.111,
+      );
+    }
     const blink = Math.floor(t * 4) % 4;
     if (blink % 2 === 0)
       for (const o of objects)

@@ -83,6 +83,7 @@ const skyFrag =
   shaderHead +
   atmosphere +
   `
+uniform sampler2D skylineMap;
 in vec3 ray;
 out vec4 frag;
 void main(){
@@ -103,13 +104,19 @@ void main(){
     wall+=vec3(.13,.2,.215)*exp(-abs(st.y+.253)*38.);
     frag=vec4(wall,1.);return;
   }
-  vec2 p=r.xz/max(r.y+.13,.035)*.17+vec2(clock*.001,0.);
-  float cloud=noiseAt(p)*.56+noiseAt(p*2.21)*.27+noiseAt(p*5.17)*.17;
-  float f=smoothstep(.31,.72,cloud+smoothstep(.23,1.,r.y)*.07);
-  vec3 col=mix(mist(r),vec3(.115,.21,.29),smoothstep(.0,.85,r.y));
-  col=mix(col,vec3(.16,.196,.216),f*smoothstep(.01,.25,r.y)*.9);
+  // Panorama fills the northern vista. Blend to dusk behind the player so
+  // the two ends of the sky meet without a second sun or a vertical seam.
+  float angle=atan(r.x,r.z);
+  float altitude=asin(clamp(r.y,-1.,1.));
+  float cloud=noiseAt(r.xz/(max(r.y,.0)+.21)*.27+vec2(clock*.002,0.));
+  float u=angle*.218+.497+(cloud-.5)*.007;
+  float l=.954-altitude*1.11+(cloud-.5)*.008;
+  vec3 city=texture(skylineMap,clamp(vec2(u,l),.002,.998)).rgb;
+  vec3 dusk=mix(vec3(.49,.565,.62),vec3(.044,.109,.165),smoothstep(.0,.86,r.y))*(.67+.58*cloud);
+  vec3 col=mix(city*1.06,dusk,max(smoothstep(1.78,2.29,abs(angle)),smoothstep(.69,.88,altitude)));
+  col=mix(mist(r),col,smoothstep(-.025,.083,r.y));
   float sunDot=max(dot(r,lightDir),0.);
-  col+=sunset*(pow(sunDot,36.)*(1.1-.93*f)+pow(sunDot,450.)*1.2+smoothstep(.9993,.99976,sunDot)*1.6);
+  col+=sunset*(.12*pow(sunDot,32.)+.28*pow(sunDot,680.));
   frag=vec4(col,1.);
 }`;
 const objectFrag =
@@ -123,6 +130,7 @@ in vec2 uv;
 flat in int kind;
 uniform sampler2D materials,actors,signs;
 uniform sampler2D armoryMap,districtMap,strainMap,operatorsMap,atelierMap;
+uniform sampler2D regaliaMap,mutantMap;
 uniform sampler2DShadow shadow;
 uniform bool shadows;
 uniform vec3 burns[3];
@@ -225,7 +233,54 @@ void main(){
   vec2 tex=clamp(uv,.001,.999);
   float facing=max(0.,dot(-v,n));
   float edge=pow(1.-facing,2.8);
-  if(kind>=21&&kind<=24){
+  if(kind>=51&&kind<=58){
+    // Contrast stripes simulate the reflected sky and floor on polished
+    // facets. The light sweep is evaluated in model space and follows recoil.
+    vec3 refl=reflect(v,n);
+    float h=refl.y+.23*refl.x;
+    float stripe=exp(-abs(h-.18)*14.)+.67*exp(-abs(h+.61)*22.);
+    float sweep=pow(.5+.5*sin(plane.x*13.+plane.y*12.-clock*3.8),11.);
+    vec3 warm=vec3(1.,.7,.235);
+    if(kind<=54){
+      vec3 art=atlas(regaliaMap,tex,kind-51);
+      float foil=smoothstep(.45,.88,art.r)*smoothstep(.19,.76,art.g);
+      c*=art*.98;
+      shine+=art*(.18+.13*edge+.15*sweep)+warm*foil*(stripe*.39+.25*sweep);
+      if(kind==53)shine+=vec3(.02,.45,1.)*smoothstep(.64,.99,art.b-art.r*.59)*(.58+.53*sweep);
+      if(kind==51)shine+=vec3(1.,.075,.015)*smoothstep(.47,.97,art.r-art.g*.71)*(.4+.39*sweep);
+      reflectance=.19+foil*.33;
+    }else if(kind==55){
+      vec3 gold=atlas(regaliaMap,plane*4.31,3);
+      float b=h+.17*sin(plane.x*43.+plane.y*27.)+.114*(gold.g-.57);
+      float band=smoothstep(-.28,.04,b)*.66+.41*exp(-abs(b+.48)*9.);
+      float sheen=exp(-abs(b-.163)*18.)+.76*exp(-abs(b+.423)*22.);
+      c*=mix(vec3(.461,.298,.134),vec3(1.03,.89,.68),band)*(.89+.26*gold.g);
+      shine+=warm*(.08+.18*edge+.13*sweep)+vec3(1.,.884,.53)*(.64*sheen+.316*stripe+.147*max(0.,b));
+      reflectance=.58;
+    }else if(kind==58){
+      c*=.66+.29*noiseAt(plane*6.)+.21*noiseAt(plane*vec2(10.,87.));
+      shine+=c*(.154+.27*sweep)+vec3(.61,.78,.98)*(.261*stripe+.136*edge);
+      reflectance=.56;
+    }else{
+      float beat=.57+.43*sin(clock*5.2+plane.x*21.);
+      vec3 light=c;
+      if(kind==57)light=.54+.46*cos(vec3(0.,2.1,4.2)+plane.x*10.-clock*2.7);
+      c=light*.5;
+      shine=light*(.97+.26*beat+.45*sweep)+vec3(.19,.23,.31)*sweep;
+    }
+  }else if(kind>=60&&kind<=63){
+    vec3 hide=atlas(mutantMap,kind==63?plane*2.32:tex,kind-60);
+    c*=hide*(kind==63?1.29:1.43);
+    vec3 fire=kind==61?vec3(.52,1.,.034):vec3(1.,.227,.041);
+    float heat=kind==61?hide.g-hide.r*.48:hide.r-hide.b*.85;
+    shine+=fire*smoothstep(.28,.74,heat)*(.58+.32*sin(clock*4.7+1.2*p.y));
+    reflectance=kind==60?.061:.19;
+    if(kind<63){
+      vec2 q=(abs(tex-vec2(.5,.283))-vec2(.216,0.))*vec2(1.,1.5);
+      float eyeLight=exp(-dot(q,q)*200.);
+      shine+=fire*eyeLight*(.82+.18*sin(clock*5.));
+    }
+  }else if(kind>=21&&kind<=24){
     vec2 st=(kind==21||kind==23)?plane*vec2(5.3,6.):tex;
     vec3 enamel=atlas(armoryMap,st,kind-21);
     if(kind==21||kind==23)c*=.32+enamel*1.93;
@@ -254,7 +309,7 @@ void main(){
       face=mix(vec3(.113,.019,.187),vec3(.855,.79,.954),dot(face,vec3(.33,.45,.22)));
       vec2 eyes=(abs(tex-vec2(.5,.247))-vec2(.253,0.))*vec2(1.,2.2);
       float glow=exp(-dot(eyes,eyes)*230.);
-      shine+=vec3(1.42,.065,.51)*glow;
+      shine+=vec3(.83,.044,.29)*glow;
     }
     if(kind==33||kind==34||kind==46){
       float fade=smoothstep(.41,.518,abs(uv.x-.5));
@@ -330,6 +385,10 @@ void main(){
     vec3 bx=burns[i]-p;
     float intensity=1./(1.+dot(bx,bx)*.37);
     col+=(c+.14)*intensity*vec3(1.31,.39,.052)*(.96+.14*sin(clock*19.+float(i)*13.));
+  }
+  if(studio&&kind>=51&&kind<=58){
+    float peak=max(col.r,max(col.g,col.b));
+    col/=1.+.56*max(peak-.84,0.);
   }
   col+=max(vec3(0.),variation.rgb-1.);
   col+=vec3(1.,.55,.175)*flash*(hand?(.16+.60*smoothstep(.3,.87,p.z)):(.15+.8*max(dot(-v,n),0.))*2.5/(1.+.48*depth*depth));

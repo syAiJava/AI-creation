@@ -1,0 +1,422 @@
+#sweepCount {
+  font: 650 0.8em/1.34 sans-serif;
+  letter-spacing: 0.055em;
+  color: #ffcc80;
+  text-align: right;
+  text-shadow: 0 1px 4px #141617;
+}
+#labels i.plate {
+  color: #ffd76e;
+  font-size: 17px;
+}
+/* Expanded weapon rack. Keep the play canvas as the only WebGL surface. */
+#armoryRoom {
+  position: absolute;
+  inset: 0;
+  --rail: clamp(20px, 5.7vw, 115px);
+  --tone: #ffb24a;
+  background: linear-gradient(180deg, #02101b9e, transparent 29%, transparent 57%, #04101cce 85%, #050c14);
+}
+#spinWeapon {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+#spinWeapon:active {
+  cursor: grabbing;
+}
+.gunIntro,
+#gunStats,
+#exitArmory {
+  position: absolute;
+  top: max(5.7vh, env(safe-area-inset-top), 16px);
+}
+.gunIntro {
+  left: var(--rail);
+  pointer-events: none;
+}
+.gunIntro .locator {
+  color: #ccd6dd;
+  font-size: clamp(11px, 1vw, 17px);
+  letter-spacing: 0.2em;
+}
+.gunIntro .locator i {
+  background: var(--tone);
+}
+#gunTitle {
+  margin: 0.1em 0;
+  transform: skew(-8deg);
+  font: 1000 clamp(47px, min(7vw, 8.4vh), 117px) / 1.1 var(--type);
+  letter-spacing: 0.018em;
+  color: #fffcf3;
+  text-shadow: 0 0.04em 0.2em #04101a54;
+}
+.gunIntro p {
+  display: flex;
+  margin: 0.36em 0 0;
+  gap: 0.93em;
+  color: #c4ced5;
+  font-size: clamp(13px, 1.25vw, 20px);
+  align-items: center;
+  letter-spacing: 0.05em;
+}
+#skinTitle {
+  font-weight: 900;
+  color: #ffd281;
+  letter-spacing: 0.19em;
+  border-left: 3px solid var(--tone);
+  padding-left: 0.63em;
+}
+#exitArmory {
+  right: var(--rail);
+  border: 1px solid #ffffff61;
+  background: #101e2dbd;
+  width: 44px;
+  height: 44px;
+  color: white;
+}
+#exitArmory:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#gunStats {
+  right: calc(var(--rail) + 5em);
+  display: flex;
+  gap: clamp(1.45em, 3vw, 3.8em);
+  text-align: center;
+  color: #b8c5d0;
+  font-size: clamp(12px, 1vw, 18px);
+  pointer-events: none;
+}
+#gunStats b {
+  display: block;
+  color: #edf3f9;
+  font: 800 1.82em/1.4 var(--type);
+}
+#gunStats span:last-child b {
+  font: 800 1.47em/1.66 sans-serif;
+}
+.armRack {
+  position: absolute;
+  bottom: max(5.7vh, env(safe-area-inset-bottom), 12px);
+  left: var(--rail);
+  right: var(--rail);
+  display: grid;
+  grid-template-columns: 4fr 1fr;
+  gap: clamp(9px, 1.6vw, 27px);
+  align-items: stretch;
+}
+.armGuide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  grid-column: span 2;
+  margin: 0;
+  color: #e4f2ff;
+  font-size: clamp(13px, 1.15vw, 20px);
+  text-shadow: 0 2px 7px #000;
+}
+.armGuide small {
+  color: #bdc9d2;
+}
+#loadouts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(8px, 0.75vw, 16px);
+}
+#loadouts button {
+  border: 1px solid #8ba3b550;
+  background: linear-gradient(112deg, #172733ea, #0c1c2ce8);
+  display: grid;
+  position: relative;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  padding: clamp(8px, 1.3vh, 15px) clamp(10px, 1.2vw, 20px);
+  gap: 0.36em;
+  font-size: clamp(14px, 1.47vw, 28px);
+  white-space: nowrap;
+}
+#loadouts button:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--aura);
+  opacity: 0.5;
+}
+#loadouts button[aria-pressed="true"] {
+  border-color: var(--aura);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--aura) 30%, #0d1a24), #0a1726);
+}
+#loadouts button[aria-pressed="true"]:after {
+  opacity: 1;
+  box-shadow: 0 -2px 18px var(--aura);
+}
+#loadouts button:hover {
+  border-color: #f0f5fc99;
+  color: #fff;
+  transform: translateY(-2px);
+}
+#loadouts kbd {
+  position: absolute;
+  left: 0.51em;
+  top: 0.48em;
+  box-shadow: none;
+  border: 0;
+  background: none;
+  font: 700 0.65em var(--type);
+  color: #adc2d2;
+}
+#loadouts svg {
+  grid-column: span 2;
+  width: 68%;
+  height: auto;
+  max-height: 6.8vh;
+  justify-self: center;
+  color: var(--aura);
+  opacity: 0.87;
+  margin: 0;
+}
+#loadouts button[aria-pressed="true"] svg {
+  opacity: 1;
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--aura), transparent));
+}
+#loadouts b {
+  justify-self: start;
+  font-weight: 900;
+}
+#loadouts small {
+  justify-self: end;
+  color: #cad4df;
+  font-size: 0.66em;
+  letter-spacing: 0.03em;
+}
+#acceptGun {
+  font-size: clamp(15px, 1.62vw, 29px);
+  gap: 0.8em;
+  letter-spacing: 0.06em;
+}
+#spinGauge {
+  display: block;
+  position: absolute;
+  bottom: -0.36em;
+  background: linear-gradient(to right, #5ed6ff, #fd7bff);
+  width: 100%;
+  height: 3px;
+  transform-origin: left;
+}
+#dots .kitDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  background: #3af3ff;
+  box-shadow: 0 0 8px #05d4ff;
+  transform: translate(-50%, -50%) rotate(45deg);
+  z-index: 1;
+}
+#dangerZone {
+  position: absolute;
+  left: 50%;
+  top: 19.5%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #fff2dc;
+  padding: 0.3em 1.4em;
+  background: linear-gradient(90deg, transparent, #b5130ce6 15%, #a92210de 85%, transparent);
+  font-size: clamp(13px, 1.23vw, 24px);
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 5px #231211;
+}
+#dangerZone.clear {
+  background: linear-gradient(90deg, transparent, #106961d9 20%, #126f74cc 80%, transparent);
+}
+@media (max-width: 920px) {
+  #home #modes {
+    gap: 1.08em;
+  }
+  #home #modes button {
+    font-size: clamp(12px, 2vw, 15px);
+    gap: 0.33em;
+  }
+  #armoryRoom {
+    --rail: 4.3vw;
+  }
+  #loadouts small {
+    display: none;
+  }
+  #loadouts b {
+    grid-column: span 2;
+    justify-self: center;
+  }
+  #loadouts kbd {
+    font-size: 9px;
+    left: 1px;
+    top: 2px;
+  }
+  #gunStats {
+    gap: 1.5em;
+  }
+}
+@media (max-aspect-ratio: 93/100) {
+  #gunTitle {
+    font-size: clamp(34px, 6vh, 85px);
+  }
+  .armRack {
+    display: flex;
+    flex-direction: column;
+    bottom: max(3.4vh, env(safe-area-inset-bottom), 12px);
+    gap: 1.8vh;
+  }
+  #gunStats {
+    right: auto;
+    left: var(--rail);
+    top: 24%;
+    font-size: clamp(11px, 2.9vw, 17px);
+    gap: 2.4em;
+  }
+  #loadouts {
+    gap: 5px;
+  }
+  #loadouts button {
+    padding: 1.55vh 3px 0.9vh;
+    font-size: clamp(12px, 3.75vw, 24px);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #loadouts svg {
+    width: 83%;
+    height: 6vw;
+  }
+  #loadouts kbd {
+    display: none;
+  }
+  #acceptGun {
+    height: clamp(42px, 6.8vh, 80px);
+    font-size: clamp(16px, 4.5vw, 26px);
+  }
+  .armGuide {
+    flex-direction: column-reverse;
+    gap: 0.92em;
+    font-size: clamp(12px, 3.4vw, 19px);
+  }
+  .armGuide small {
+    font-size: 0.88em;
+  }
+  #dangerZone {
+    top: 22%;
+    font-size: 12px;
+  }
+}
+@media (min-aspect-ratio: 93/100) and (max-height: 600px) {
+  .gunIntro,
+  #gunStats,
+  #exitArmory {
+    top: 4vh;
+  }
+  #exitArmory {
+    height: 34px;
+    width: 34px;
+  }
+  .gunIntro .locator {
+    font-size: 10px;
+  }
+  #gunTitle {
+    font-size: 8vh;
+  }
+  .gunIntro p {
+    font-size: 11px;
+  }
+  #gunStats {
+    gap: 1.38em;
+    font-size: 11px;
+  }
+  .armRack {
+    bottom: 3.6vh;
+    gap: 1.8vh;
+  }
+  .armGuide {
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  #loadouts button {
+    font-size: 12px;
+    gap: 1px;
+    padding: 0.95vh 0.75vw;
+  }
+  #loadouts svg {
+    height: 6.4vh;
+    width: 75%;
+  }
+  #acceptGun {
+    font-size: 13px;
+  }
+  #dangerZone {
+    top: 23%;
+  }
+}
+@media (max-width: 500px) {
+  #home #modes {
+    gap: clamp(12px, 4vw, 19px);
+  }
+  #home #modes button {
+    font-size: clamp(11px, 3.43vw, 16px);
+    letter-spacing: 0.02em;
+  }
+}
+@media (max-width: 350px) {
+  #home #modes [data-icon] {
+    display: none;
+  }
+  #home #modes button {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 445px) and (orientation: portrait) {
+  .wavePanel {
+    width: min(14em, calc(100vw - 211px));
+    left: calc(50% - 10px);
+    padding: 9px 7px;
+  }
+  .waveLine {
+    font-size: clamp(10px, 3vw, 11px);
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  #sweepCount {
+    font-size: 0.77em;
+    letter-spacing: 0;
+  }
+  .score {
+    justify-content: flex-end;
+  }
+  #boss {
+    font-size: 10px;
+  }
+  #fieldTools {
+    top: calc(var(--top) + 78px);
+  }
+}
+@media (max-width: 355px) {
+  #radar {
+    width: 62px;
+  }
+  .wavePanel {
+    width: calc(100vw - 191px);
+    left: calc(50% - 15px);
+    padding: 8px 5px;
+  }
+}
+@media (max-width: 640px) and (orientation: landscape) {
+  #dangerZone {
+    top: 28%;
+  }
+  #callout {
+    top: 29%;
+  }
+}

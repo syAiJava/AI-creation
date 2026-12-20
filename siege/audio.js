@@ -27,9 +27,9 @@ function soundBank(ctx) {
     Math.sin(TAU * (t * hz + (from - hz) * duration * (1 - Math.exp(-t / duration))));
   const fall = (t, s) => Math.exp(-Math.max(0, t) / s);
   function gun(id) {
-    const hz = [84, 53, 64][id],
-      size = [1, 1.42, 1.81][id],
-      bass = [1.08, 1.44, 1.25][id];
+    const hz = [81, 132, 56, 93][id],
+      size = [1, 0.664, 1.93, 0.542][id],
+      bass = [1.07, 0.87, 1.47, 1.24][id];
     return clip(0.68 * size, (t, raw, low, body, high) => {
       const crack =
         (raw * 1.38 + high * 0.61) * fall(t, 0.0063 * size) +
@@ -67,7 +67,25 @@ function soundBank(ctx) {
       );
     });
   }
-  const shots = [gun(0), gun(1), gun(2)];
+  const shots = [gun(0), gun(1), gun(2), gun(3)];
+  const motor = clip(0.47, (t, raw, low, body) => {
+    const f = t * (92 + 337 * t);
+    return (
+      (0.48 * Math.sin(f * TAU) + 0.22 * Math.sin(f * TAU * 3.01) + body * 0.28 + low * 0.37) *
+      Math.sin((PI * t) / 0.47)
+    );
+  });
+  const spark = clip(
+    0.29,
+    (t, raw, low, body, high) =>
+      (high * 0.42 + body * 0.45 + drop(t, 287, 2927, 0.027) * 0.34) *
+      fall(t, 0.058) *
+      (0.69 + 0.59 * Math.sin(413 * t)),
+  );
+  const alert = clip(
+    0.189,
+    (t) => 0.42 * (sin(t, 659) + 0.26 * sin(t, 1318)) * Math.min(1, t * 180) * fall(t, 0.116),
+  );
   const metal = (pitch, duration) =>
     clip(
       duration,
@@ -146,6 +164,9 @@ function soundBank(ctx) {
   );
   return {
     shots,
+    motor,
+    spark,
+    alert,
     hit,
     fracture,
     crit,
@@ -166,6 +187,7 @@ class Soundscape {
   constructor() {
     this.ctx = null;
     this.volume = 0.68;
+    this.music = 0.55;
     this.muted = false;
     this.active = false;
     this.breath = 0;
@@ -176,15 +198,19 @@ class Soundscape {
     const ctx = (this.ctx = context || new AudioContext({ latencyHint: "interactive" }));
     this.bank = soundBank(ctx);
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -11;
-    comp.knee.value = 12;
-    comp.ratio.value = 5.5;
+    comp.threshold.value = -9;
+    comp.knee.value = 10;
+    comp.ratio.value = 4.7;
     comp.attack.value = 0.002;
     comp.release.value = 0.145;
     const master = (this.master = ctx.createGain());
     master.gain.value = 0;
     this.bus = ctx.createGain();
-    this.bus.gain.value = 0.85;
+    this.bus.gain.value = 0.71 * this.volume;
+    this.musicBus = ctx.createGain();
+    this.musicBus.gain.value = this.music;
+    this.musicBus.connect(comp);
+    this.score = new BattleScore(ctx, this.musicBus);
     this.bus.connect(comp);
     comp.connect(master);
     master.connect(output || ctx.destination);
@@ -213,15 +239,16 @@ class Soundscape {
     this.sync();
   }
   sync() {
-    if (this.master)
-      this.master.gain.setTargetAtTime(
-        this.active && !this.muted ? this.volume : 0,
-        this.ctx.currentTime,
-        0.024,
-      );
+    if (!this.master) return;
+    const on = this.active && !this.muted,
+      now = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(on ? 0.84 : 0, now, 0.021);
+    this.bus.gain.setTargetAtTime(0.71 * this.volume, now, 0.024);
+    this.musicBus.gain.setTargetAtTime(this.music, now, 0.033);
+    if (!on || this.music === 0) this.score?.stop();
   }
   play(sample, gain = 1, pitch = 1, delay = 0, pan = 0) {
-    if (!this.bus || this.muted || !this.active || !sample) return;
+    if (!this.bus || this.muted || !this.active || !this.volume || !sample) return;
     const ctx = this.ctx,
       src = ctx.createBufferSource();
     const vol = ctx.createGain();
@@ -238,38 +265,56 @@ class Soundscape {
     src.start(ctx.currentTime + delay);
   }
   cue(name, x) {
-    if (!this.bank || !this.active || this.muted) return;
+    if (["upgrade", "won", "dead"].includes(name)) this.score?.stop();
+    if (!this.bank || !this.active || this.muted || !this.volume) return;
     const b = this.bank,
       play = (...a) => this.play(...a),
       vary = 0.96 + Math.random() * 0.08;
     switch (name) {
       case "shot":
-        play(b.shots[x], 0.77, vary);
+        play(b.shots[x], [0.68, 0.55, 0.94, 0.402][x], vary);
         play(
           b.shell,
-          0.127 + Math.random() * 0.049,
+          (x === 3 ? 0.055 : 0.096) + Math.random() * 0.034,
           0.85 + Math.random() * 0.36,
           0.26 + Math.random() * 0.14,
           0.74,
         );
         if (x === 1) {
-          play(b.sweep, 0.39, 2.6, 0.114, -0.26);
-          play(b.bolt, 0.45, 0.76, 0.273, -0.12);
+          play(b.spark, 0.155, 1.28, 0.018, -0.26);
         }
         if (x === 2) {
           play(b.click, 0.39, 0.68, 0.202, 0.4);
           play(b.bolt, 0.38, 0.81, 0.38, 0.24);
         }
         break;
+      case "spin":
+        play(b.motor, 0.52, 1.11);
+        play(b.bolt, 0.26, 0.64);
+        break;
+      case "arc":
+        play(b.spark, 0.51, 1.11);
+        play(b.sweep, 0.18, 2.67, 0.036);
+        break;
+      case "alert":
+        play(b.alert, 0.68, 1);
+        play(b.alert, 0.71, 1.26, 0.205);
+        play(b.alert, 0.76, 1, 0.41);
+        break;
+      case "breakPlate":
+        play(b.fracture, 0.52, 0.73);
+        play(b.bolt, 0.43, 1.6, 0.037);
+        play(b.shell, 0.28, 0.5, 0.057, -0.5);
+        break;
       case "hit":
-        play(b.hit, 0.56, vary, 0.012);
+        play(b.hit, 0.43, vary, 0.012);
         if (x === 2 || x === 4) {
-          play(b.fracture, 0.48, vary, 0.017);
-          play(b.crit, 0.43, x === 4 ? 1.04 : 0.956, 0.028);
+          play(b.fracture, 0.34, vary, 0.017);
+          play(b.crit, 0.264, x === 4 ? 1.04 : 0.956, 0.028);
         }
         if (x >= 3) {
-          play(b.thud, 0.67, x === 4 ? 1.12 : 0.86, 0.036);
-          play(b.tick, 0.24, x === 4 ? 1.13 : 0.81, 0.057);
+          play(b.thud, 0.368, x === 4 ? 1.12 : 0.86, 0.036);
+          play(b.tick, 0.185, x === 4 ? 1.13 : 0.81, 0.057);
         }
         break;
       case "reload":
@@ -315,7 +360,9 @@ class Soundscape {
         play(b.hit, 0.62, 0.6);
         break;
       case "snarl":
-        play(b.scream, 0.27, vary, 0, x * 0.92);
+        if (this.ctx.currentTime < (this.nextVoice || 0)) break;
+        this.nextVoice = this.ctx.currentTime + 0.213;
+        play(b.scream, 0.226, vary, 0, x * 0.92);
         break;
       case "spit":
         play(b.sweep, 0.36, 1.46);
@@ -352,8 +399,9 @@ class Soundscape {
         [1, 1.25, 1.5, 2].forEach((speed, i) => play(b.chime, 0.38, speed * 0.5, 0.135 * i));
     }
   }
-  tick(dt, p) {
-    if (!this.bank || this.muted) return;
+  tick(dt, p, g) {
+    if (!this.bank || this.muted || !this.active) return;
+    if (this.music) this.score?.tick(g);
     if (p.hp < p.maxHp * 0.3) {
       if ((this.breath -= dt) <= 0) {
         this.play(this.bank.thud, 0.28, 1.42);

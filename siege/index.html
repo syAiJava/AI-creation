@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="interface.css">
 <link rel="stylesheet" href="wardrobe.css">
+<link rel="stylesheet" href="armory.css">
 </head>
 <body data-screen="title" data-loading>
 <canvas id="view" aria-label="封锁区 07 三维战场"></canvas>
@@ -25,14 +26,15 @@
   <div class="locator"><i></i> QUARANTINE ZONE</div>
   <h1>封锁区<em>07</em></h1>
   <div id="boot" role="status">
-   <span id="bootLabel">加载战场贴图</span><b id="loadCount">0 / 7</b>
+   <span id="bootLabel">加载战场贴图</span><b id="loadCount">0 / 10</b>
    <i aria-hidden="true"></i>
   </div>
   <div id="modes" role="group" aria-label="行动模式">
-    <button id="survive" aria-pressed="true"><span data-icon="shield"></span>生化生存</button>
+    <button id="survive" aria-pressed="false"><span data-icon="shield"></span>经典生存</button>
+    <button id="surge" aria-pressed="true"><span data-icon="fire"></span>千人狂潮</button>
     <button id="endless" aria-pressed="false"><span data-icon="infinite"></span>无尽尸潮</button>
   </div>
-  <p id="brief">守住北区检查站，挺过 5 波感染者的围攻。</p>
+  <p id="brief">6 波共 1,000 名感染者。抢补给，躲开红圈。</p>
   <div class="kit">
    <button id="agent" title="选择特工与服饰" disabled><span data-icon="user"></span><b id="agentName">绯岚</b><small id="clothName">海岛特勤</small><span data-icon="swap"></span></button>
    <button id="perspective" title="切换第一人称与越肩视角 V"><span data-icon="camera"></span><b id="camName">越肩</b><kbd>V</kbd></button>
@@ -44,7 +46,7 @@
   </div>
   <div class="launch">
    <button id="start" class="primary" disabled><span>开始行动</span><span data-icon="go"></span></button>
-   <button id="armory" title="选择初始武器"><span id="gunOutline"></span><span id="loadName">XR-36</span><span data-icon="swap"></span></button>
+   <button id="armory" disabled title="进入军械库"><span id="gunOutline"></span><span id="loadName">AK47</span><span data-icon="swap"></span></button>
   </div>
   <p id="notice" role="alert" hidden></p>
  </div>
@@ -79,6 +81,21 @@
     <button id="zoomIn" data-icon="zoom" aria-label="查看特写" aria-pressed="false"></button>
   </div>
 </section>
+<section id="armoryRoom" aria-label="军械库" hidden>
+  <div id="spinWeapon" aria-label="拖动旋转武器"></div>
+  <div class="gunIntro">
+    <div class="locator"><i></i> 军械库　/　ARMORY</div>
+    <h2 id="gunTitle"></h2>
+    <p><span id="skinTitle"></span><span id="gunType"></span></p>
+  </div>
+  <button id="exitArmory" aria-label="返回主界面" data-icon="close"></button>
+  <div id="gunStats"></div>
+  <div class="armRack">
+   <p class="armGuide"><span id="armHint"></span><small>拖动旋转　·　双击放大</small></p>
+   <div id="loadouts" role="group" aria-label="选择主武器"></div>
+   <button class="primary" id="acceptGun">确认装备 <span data-icon="go"></span></button>
+  </div>
+</section>
 <div id="hud" hidden>
  <div id="vignette"></div>
  <div id="damage"><div id="direction"></div></div>
@@ -90,7 +107,7 @@
   <div id="boss" hidden><div>破城者 <span id="bossState"></span></div><div class="line"><i id="bossLife"></i></div></div>
  </div>
  <div class="rightHud">
-  <div class="score"><small>得分</small><b id="score">000000</b></div>
+  <div><div class="score"><small>得分</small><b id="score">000000</b></div><div id="sweepCount" hidden></div></div>
   <button id="pause" aria-label="暂停" data-icon="pause"></button>
  </div>
  <div id="fieldTools">
@@ -98,6 +115,7 @@
    <button id="cycleAuto" title="自动开火"><kbd>H</kbd><b>自动开火</b></button>
    <button id="cycleCam" title="切换视角"><kbd>V</kbd><b>越肩</b></button>
  </div>
+ <div id="dangerZone" hidden></div>
  <div id="tracking" hidden><i></i><i></i><i></i><i></i></div>
  <div id="chain" hidden><b></b><strong>连杀</strong><div class="line"><i></i></div></div>
  <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
@@ -128,7 +146,7 @@
  </div>
  <button id="ammoView" title="切换武器">
    <span><b id="ammo">36</b><strong id="magSize"> / 36</strong></span>
-   <span id="weaponLabel">XR-36</span><span id="weaponShape"></span>
+   <i id="spinGauge" hidden></i><span id="weaponLabel">AK47</span><span id="weaponShape"></span>
  </button>
  <div id="touch">
    <div id="stick"><b></b></div>
@@ -160,7 +178,7 @@
 <section class="curtain" id="result" hidden>
  <div class="panel"><div class="locator"><i></i> MISSION REPORT</div>
   <h2 id="verdict"></h2><p id="report"></p><div id="stats"></div>
-  <div class="options"><button id="again" class="primary">再次行动 <span data-icon="go"></span></button><button id="back">返回主界面</button></div>
+  <div class="options"><button id="continueWave" class="primary" hidden>继续无尽尸潮 <span data-icon="go"></span></button><button id="again" class="primary">再次行动 <span data-icon="go"></span></button><button id="back">返回主界面</button></div>
  </div>
 </section>
 <dialog id="modal">
@@ -168,12 +186,11 @@
   <button id="close" data-icon="close" aria-label="关闭"></button>
   <div class="locator" id="modalSub"><i></i> LOADOUT</div>
   <h2 id="modalTitle">选择武器</h2>
-  <section id="selectGun" hidden><p>选择出战武器。战斗中可随时切换三把枪。</p><div id="loadouts" class="cards"></div></section>
   <section id="controls" hidden>
    <div class="how desktop">
     <div><kbd>W A S D</kbd>移动</div><div><kbd>Shift</kbd>疾跑</div>
     <div><kbd>鼠标左键</kbd>持续开火</div><div><kbd>鼠标右键</kbd>按住开镜</div>
-    <div><kbd>1 2 3 / 滚轮</kbd>切枪</div><div><kbd>R</kbd>换弹</div>
+    <div><kbd>1 到 4 / 滚轮</kbd>切枪</div><div><kbd>R</kbd>换弹</div>
     <div><kbd>空格</kbd>闪避</div><div><kbd>E</kbd>脉冲震退</div>
     <div><kbd>Q</kbd>满能量狂热</div><div><kbd>Esc / P</kbd>暂停</div>
     <div><kbd>G</kbd>手动 / 锁头 / 锁身体</div><div><kbd>H</kbd>自动开火</div>
@@ -182,12 +199,15 @@
    </div>
    <p class="touchOnly">左手摇杆移动，右手滑动转向。按住开火键可边瞄边射，点右下角枪械切枪。横屏视野更宽。</p>
    <p>开启锁定后按住射击或开镜即可追踪，松开恢复自由瞄准。自动开火会转向四周可见的感染者，开启后本轮单独计分。越肩时开镜切回第一人称。</p>
-   <p>射击红桶可引爆周围敌群。危急时用脉冲冰冻敌人，击杀攒满狂热后可短时无限火力。</p>
+   <p>千人狂潮中，蓝色补给箱能补血、补满弹药和狂热。红圈落下前闪出范围。爆头可击碎重装兵和破城者的头甲。
+   </p>
+   <p>连射会抬高枪口，开镜或点射更稳。加特林开镜可提前转动枪管。射击红桶可引爆敌群，脉冲能冰冻敌人，狂热提供短时无限火力。</p>
   </section>
   <section id="preferences" hidden>
     <label>瞄准灵敏度 <input id="sensitivity" type="range" min="30" max="220" step="5"><output></output></label>
     <label>画面震动 <input id="shake" type="range" min="0" max="100" step="5"><output></output></label>
-    <label>游戏音量 <input id="volume" type="range" min="0" max="100" step="5"><output></output></label>
+    <label>战斗音效 <input id="volume" type="range" min="0" max="100" step="5"><output></output></label>
+    <label>背景音乐 <input id="music" type="range" min="0" max="100" step="5"><output></output></label>
     <label>渲染质量 <select id="quality"><option value="auto">自动</option><option value="high">高清</option><option value="low">流畅</option></select></label>
     <label>伤害数字 <input id="digits" type="checkbox"></label>
     <label>辅助瞄准 <input id="assist" type="checkbox"></label>
@@ -206,9 +226,9 @@
   let count = 0;
   pack.addEventListener("load", (event) => {
     if (event.target.tagName !== "IMG") return;
-    document.getElementById("loadCount").textContent = ++count + " / 7";
-    status.style.setProperty("--progress", count / 7);
-    if (count === 7) document.getElementById("bootLabel").textContent = "正在准备战场";
+    document.getElementById("loadCount").textContent = ++count + " / 10";
+    status.style.setProperty("--progress", count / 10);
+    if (count === 10) document.getElementById("bootLabel").textContent = "正在准备战场";
   }, true);
 }
 </script>
@@ -219,6 +239,9 @@
 <img id="strainMap" hidden alt="" src="art/strain.webp">
 <img id="operatorsMap" hidden alt="" src="art/operatives.webp">
 <img id="atelierMap" hidden alt="" src="art/atelier.webp">
+<img id="regaliaMap" hidden alt="" src="art/regalia.webp">
+<img id="mutantMap" hidden alt="" src="art/mutants.webp">
+<img id="skylineMap" hidden alt="" src="art/skyline.webp">
 </div>
 <script src="geometry.js"></script>
 <script src="shaders.js"></script>
@@ -229,11 +252,14 @@
 <script src="operators.js"></script>
 <script src="infected.js"></script>
 <script src="weapons.js"></script>
+<script src="surge.js"></script>
 <script src="combat.js"></script>
 <script src="effects.js"></script>
+<script src="score.js"></script>
 <script src="audio.js"></script>
 <script src="interface.js"></script>
 <script src="wardrobe.js"></script>
+<script src="armory.js"></script>
 <script src="controls.js"></script>
 <script src="play.js"></script>
 </body></html>
