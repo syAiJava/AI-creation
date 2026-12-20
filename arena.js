@@ -165,7 +165,13 @@ function setupColosseum() {
       });
       if (!res.ok) throw Error((await res.json()).error || "offline");
       if (controller) return res.body.getReader();
-      if (res.status !== 204) return await res.json();
+      // Chromium can expose an empty stream even on a 204. Finish reading each
+      // input acknowledgement so it isn't cancelled by garbage collection.
+      if (res.status === 204) {
+        await res.text();
+        return;
+      }
+      return await res.json();
     } finally {
       clearTimeout(timer);
     }
@@ -310,7 +316,8 @@ function setupColosseum() {
         list.append(row);
         continue;
       }
-      row.innerHTML = '<i class="sigil art' + seat.style + '"></i><b></b><span></span><em></em>';
+      row.innerHTML = '<i class="sigil"></i><b></b><span></span><em></em>';
+      row.firstElementChild.classList.add("art" + seat.style);
       row.querySelector("b").textContent = seat.name + (seat === me ? " · 你" : "");
       row.querySelector("span").textContent = rules.styles[seat.style].name;
       row.querySelector("em").textContent = !seat.online

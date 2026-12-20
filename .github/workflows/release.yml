@@ -34,8 +34,8 @@ jobs:
           python -m playwright install --with-deps --only-shell chromium
       - name: Test offline play, combat and music
         run: python tests/overdrive.py
-      - name: Test saves on the unpacked Node server
-        run: python tests/saves.py
+      - name: Test saves on the unpacked Node server and reopen the offline HTML
+        run: python tests/saves.py --file-url
       - name: Test multiplayer rooms, matches and offline training
         run: python tests/multiplayer.py
       - name: Package verified commit

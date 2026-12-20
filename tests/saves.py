@@ -1,4 +1,5 @@
 """Server, persistence and offline tests. All files live in a throwaway directory."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -303,7 +304,33 @@ def check_offline(browser, root, html, errors):
     print("PASS music without workers, storage-disabled mode and zero network requests")
 
 
+def check_file_url(browser, root, errors):
+    # Use a new tab on the same browser profile to simulate closing the download
+    # and reopening it later. No route interception or web server is involved.
+    url = (root / "Frostfire-Save.html").as_uri()
+    context = browser.new_context(offline=True)
+    context.on("request", lambda req: errors.append("Unexpected network request from offline file")
+               if req.url.startswith(("http:", "https:")) else None)
+    try:
+        page = open_game(context.new_page(), url, errors)
+        assert page.evaluate("!httpGame && storageOK && !record.url")
+        expected = battle(page)
+        page.close()
+        reopened = open_game(context.new_page(), url, errors)
+        verify_resume(reopened, expected)
+        reopened.click("#launch")
+        wait(reopened, "horde.age > " + str(expected["age"] + 0.1))
+        wait(reopened, "!!playing && audioContext.state==='running'")
+        print("PASS standalone file opens offline, retains gear and skills across tabs and resumes music")
+    finally:
+        context.close()
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--file-url", action="store_true",
+                        help="Also reopen the downloaded HTML in browsers that allow file:// navigation")
+    options = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT,prefix=".frostfire-tests-") as tmp, sync_playwright() as driver:
         directory = Path(tmp)
         content = build(directory)
@@ -312,6 +339,8 @@ if __name__ == "__main__":
         engine = driver.chromium.launch(executable_path=CHROMIUM)
         try:
             check_offline(engine, directory, content, failures)
+            if options.file_url:
+                check_file_url(engine, directory, failures)
         finally:
             engine.close()
         assert not failures, failures

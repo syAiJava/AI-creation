@@ -9,6 +9,16 @@ from saves import CHROMIUM, ROOT, build, open_game, service, wait
 
 def check_rooms(browser, url, errors):
     host = open_game(browser.new_page(viewport={"width": 1366, "height": 768}), url, errors)
+    # Check only the continuously connected host. Dropping the guest's stream
+    # during the reconnect test and closing either page are intentional.
+    completed, cancelled = [], []
+
+    def is_input(req):
+        return (req.method == "POST" and req.url == url + "/api/arena"
+                and req.post_data_json.get("op") == "input")
+
+    host.on("requestfinished", lambda req: completed.append(True) if is_input(req) else None)
+    host.on("requestfailed", lambda req: cancelled.append(req.failure) if is_input(req) else None)
     host.click("#launch")
     wait(host, "horde.age>0.2")
     host.click("#arenaTab")
@@ -69,6 +79,8 @@ def check_rooms(browser, url, errors):
     host.keyboard.up("j")
     assert host.inner_text("#outcome") == "胜利" and guest.inner_text("#outcome") == "战败"
     assert host.inner_text("#ranking").replace(" · 你", "") == guest.inner_text("#ranking").replace(" · 你", "")
+    assert len(completed) > 10 and not cancelled, (len(completed), cancelled[:3])
+    print(f"PASS {len(completed)} completed input requests without cancellation")
     assert guest.is_disabled("#again")
     host.click("#again")
     guest.click("#roomAction")
