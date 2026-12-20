@@ -47,6 +47,8 @@ def browser_round(browser, url, touch):
     wait(page, "window.render_game_to_text && !document.querySelector('#start').disabled")
     assert state(page)["mode"] == "title", errors
     assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "7 / 7"
+    # On a short landscape screen, both faces occupy the right half of the cover.
+    assert page.locator("#bar .tools").evaluate("node => node.getBoundingClientRect().right < innerWidth * .58")
     page.evaluate("window.advanceTime(0)")
     click = page.tap if touch else page.click
     assert state(page)["agent"] == "绯岚"

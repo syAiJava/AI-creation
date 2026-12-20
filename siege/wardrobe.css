@@ -562,6 +562,16 @@
     padding: 0.69em 0.4em;
   }
 }
+/* Wide phones crop the poster vertically. Keep controls left of both faces. */
+@media (min-aspect-ratio: 19/10), (min-aspect-ratio: 3/2) and (max-height: 630px) {
+  #cover {
+    object-position: 53% 8%;
+  }
+  #bar {
+    justify-content: flex-start;
+    gap: clamp(18px, 3.3vw, 52px);
+  }
+}
 @media (max-height: 355px) and (orientation: landscape) {
   #home .homeBody {
     left: 5vw;
