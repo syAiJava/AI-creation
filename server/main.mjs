@@ -1,6 +1,7 @@
 // Node 22.13+ or 24 LTS. The only served file is the built game. Never expose
 // the project directory, the database, or the HTTP authorization header.
 import { createServer } from "node:http";
+import { isIP } from "node:net";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -14,6 +15,9 @@ process.umask(0o077);
 const data =
   process.env.FROSTFIRE_DATA || join(homedir(), ".local", "share", "frostfire");
 const game = readFileSync(new URL("../Frostfire-Save.html", import.meta.url));
+const maxSaves = Number(process.env.FROSTFIRE_MAX_SAVES ?? 0);
+if (!Number.isSafeInteger(maxSaves) || maxSaves < 0)
+  throw Error("FROSTFIRE_MAX_SAVES must be a non-negative integer");
 mkdirSync(data, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(join(data, "saves.sqlite"));
 db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;");
@@ -23,7 +27,9 @@ const read = db.prepare(
   "SELECT revision, write_id, updated_at, payload FROM saves WHERE owner=?",
 );
 const initial = db.prepare(
-  "INSERT INTO saves VALUES (?,1,?,?,?) ON CONFLICT(owner) DO NOTHING",
+  `INSERT INTO saves SELECT ?,1,?,?,?
+   WHERE ?=0 OR (SELECT count(*) FROM saves)<?
+   ON CONFLICT(owner) DO NOTHING`,
 );
 const replace = db.prepare(
   "UPDATE saves SET revision=revision+1, write_id=?, updated_at=?, payload=? WHERE owner=? AND revision=?",
@@ -98,14 +104,20 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  if (path === "/api/arena") return arena.handle(req, res);
-  const ip = req.socket.remoteAddress;
+  // Only the isolated HTTPS stack opts in. Caddy replaces client-supplied
+  // forwarding headers and the game has no published port in that stack.
+  const forwarded = req.headers["x-forwarded-for"];
+  const ip =
+    process.env.FROSTFIRE_PROXY === "caddy" && isIP(forwarded)
+      ? forwarded
+      : req.socket.remoteAddress;
+  if (path === "/api/arena") return arena.handle(req, res, ip);
   if (limited(ip)) return json(res, 429, { error: "slow down" });
   const auth = req.headers.authorization ?? "";
   if (!/^Bearer FF(-[A-HJ-NP-Z2-9]{6}){5}$/.test(auth))
     return json(res, 401, { error: "missing or invalid save code" });
   const owner = createHash("sha256").update(auth.slice(7)).digest("hex");
-  if (path === "/api/save/raid") return arena.handle(req, res, owner);
+  if (path === "/api/save/raid") return arena.handle(req, res, ip, owner);
   if (req.method === "GET") return json(res, 200, current(owner));
   if (req.method !== "POST") return json(res, 405, { error: "method" });
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
@@ -152,10 +164,12 @@ async function handle(req, res) {
   }
   const result =
     base === 0
-      ? initial.run(owner, id, at, payload)
+      ? initial.run(owner, id, at, payload, maxSaves, maxSaves)
       : replace.run(id, at, payload, owner, base);
   if (result.changes) return json(res, 200, { rev: base + 1, id, at });
   const latest = current(owner);
+  if (base === 0 && latest.rev === 0)
+    return json(res, 507, { error: "save capacity" });
   if (
     latest.id === id &&
     latest.rev === base + 1 &&
@@ -180,7 +194,7 @@ const host =
 server.listen(Number(process.env.PORT ?? 3000), host, () => {
   const port = server.address().port;
   console.log("Frostfire listening on port " + port);
-  if (host === "0.0.0.0") {
+  if (host === "0.0.0.0" && process.argv.includes("--lan")) {
     console.log(
       "同一局域网的玩家请在浏览器打开同一个地址，选择「组队地牢」或「联机对战」。",
     );
@@ -188,6 +202,8 @@ server.listen(Number(process.env.PORT ?? 3000), host, () => {
       if (nic?.family === "IPv4" && !nic.internal)
         console.log("  http://" + nic.address + ":" + port + "/");
     }
+  } else if (host === "0.0.0.0") {
+    console.log("请从对外发布的游戏地址进入，再从房间复制邀请链接。");
   } else if (host === "127.0.0.1" || host === "localhost") {
     console.log("本机游戏  http://" + host + ":" + port + "/");
     console.log(

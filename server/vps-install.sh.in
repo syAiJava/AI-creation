@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Frostfire — first installation on a Linux VPS. The verified server ZIP is
+# embedded at the end. No remote shell scripts, firewall changes or sudo.
+set -euo pipefail
+umask 077
+
+fail() {
+  printf '霜火地牢 · %s\n' "$1" >&2
+  exit 1
+}
+usage() {
+  printf '%s\n' '用法' \
+    "  bash $0 https game.example.com    域名入口，80 跳到 HTTPS" \
+    "  bash $0 http                      公网 80，明文传输，仅供临时体验" \
+    "  bash $0 local                     本机 127.0.0.1:3000，配合已有网站" \
+    "  bash $0 check                     只校验内置 ZIP" \
+    '首次安装到 ~/frostfire。需要 Docker Engine 25+ 和 Compose 2.24.4+。'
+}
+mode=${1:-help}
+case "$mode" in
+  help|--help|-h) usage; exit 0 ;;
+  http) ports=(80); echo '注意：HTTP 明文传输存档码。正式游玩建议使用域名和 HTTPS。' ;;
+  https)
+    domain=${2:-}
+    [[ $domain =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$ ]] &&
+      [[ $domain != *.example.com && ${#domain} -le 253 ]] ||
+      fail '请传入已解析到这台 VPS 的真实域名，不带协议、路径或端口。'
+    ports=(80 443) ;;
+  local) ports=(3000) ;;
+  check) ;;
+  *) usage; exit 2 ;;
+esac
+
+for tool in base64 sha256sum unzip mktemp; do
+  command -v "$tool" >/dev/null || fail "缺少 $tool，请先安装或直接解压服务器版 ZIP。"
+done
+archive=$(mktemp)
+trap 'rm -f -- "$archive"' EXIT
+unpack_server() {
+  base64 --decode > "$archive" <<'FROSTFIRE_SERVER_ZIP'
+@SERVER_ARCHIVE@
+FROSTFIRE_SERVER_ZIP
+}
+unpack_server
+read -r checksum _ < <(sha256sum < "$archive")
+[[ $checksum == '@SERVER_SHA256@' ]] || fail '内置 ZIP 校验失败，请重新下载。'
+unzip -tqq "$archive"
+echo "Frostfire-Server.zip  SHA-256  $checksum"
+if [[ $mode == check ]]; then exit 0; fi
+
+for tool in docker ss curl; do
+  command -v "$tool" >/dev/null || fail "缺少 $tool，请先准备好 Docker、iproute2 和 curl。"
+done
+docker compose version >/dev/null || fail '需要 Docker Compose 插件。'
+socket=${DOCKER_HOST:-}
+if [[ -z $socket || -n ${DOCKER_CONTEXT:-} ]]; then
+  socket=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+fi
+[[ $socket == unix://* ]] ||
+  fail '请在目标 VPS 本机使用本地 Docker 套接字运行。'
+docker info >/dev/null || fail 'Docker 服务不可用，请检查是否启动以及当前账号权限。'
+for port in "${ports[@]}"; do
+  listeners=$(ss -H -lnt "sport = :$port")
+  [[ -z $listeners ]] || fail "端口 $port 已被占用。保留原服务，已有网站可用 local 模式。"
+done
+project=$(docker ps -aq --filter label=com.docker.compose.project=frostfire)
+volume=$(docker volume ls -q --filter 'name=^frostfire_saves$')
+[[ -z $project && -z $volume ]] ||
+  fail '发现已有的霜火地牢容器或存档卷。请先备份，按 server/README.md 换版。'
+dest=$HOME/frostfire
+mkdir -- "$dest" || fail "无法新建 $dest，已有文件不会覆盖。"
+unzip -q "$archive" -d "$dest"
+cd "$dest"
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME FROSTFIRE_BIND FROSTFIRE_DOMAIN FROSTFIRE_MAX_SAVES
+case "$mode" in
+  https)
+    printf 'FROSTFIRE_DOMAIN=%s\nCOMPOSE_FILE=compose.yaml:compose.https.yaml\n' "$domain" > .env
+    health="https://$domain/health" ;;
+  http)
+    echo 'FROSTFIRE_BIND=80' > .env
+    health=http://127.0.0.1/health ;;
+  local) health=http://127.0.0.1:3000/health ;;
+esac
+echo "游戏目录 $dest"
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 120 ||
+  fail "启动失败。检查 Docker 日志后，在 $dest 运行 docker compose up -d --build --wait 重试。"
+curl -fsS --max-time 8 --retry 4 --retry-all-errors "$health" ||
+  fail "健康检查未通过。请检查 DNS、端口、证书和 $dest 里的 docker compose logs。"
+echo
+case "$mode" in
+  https) echo "游戏入口 https://$domain/" ;;
+  http) echo '本机 80 端口正常。请放行 TCP 80，再用手机移动网络打开 http://你的公网IP/ 验证。' ;;
+  local) echo '本机游戏正常。请将已有网站的独立域名反向代理至 http://127.0.0.1:3000/。' ;;
+esac
+echo '用公网地址进入组队地牢，创建房间后点「复制邀请链接」。只分享邀请链接，别分享存档码。'

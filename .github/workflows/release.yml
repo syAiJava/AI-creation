@@ -40,14 +40,21 @@ jobs:
         run: python tests/multiplayer.py
       - name: Test co-op combat, reconnect and personal rewards after restart
         run: python tests/coop.py
+      - name: Test shared room links in independent browser profiles
+        run: python tests/invitations.py
       - name: Package verified commit
         run: |
           mkdir -p dist
-          python bundle.py dist/Frostfire-Save.html --server-zip dist/Frostfire-Server.zip
+          python bundle.py dist/Frostfire-Save.html --server-zip dist/Frostfire-Server.zip \
+            --vps-installer "$RUNNER_TEMP/Frostfire-VPS.sh"
+          bash -n "$RUNNER_TEMP/Frostfire-VPS.sh"
+          bash "$RUNNER_TEMP/Frostfire-VPS.sh" check | grep -F "$(sha256sum dist/Frostfire-Server.zip | cut -d' ' -f1)"
           cd dist
           unzip -t Frostfire-Server.zip
           unzip -p Frostfire-Server.zip Frostfire-Save.html | cmp Frostfire-Save.html -
           sha256sum Frostfire-Save.html Frostfire-Server.zip > SHA256SUMS
+      - name: Verify the VPS container and saved progress across upgrades
+        run: python tests/deployment.py dist/Frostfire-Server.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frostfire-${{ github.sha }}
@@ -106,7 +113,8 @@ jobs:
               echo '- 服务器版解压 Frostfire-Server.zip 后使用 Node.js 24 运行 `node server/main.mjs`。'
               echo
               echo '- 同一可信局域网内组队或对战，房主用 `node server/main.mjs --lan` 启动，所有人打开终端显示的同一地址。'
-              echo '- 「组队地牢」支持 2–4 人。各自读取或导入角色，房主建房并分享 6 位房间码。每层奖励分别保存，请勿分享个人存档码。'
+              echo '- 跨网络游玩请在自己的 VPS 上解压服务器 ZIP，按包内 server/README.md 部署。支持 80 端口或自动跳转 HTTPS，推荐后者。'
+              echo '- 「组队地牢」支持 2–4 人。房主建房后点「复制邀请链接」，朋友打开链接入房，再点「准备」。每层奖励分别保存，请勿分享个人存档码。'
               echo
               echo '#### SHA-256'
               echo '```'

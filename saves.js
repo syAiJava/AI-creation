@@ -42,6 +42,7 @@ let record = newRecord(),
 let partySession = null;
 let syncing = false,
   offline = false,
+  saveLimitHit = false,
   pendingChoice = null,
   retryTimer,
   needsRead = false,
@@ -172,6 +173,7 @@ async function requestSave(target, upload = null) {
         !response.headers.get("Content-Type")?.includes("application/json"))
     )
       throw Error("static");
+    if (response.status === 507) throw Error("saveLimit");
     if (!response.ok && response.status !== 409) throw Error("unavailable");
     const result = await response.json();
     if (
@@ -266,12 +268,15 @@ async function syncProgress(readFirst = false) {
       // A standalone copy may also be served by an ordinary static file server.
       target.url = target.code = "";
       writeLocal();
-    } else offline = true;
+    } else {
+      saveLimitHit = error.message === "saveLimit";
+      offline = true;
+    }
   } finally {
     syncing = false;
     updateSaveUI();
     if (offline || record.dirty || needsRead)
-      scheduleSync(offline ? 12000 : 750);
+      scheduleSync(offline ? (saveLimitHit ? 60000 : 12000) : 750);
   }
 }
 async function initProgress() {

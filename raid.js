@@ -129,6 +129,7 @@ async function prepareRaid(s) {
     changed();
   }
   await syncProgress(true);
+  if (offline && saveLimitHit) throw Error("saveLimit");
   if (
     record !== target ||
     offline ||

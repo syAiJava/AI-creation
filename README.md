@@ -15,12 +15,20 @@ node server/main.mjs
 
 **离线版** 双击 `Frostfire-Save.html` 或源码的 `index.html` 即可游玩，不依赖网络或服务端。也可运行 `python3 bundle.py 文件名.html` 生成指定名称的单文件。
 
+## 跨网络邀请朋友
+
+在 VPS 下载并解压[服务器版 ZIP](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Server.zip)。按[公网部署说明](server/README.md#公网部署)启动一台游戏服务。支持直接从 80 端口访问，也能通过域名从 80 自动跳到 HTTPS。涉及个人存档码时推荐使用 HTTPS。
+
+从大家都能打开的公网地址进入游戏，点「组队地牢 → 创建房间 → 复制邀请链接」。朋友打开链接就会坐进房间，点「准备」后房主即可出发。链接不含任何人的存档码。每人每层的奖励单独写入服务器，换版或重启后仍可读取。房间只在本次服务运行期间有效。
+
+从源码运行 `python3 bundle.py --server-zip Frostfire-Server.zip --vps-installer Frostfire-VPS.sh` 可额外生成带同一 ZIP 的 Linux 首次安装脚本。将脚本上传到已安装 Docker 和 Compose 的 VPS，运行 `bash Frostfire-VPS.sh --help` 查看域名、80 端口和已有网站三种用法。脚本不会覆盖已有安装、修改防火墙或安装系统软件。
+
 ## 组队地牢 · 烬王圣堂
 
 1. 一人解压[服务器版 ZIP](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Server.zip)，在解压目录运行 `node server/main.mjs --lan`。在同一可信局域网内，所有人用浏览器打开终端显示的同一个局域网地址。跨网络需要大家都能访问的游戏服务。
 2. 点顶栏「组队地牢」，核对自己的等级、四件穿戴装备和技能。每人使用独立存档。换设备时可点「读取或导入角色」，用同一服务器上的个人存档码恢复。旧单文件玩家先在旧版「存档 → 导出存档」，再在服务网页上导入 JSON 并核对角色。
 3. 在单人模式按 **T** 学习和装配，入房前选择带入无双或远征技能树。等级、武器类型和装备来自无双割草。装备词条、强化等级、所选技能树的被动及两个主动槽生效。组队生命、攻击、暴伤上限分别为 3500、450 和 320%。单人作弊倍率、药剂、当前生命和冷却不会带入。
-4. 房主选择普通或深渊难度，点击「创建房间」，只分享 6 位房间码或邀请链接。其他人输入不同出战名，点「加入房间」和「准备」。房主点「进入地牢」。**别把个人存档码发给队友。**
+4. 房主选择普通或深渊难度，点击「创建房间」，只分享邀请链接或 6 位房间码。朋友点链接直接加入，或自己填好出战名和房间码后点「加入房间」。全员「准备」后，房主点「进入地牢」。**别把个人存档码发给队友。**
 5. 每位队员每层各得一件装备、经验及碎晶，击败烬王必得史诗或传说装备。通关一层立即分别写回无双存档，下层就能用上新属性。遵循原有自动穿戴设置，备用栏满时分解评分最低的未强化备用装备，强化装备受保护。单人战场、上局备份和远征记录独立保留。
 
 | 楼层 | 队伍战术 |
@@ -68,7 +76,7 @@ node server/main.mjs
 每次推送到 `main` 都会触发 [Frostfire Release](https://github.com/syAiJava/AI-creation/actions/workflows/release.yml)，以这次推送的末端提交为准。也可以在 Actions 里选中 `main` 手动重跑。
 
 1. 只读任务用 Chromium 验证离线游戏与技能树，用 Node.js 24 启动解压后的服务器并测试存档、四人房间、双端对战、组队刷怪和个人奖励。测试失败会阻止发布。
-2. 打包后检查 ZIP 完整性及其中 HTML 与独立文件的一致性。发布任务只接收这两个文件及校验清单，无需检出或执行游戏源码。
+2. 打包后检查 ZIP 完整性及其中 HTML 与独立文件的一致性。在隔离的容器中检查服务启动、换版保留存档、HTTP 跳转以及 HTTPS 读取。发布任务只接收这两个文件及校验清单，无需检出或执行游戏源码。
 3. 用 GitHub 内置令牌创建草稿，回下载两份附件并核对 SHA-256，再公开为 `frostfire-<提交前12位>`。发布说明中保留完整提交和校验值。重跑同一提交会补齐中断的草稿，已公开的附件只校验、不覆盖。
 
 在 [Releases](https://github.com/syAiJava/AI-creation/releases) 查看各版本。最新下载为 [离线单文件 HTML](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Save.html) 和 [服务器 ZIP](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Server.zip)。工作流无需自配密钥，不连接 VPS，也不上传玩家存档。
@@ -201,3 +209,5 @@ node server/main.mjs
 - GitHub 发版还会用 `python3 tests/saves.py --file-url` 断网打开下载文件，关闭标签页后重开，核对技能、装备、关卡和音乐。开发环境允许浏览器直接访问本地文件时，可使用此选项。
 - `python3 tests/multiplayer.py` 验证 6 种流派招式、4 人房间、身份与输入校验、操作请求的完成状态、断网恢复、房主交接、双浏览器胜负、再战、退出和离线 AI 练习。
 - `python3 tests/coop.py` 用独立角色通关组队地牢，验证断线补发、个人装备、旧档、重启恢复和小屏结算。还会运行 `tests/raid.mjs` 检查四人深渊、救援、团灭、超时、重复结算和事务回滚。
+- `python3 tests/invitations.py` 验证真实邀请链接、手机同屏准备、无效链接、满房、旧角色加入以及新存档达到上限时的提示。
+- 构建 ZIP 后运行 `python3 tests/deployment.py`，使用 Docker Engine 25+ 和 Compose 2.24.4+ 测试解压后构建、容器重建、存档隔离和本地 HTTPS 跳转。测试仅绑定临时回环端口，使用独立项目和测试卷。

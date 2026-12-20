@@ -31,7 +31,8 @@ def build(root):
     # Run the actual distributable. A missing server file must fail before release.
     with ZipFile(package) as archive:
         assert sorted(archive.namelist()) == [
-            html.name, "arena-core.js", "loot.js", "raid-rules.js", "save-format.js",
+            ".dockerignore", html.name, "arena-core.js", "compose.https.yaml", "compose.yaml",
+            "loot.js", "raid-rules.js", "save-format.js", "server/Dockerfile",
             "server/README.md", "server/arena.mjs", "server/main.mjs",
             "server/raid-saves.mjs", "server/raid.mjs", "server/schema.sql"
         ]
@@ -42,8 +43,9 @@ def build(root):
 
 
 @contextmanager
-def service(root, port=0):
+def service(root, port=0, max_saves=0):
     env = dict(os.environ, HOST="127.0.0.1", PORT=str(port),
+               FROSTFIRE_MAX_SAVES=str(max_saves),
                FROSTFIRE_DATA=str(root / "data"))
     proc = subprocess.Popen(["node", "server/main.mjs"], cwd=root, env=env,
                             text=True, stdout=subprocess.PIPE)

@@ -92,13 +92,17 @@ export function createArena(json, raidSaves) {
     }
     send(room);
   }
+  function roomProblem(room) {
+    if (room.match) return "started";
+    if (room.members.length >= 4) return "full";
+  }
   function add(room, data, res, owner) {
     if (room.coop !== !!owner)
       return json(res, 409, { error: room.coop ? "coopOnly" : "duelOnly" });
     if (!validName(data.name) || (!room.coop && !core.validStyle(data.style)))
       return json(res, 400, { error: "profile" });
-    if (room.match) return json(res, 409, { error: "started" });
-    if (room.members.length >= 4) return json(res, 409, { error: "full" });
+    const error = roomProblem(room);
+    if (error) return json(res, 409, { error });
     const name = data.name.trim();
     if (room.members.some((s) => s.name === name))
       return json(res, 409, { error: "duplicate" });
@@ -123,11 +127,16 @@ export function createArena(json, raidSaves) {
     room.members.push(member);
     rooms.set(room.code, room);
     seats.set(member.token, member);
-    json(res, 200, { id, code: room.code, token: member.token });
+    json(res, 200, {
+      id,
+      code: room.code,
+      invite: room.invite,
+      token: member.token,
+    });
     send(room);
   }
 
-  async function handle(req, res, owner = null) {
+  async function handle(req, res, ip, owner = null) {
     if (req.method !== "POST") return json(res, 405, { error: "method" });
     if (req.headers["content-type"]?.split(";")[0] !== "application/json")
       return json(res, 415, { error: "json" });
@@ -145,7 +154,6 @@ export function createArena(json, raidSaves) {
       /^Bearer ([a-f0-9]{48})$/.exec(req.headers.authorization || "")?.[1],
     );
     if (!member) {
-      const ip = req.socket.remoteAddress;
       const rate = rates.get(ip) ?? { until: now + 60000, count: 0 };
       if (now >= rate.until) {
         rate.until = now + 60000;
@@ -179,6 +187,9 @@ export function createArena(json, raidSaves) {
       return add(
         {
           code: roomCode(),
+          // A share link belongs to this specific room, even if its short
+          // manual code is reissued later. It never grants control of a seat.
+          invite: randomBytes(16).toString("hex"),
           members: [],
           serial: 0,
           round: 0,
@@ -191,9 +202,21 @@ export function createArena(json, raidSaves) {
         owner,
       );
     }
-    if (op === "join") {
+    if (op === "join" || op === "invite") {
       const room = rooms.get(body.code);
       if (!room) return json(res, 404, { error: "room" });
+      if (
+        (op === "invite" || body.invite !== undefined) &&
+        body.invite !== room.invite
+      )
+        return json(res, 404, { error: "invite" });
+      // Check a link without a save code before a new player creates a save.
+      // Recheck the invitation and capacity on join after synchronization.
+      if (op === "invite") {
+        if (body.coop !== room.coop) return json(res, 404, { error: "invite" });
+        const error = roomProblem(room);
+        return error ? json(res, 409, { error }) : json(res, 200, { ok: true });
+      }
       return add(room, body, res, owner);
     }
     if (!member || !seats.has(member.token))

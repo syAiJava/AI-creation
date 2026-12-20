@@ -1,0 +1,31 @@
+# Keep this project name stable so a new unpacked release reuses the same saves.
+name: frostfire
+services:
+  game:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${FROSTFIRE_BIND:-127.0.0.1:3000}:3000"
+    volumes:
+      - saves:/home/node
+    environment:
+      FROSTFIRE_MAX_SAVES: "${FROSTFIRE_MAX_SAVES:-2000}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => {if(!r.ok)process.exit(1)})"]
+      interval: 15s
+      start_period: 10s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+volumes:
+  saves:

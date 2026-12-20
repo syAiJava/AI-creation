@@ -1,0 +1,14 @@
+# Build only the game runtime. Never send .git, .env, user saves or backups.
+**
+!Frostfire-Save.html
+!arena-core.js
+!loot.js
+!raid-rules.js
+!save-format.js
+!server/
+server/*
+!server/arena.mjs
+!server/main.mjs
+!server/raid.mjs
+!server/raid-saves.mjs
+!server/schema.sql

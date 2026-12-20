@@ -10,3 +10,4 @@
 __pycache__/
 /.frostfire-tests-*/
 /Frostfire-*.zip
+/Frostfire-*.sh

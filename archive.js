@@ -45,6 +45,11 @@ function describeJourney(j) {
 function saveStatus() {
   if (pendingChoice?.kind === "conflict")
     return ["进度冲突", "服务器有另一份进度，已暂停同步。"];
+  if (offline && saveLimitHit)
+    return [
+      "存档已满",
+      "服务器暂时无法新建存档。请先导出进度，或读取已有的服务器存档。",
+    ];
   if (offline)
     return [
       "待同步",

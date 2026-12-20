@@ -13,6 +13,7 @@ function setupColosseum() {
     schools = [];
   const problems = {
     room: "房间不存在或已关闭",
+    invite: "邀请链接已失效，请让房主重新复制邀请。",
     expired: "连接已过期，请重新加入",
     full: "房间已满，最多 4 人",
     duplicate: "名字已被使用，请换一个",
@@ -27,6 +28,7 @@ function setupColosseum() {
     coopOnly: "这是组队房间，请从「组队地牢」加入。",
     duelOnly: "这是对战房间，请从「联机对战」加入。",
     sync: "请先在「存档」检查网络、同步状态或解决存档冲突。",
+    saveLimit: "服务器存档名额已满，请读取已有角色或联系房主。",
     link: "请先连接自己的服务器存档。",
     loadout: "这棵技能树还没有存档，请先学习技能。",
     busy: "同一角色已在小队中。请使用各自的存档，掉线后请等待原席位释放。",
@@ -244,7 +246,7 @@ function setupColosseum() {
       }
     }
   }
-  async function enter(op) {
+  async function enter(op, invite) {
     if (session || pending) return;
     const token = Symbol();
     pending = token;
@@ -272,11 +274,18 @@ function setupColosseum() {
       }
       for (const id of ["hostRoom", "joinRoom", "fightBot", "manageRaid"]) get(id).disabled = true;
       message();
+      if (invite) {
+        announce("正在核对邀请…");
+        if (!httpGame || s.url !== location.origin) throw Error("invite");
+        const check = await post(s, "invite", { code, invite, coop: s.coop });
+        if (!isOpen() || pending !== token) return;
+        if (check.ok !== true) throw Error("invite");
+      }
       announce(s.coop ? "同步角色…" : "正在连接…");
       if (s.coop) showPartyBuild(true);
       const sync = s.coop ? await prepareRaid(s) : {};
       if (!isOpen() || pending !== token) return;
-      const joined = await post(s, op, { ...player, code, ...sync });
+      const joined = await post(s, op, { ...player, code, invite, ...sync });
       if (
         !Number.isSafeInteger(joined.id) ||
         !/^[A-HJ-NP-Z2-9]{6}$/.test(joined.code) ||
@@ -286,6 +295,7 @@ function setupColosseum() {
       s.id = joined.id;
       s.code = joined.code;
       s.token = joined.token;
+      if (/^[a-f0-9]{32}$/.test(joined.invite)) s.invite = joined.invite;
       if (!isOpen() || pending !== token || session) {
         post(s, "leave").catch(() => {});
         return;
@@ -312,6 +322,7 @@ function setupColosseum() {
       if (pending === token) {
         announce("");
         message(reason(e));
+        if (invite) get("arenaError").scrollIntoView({ block: "nearest" });
       }
     } finally {
       if (pending === token) {
@@ -360,7 +371,7 @@ function setupColosseum() {
       }
       row.innerHTML = '<i class="sigil"></i><b></b><span></span><em></em>';
       row.firstElementChild.classList.add("art" + (session.coop ? 6 + seat.weapon : seat.style));
-      row.querySelector("b").textContent = seat.name + (seat === me ? " · 你" : "");
+      row.querySelector("b").textContent = (seat === me ? "你 · " : "") + seat.name;
       row.querySelector("span").textContent = session.coop
         ? "Lv." + seat.level + " · 装备 " + seat.score
         : rules.styles[seat.style].name;
@@ -375,7 +386,7 @@ function setupColosseum() {
       list.append(row);
     }
     const host = me.id === owner;
-    setLabel(get("copyInvite"), loopback(session.url) ? "复制房间码" : "复制邀请");
+    setLabel(get("copyInvite"), loopback(session.url) ? "复制房间码" : "复制邀请链接");
     const unready = roster.length < 2 || roster.some((p) => !p.online || !p.ready);
     get("roomAction").disabled = host && unready;
     setLabel(
@@ -388,14 +399,12 @@ function setupColosseum() {
         ? roster.length === 1
           ? loopback(session.url)
             ? "其他设备需要打开服务终端显示的局域网地址，再输入房间码。"
-            : session.coop
-              ? "分享邀请链接，等待队友加入。"
-              : "分享邀请链接，等待对手加入。"
+            : "把邀请链接发给朋友，点开即可入房。请勿分享个人存档码。"
           : unready
             ? "等待全员准备…"
             : "所有玩家已就位。"
         : session.coop
-          ? "准备后等待房主出发，奖励分别存档。"
+          ? "点「准备」等房主出发，每层奖励自动存档。"
           : "更换流派后需要重新准备。",
     );
   }
@@ -482,6 +491,7 @@ function setupColosseum() {
       get("seats").hidden = false;
       get("arenaLobby").hidden = !!m;
       get("arenaMatch").hidden = !m;
+      if (!m) dialog.scrollTop = 0;
       dialog.classList.toggle("inMatch", !!m);
       get("result").hidden = true;
       if (newRound) {
@@ -870,17 +880,33 @@ function setupColosseum() {
   };
   get("copyInvite").onclick = async () => {
     if (!session) return;
+    const s = session;
     const local = loopback(session.url);
-    const url = local ? session.code : session.url + (session.coop ? "/#coop=" : "/#room=") + session.code;
-    get("inviteText").value = url;
+    const url = local
+      ? s.code
+      : s.url + (s.coop ? "/#coop=" : "/#room=") + s.code + (s.invite ? "&join=" + s.invite : "");
+    const field = get("inviteText");
+    field.value = url;
     try {
       await navigator.clipboard.writeText(url);
-      announce(local ? "房间码已复制" : "邀请链接已复制");
     } catch {
-      get("inviteText").hidden = false;
-      get("inviteText").select();
-      announce(local ? "请复制房间码" : "请复制邀请链接");
+      if (session !== s) return;
+      // Plain HTTP on an IP address usually lacks the Clipboard API.
+      field.hidden = false;
+      field.focus();
+      field.select();
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch {}
+      if (!copied) {
+        announce(local ? "请复制房间码" : "请复制邀请链接");
+        return;
+      }
     }
+    if (session !== s) return;
+    field.hidden = true;
+    announce(local ? "房间码已复制" : "邀请链接已复制");
   };
   get("leaveRoom").onclick = get("leaveMatch").onclick = () => leave();
   get("again").onclick = () => (session?.local ? againLocal() : action("again"));
@@ -894,16 +920,25 @@ function setupColosseum() {
     get("exitConfirm").hidden = true;
   };
   function invitation() {
-    const code = /^#(?:room|coop)=([A-HJ-NP-Z2-9]{6})$/i.exec(location.hash)?.[1];
-    if (!code) return;
+    const link = /^#(room|coop)=([A-HJ-NP-Z2-9]{6})(?:&join=([a-f0-9]{32}))?$/i.exec(location.hash);
+    if (!link) return;
     if (loading) {
       setTimeout(invitation, 150);
       return;
     }
-    if (session) return;
-    open(/^#coop=/i.test(location.hash));
-    get("roomCode").value = code.toUpperCase();
-    if (isOpen()) get("joinRoom").focus();
+    if (session || pending) return;
+    const coop = link[1].toLowerCase() === "coop";
+    if (isOpen() && dialog.classList.contains("coop") !== coop) return;
+    if (!isOpen()) open(coop);
+    if (!isOpen()) return;
+    get("roomCode").value = link[2].toUpperCase();
+    if (!link[3] || !httpGame) {
+      get("joinRoom").focus();
+      return;
+    }
+    // Consume a fresh invitation once. Reloading must not take another seat.
+    history.replaceState(history.state, "", location.pathname + location.search);
+    enter("join", link[3].toLowerCase());
   }
   window.addEventListener("hashchange", invitation);
   setTimeout(invitation, 0);
