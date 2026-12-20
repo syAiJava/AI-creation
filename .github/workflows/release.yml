@@ -55,7 +55,8 @@ jobs:
           unzip -t Frostfire-Server.zip
           unzip -p Frostfire-Server.zip Frostfire-Save.html | cmp Frostfire-Save.html -
           unzip -p Frostfire-Server.zip Frostfire-3D.html | cmp Frostfire-3D.html -
-          sha256sum Frostfire-Save.html Frostfire-3D.html Frostfire-Server.zip > SHA256SUMS
+          unzip -p Frostfire-Server.zip Frostfire-Lobby.html | cmp Frostfire-Lobby.html -
+          sha256sum Frostfire-Save.html Frostfire-3D.html Frostfire-Lobby.html Frostfire-Server.zip > SHA256SUMS
       - name: Verify the VPS container and saved progress across upgrades
         run: python tests/deployment.py dist/Frostfire-Server.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -64,6 +65,7 @@ jobs:
           path: |
             dist/Frostfire-Save.html
             dist/Frostfire-3D.html
+            dist/Frostfire-Lobby.html
             dist/Frostfire-Server.zip
             dist/SHA256SUMS
           if-no-files-found: error
@@ -102,17 +104,18 @@ jobs:
           draft=$(gh release view "$tag" --json isDraft --jq .isDraft)
           if [[ "$draft" == true ]]; then
             test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
-            gh release upload "$tag" Frostfire-Save.html Frostfire-3D.html Frostfire-Server.zip --clobber
+            gh release upload "$tag" Frostfire-Save.html Frostfire-3D.html Frostfire-Lobby.html Frostfire-Server.zip --clobber
           fi
           check=$(mktemp -d)
           gh release download "$tag" --dir "$check"
-          test "$(find "$check" -type f | wc -l)" -eq 3
+          test "$(find "$check" -type f | wc -l)" -eq 4
           (cd "$check" && sha256sum -c "$GITHUB_WORKSPACE/dist/SHA256SUMS")
 
           if [[ "$draft" == true ]]; then
             {
               echo "提交 $GITHUB_SHA"
               echo
+              echo '- 服务器首页可选择两款游戏。离线使用时将三个 HTML 下载到同一文件夹后打开 Frostfire-Lobby.html。'
               echo '- 经典地牢离线版下载 Frostfire-Save.html 后用浏览器打开。'
               echo '- 3D 单人生化生存《封锁区 07》直接打开 Frostfire-3D.html 或访问游戏服务器的 /3d/，需要支持 WebGL 2 的浏览器。'
               echo '- 服务器版解压 Frostfire-Server.zip 后使用 Node.js 24 运行 `node server/main.mjs`。'

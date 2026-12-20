@@ -13,6 +13,7 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
@@ -32,10 +33,13 @@ def build(root):
     siege = root / "Frostfire-3D.html"
     three_d = siege.read_bytes()
     siege.unlink()
+    lobby = root / "Frostfire-Lobby.html"
+    entry = lobby.read_bytes()
+    lobby.unlink()
     # Run the actual distributable. A missing server file must fail before release.
     with ZipFile(package) as archive:
         assert sorted(archive.namelist()) == [
-            ".dockerignore", siege.name, html.name, "arena-core.js", "compose.https.yaml", "compose.yaml",
+            ".dockerignore", siege.name, lobby.name, html.name, "arena-core.js", "compose.https.yaml", "compose.yaml",
             "loot.js", "raid-rules.js", "save-format.js", "server/Dockerfile",
             "server/README.md", "server/arena.mjs", "server/frostfire.nginx.conf.example",
             "server/frostfire.service", "server/frostfire.socket", "server/main.mjs",
@@ -44,6 +48,7 @@ def build(root):
         archive.extractall(root)
     assert html.read_bytes() == content
     assert siege.read_bytes() == three_d
+    assert lobby.read_bytes() == entry and b"data:image/webp" in entry
     print("PASS exact ZIP contents and identical standalone HTML")
     return content
 
@@ -74,7 +79,7 @@ def api(url, code, body=None, path="/api/save"):
 
 
 def check_api(url, html):
-    assert urlopen(url).read() == html
+    assert urlopen(url + "/dungeon/").read() == html
     assert api(url, "", path="/health") == (200, {"ok": True})
     assert api(url, "", path="/saves.sqlite")[0] == 404
     assert api(url, "invalid")[0] == 401
@@ -107,8 +112,10 @@ def wait(page, expr):
 def open_game(page, url, errors):
     page.set_default_timeout(10000)
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.goto(url)
-    wait(page, "!loading")
+    # Connect bare test origins to the game. Preserve fragments on real invite
+    # URLs so those still exercise the lobby and the game's invitation flow.
+    page.goto(url + "/dungeon/" if not urlsplit(url).path else url)
+    wait(page, "typeof loading !== 'undefined' && !loading")
     assert page.evaluate("!audioContext && mode!=='play'")
     return page
 

@@ -74,7 +74,8 @@ def check(root):
         assert addr.startswith("127.0.0.1:")
         url = "http://" + addr
         assert api(url, "", path="/health") == (200, {"ok": True})
-        assert urlopen(url, timeout=8).read() == (root / "Frostfire-Save.html").read_bytes()
+        assert urlopen(url, timeout=8).read() == (root / "Frostfire-Lobby.html").read_bytes()
+        assert urlopen(url + "/dungeon/", timeout=8).read() == (root / "Frostfire-Save.html").read_bytes()
         assert urlopen(url + "/3d/", timeout=8).read() == (root / "Frostfire-3D.html").read_bytes()
         assert api(url, "", path="/server/main.mjs")[0] == 404
         assert api(url, "", path="/saves.sqlite")[0] == 404

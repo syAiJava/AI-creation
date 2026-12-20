@@ -105,6 +105,34 @@ def browser_round(browser, url, touch):
     print("PASS", "touch / HTTP" if touch else "desktop / file", "WebGL draw, hit, ADS, pulse, dash, pause")
 
 
+def lobby_round(browser, url, local):
+    page = browser.new_page(viewport={"width": 390, "height": 844},
+                            has_touch=True, offline=local)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: errors.append(r.url) if "/api/" in r.url else None)
+    page.goto(url)
+    assert page.title() == "霜火 · 游戏大厅"
+    assert page.evaluate("document.images.length===2 && [...document.images].every(i=>i.naturalWidth>0)")
+    for width, height in ((320, 568), (390, 844), (844, 390), (1366, 768)):
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate("""() => document.body.scrollWidth<=innerWidth &&
+           [...document.querySelectorAll('main a')].every(el=>{
+              const rect=el.getBoundingClientRect()
+              return rect.bottom<=innerHeight+1 && rect.left>=0 && rect.right<=innerWidth+1 &&
+                     el.contains(document.elementFromPoint(rect.left+20,rect.top+45))
+            })"""), (width, height)
+    assert not errors, errors
+    page.tap("#siege")
+    page.wait_for_url("**/Frostfire-3D.html" if local else "**/3d/", timeout=12000)
+    page.go_back()
+    page.keyboard.press("1")
+    page.wait_for_url("**/Frostfire-Save.html" if local else "**/dungeon/", timeout=12000)
+    assert "霜火地牢" in page.title()
+    page.context.close()
+    print("PASS lobby, both games, keyboard and mobile", "file" if local else "HTTP")
+
+
 def main():
     subprocess.run(["node", ROOT / "tests/siege.cjs"], check=True, timeout=90)
     with tempfile.TemporaryDirectory(prefix=".frostfire-tests-", dir=ROOT) as tmp:
@@ -114,7 +142,9 @@ def main():
         game = siege.read_bytes()
         assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 3
         with sync_playwright() as pw, service(root) as url:
-            assert urlopen(url, timeout=10).read() == classic
+            assert urlopen(url, timeout=10).read() == (root / "Frostfire-Lobby.html").read_bytes()
+            for route in ("/dungeon/", "/dungeon", "/dungeon/index.html", "/Frostfire-Save.html"):
+                assert urlopen(url + route, timeout=10).read() == classic
             for route in ("/3d", "/3d/", "/3d/index.html", "/Frostfire-3D.html"):
                 assert urlopen(url + route, timeout=10).read() == game
             head = urlopen(Request(url + "/3d/", method="HEAD"), timeout=10)
@@ -124,6 +154,8 @@ def main():
             browser = pw.chromium.launch(executable_path=CHROMIUM,
                                          args=["--enable-unsafe-swiftshader", "--no-proxy-server"])
             try:
+                lobby_round(browser, (root / "Frostfire-Lobby.html").as_uri(), True)
+                lobby_round(browser, url, False)
                 browser_round(browser, siege.as_uri(), False)
                 browser_round(browser, url + "/3d/", True)
             finally:

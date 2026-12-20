@@ -62,10 +62,11 @@ def check_activation(root, html):
                 conn.request("POST" if data else "GET", resource, body=data, headers=headers)
                 response = conn.getresponse()
                 raw = response.read()
-                return response.status, raw if resource in ("/", "/3d/") else json.loads(raw)
+                return response.status, raw if resource in ("/", "/dungeon/", "/3d/") else json.loads(raw)
 
         with activated(root, listener):
-            assert request("/") == (200, html)
+            assert request("/") == (200, (root / "Frostfire-Lobby.html").read_bytes())
+            assert request("/dungeon/") == (200, html)
             assert request("/3d/") == (200, (root / "Frostfire-3D.html").read_bytes())
             assert request("/health") == (200, {"ok": True})
             assert request("/api/save", source="invalid")[0] == 400

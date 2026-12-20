@@ -59,7 +59,7 @@ def invitations(browser, origin, api_url, errors):
     guest.on("request", capture)
     open_game(guest, url, errors)
     guest.wait_for_selector("#seats:visible")
-    assert guest.url == origin + "/"
+    assert guest.url == origin + "/dungeon/"
     assert ("invite", False) in requests and ("join", True) in requests
     assert guest.inner_text("#inviteCode") == code and guest.inner_text("#roomAction") == "准备"
     assert host.is_disabled("#roomAction")

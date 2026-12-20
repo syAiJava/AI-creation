@@ -1,4 +1,4 @@
-// Node 22.13+ or 24 LTS. Only serve the two bundled HTML games. Never expose
+// Node 22.13+ or 24 LTS. Only serve the bundled games and lobby. Never expose
 // the project directory, the database, or the HTTP authorization header.
 import { createServer } from "node:http";
 import { isIP } from "node:net";
@@ -22,6 +22,7 @@ if (
   throw Error("nginx-unix requires one socket from systemd");
 const data =
   process.env.FROSTFIRE_DATA || join(homedir(), ".local", "share", "frostfire");
+const lobby = readFileSync(new URL("../Frostfire-Lobby.html", import.meta.url));
 const game = readFileSync(new URL("../Frostfire-Save.html", import.meta.url));
 const siege = readFileSync(new URL("../Frostfire-3D.html", import.meta.url));
 const maxSaves = Number(process.env.FROSTFIRE_MAX_SAVES ?? 0);
@@ -79,11 +80,13 @@ async function handle(req, res) {
     "default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
   );
   const path = req.url.split("?")[0];
-  const page = ["/", "/index.html", "/Frostfire-Save.html"].includes(path)
-    ? game
-    : ["/3d", "/3d/", "/3d/index.html", "/Frostfire-3D.html"].includes(path)
-      ? siege
-      : null;
+  const page = ["/", "/index.html", "/Frostfire-Lobby.html"].includes(path)
+    ? lobby
+    : ["/dungeon", "/dungeon/", "/dungeon/index.html", "/Frostfire-Save.html"].includes(path)
+      ? game
+      : ["/3d", "/3d/", "/3d/index.html", "/Frostfire-3D.html"].includes(path)
+        ? siege
+        : null;
   if (page && ["GET", "HEAD"].includes(req.method)) {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",

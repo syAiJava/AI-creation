@@ -2,9 +2,15 @@
 
 原创暗黑奇幻 2D 战斗游戏，支持键盘、鼠标和触屏。两种单人玩法共用技能树规则，各自独立存档。2–4 名朋友可带上自己的角色挑战烬王圣堂，也可在断冠竞技场对战。单人玩法与 AI 练习支持离线运行。
 
+## 游戏大厅
+
+服务器首页 `/` 提供两个入口，也可以直接访问 `/dungeon/` 进入经典地牢，或访问 `/3d/` 进入封锁区。旧的组队、对战邀请会直接打开地牢并交给原游戏处理。大厅本身不读取存档。
+
+离线时可以分别打开两个游戏。要同时使用[离线大厅](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Lobby.html)，请把 `Frostfire-Lobby.html`、`Frostfire-Save.html` 和 `Frostfire-3D.html` 放在同一目录，保留文件名。点击封面或按 1、2 进入游戏，用浏览器后退可再次选择。
+
 ## 3D 单人生存 · 封锁区 07
 
-[下载独立离线版](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-3D.html) 后直接用支持 WebGL 2 的浏览器打开。也可以在游戏服务地址后追加 `/3d/`。使用现有 HTTP 站点时不需要新增端口。源码目录中运行 `python3 bundle.py` 会同时生成两个 HTML 文件。3D 模式独立记录本机最高分和操作设置，不读取地牢角色。
+[下载独立离线版](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-3D.html) 后直接用支持 WebGL 2 的浏览器打开。也可以在游戏服务地址后追加 `/3d/`。使用现有 HTTP 站点时不需要新增端口。源码目录中运行 `python3 bundle.py` 会同时生成三个 HTML 文件。3D 模式独立记录本机最高分和操作设置，不读取地牢角色。
 
 - 生化生存要守住北区检查站，完成五波战斗并击败破城者。无尽尸潮可继续挑战。波次之间选择战地强化。
 - WASD 移动，Shift 疾跑，鼠标瞄准，左键连射，按住右键开镜，R 换弹。数字 1、2、3 或滚轮切换突击步枪、战术霰弹枪和重型步枪。空格向移动方向闪避。E 原地释放脉冲，Q 在蓄满后启动狂热。P 可暂停或继续，F 切换全屏，M 静音。
@@ -88,10 +94,10 @@ node server/main.mjs
 每次推送到 `main` 都会触发 [Frostfire Release](https://github.com/syAiJava/AI-creation/actions/workflows/release.yml)，以这次推送的末端提交为准。也可以在 Actions 里选中 `main` 手动重跑。
 
 1. 只读任务用 Chromium 验证离线游戏与技能树，用 Node.js 24 启动解压后的服务器并测试存档、四人房间、双端对战、组队刷怪和个人奖励。测试失败会阻止发布。
-2. 打包后检查 ZIP 完整性及其中 HTML 与独立文件的一致性。在隔离的容器中检查服务启动、换版保留存档、HTTP 跳转以及 HTTPS 读取。发布任务只接收这两个文件及校验清单，无需检出或执行游戏源码。
-3. 用 GitHub 内置令牌创建草稿，回下载两份附件并核对 SHA-256，再公开为 `frostfire-<提交前12位>`。发布说明中保留完整提交和校验值。重跑同一提交会补齐中断的草稿，已公开的附件只校验、不覆盖。
+2. 打包后检查 ZIP 完整性及其中 HTML 与独立文件的一致性。在隔离的容器中检查服务启动、换版保留存档、HTTP 跳转以及 HTTPS 读取。发布任务只接收三份 HTML、服务器 ZIP 及校验清单，无需检出或执行游戏源码。
+3. 用 GitHub 内置令牌创建草稿，回下载四份附件并核对 SHA-256，再公开为 `frostfire-<提交前12位>`。发布说明中保留完整提交和校验值。重跑同一提交会补齐中断的草稿，已公开的附件只校验、不覆盖。
 
-在 [Releases](https://github.com/syAiJava/AI-creation/releases) 查看各版本。最新下载为 [离线单文件 HTML](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Save.html) 和 [服务器 ZIP](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Server.zip)。工作流无需自配密钥，不连接 VPS，也不上传玩家存档。
+在 [Releases](https://github.com/syAiJava/AI-creation/releases) 查看各版本。最新下载包括[游戏大厅](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Lobby.html)、[封锁区 07](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-3D.html)、[经典地牢](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Save.html) 和 [服务器 ZIP](https://github.com/syAiJava/AI-creation/releases/latest/download/Frostfire-Server.zip)。工作流无需自配密钥，不连接 VPS，也不上传玩家存档。
 
 ## 存档和续玩
 

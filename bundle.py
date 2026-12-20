@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parent
 GAME = "Frostfire-Save.html"
 SIEGE = "Frostfire-3D.html"
+LOBBY = "Frostfire-Lobby.html"
 ASSETS = re.compile(r'<link rel="stylesheet" href="([^"]+)"\s*/?>|<script src="([^"]+)"></script>')
 
 
@@ -31,9 +32,9 @@ def build():
     return ASSETS.sub(inline, page).encode("utf-8")
 
 
-def build_siege():
-    # Keep the 2D bundle byte-for-byte independent of the WebGL runtime.
-    root = ROOT / "siege"
+def standalone(folder):
+    # Each bundle only includes the assets its own page uses.
+    root = ROOT / folder
 
     def resource(match):
         name = match[1] or match[2]
@@ -48,10 +49,10 @@ def build_siege():
     return re.sub(r'"(art/[a-z]+\.webp)"', artwork, page).encode("utf-8")
 
 
-def package(destination, html, siege):
+def package(destination, html, siege, lobby):
     # Explicit allowlist, constant ZIP metadata. Never walk the working tree
     # or copy local saves, tests, environment files or browser profiles.
-    files = {GAME: html, SIEGE: siege}
+    files = {GAME: html, SIEGE: siege, LOBBY: lobby}
     for name in (".dockerignore", "compose.yaml", "compose.https.yaml", "server/Dockerfile",
                  "arena-core.js", "save-format.js", "loot.js", "raid-rules.js",
                  "server/arena.mjs", "server/raid.mjs", "server/raid-saves.mjs", "server/main.mjs",
@@ -84,14 +85,17 @@ if __name__ == "__main__":
     if args.vps_installer and not args.server_zip:
         parser.error("--vps-installer requires --server-zip")
     siege_target = args.siege or args.html.with_name(SIEGE)
-    paths = [p.resolve() for p in (args.html, args.server_zip, args.vps_installer, siege_target) if p]
+    lobby_target = args.html.with_name(LOBBY)
+    paths = [p.resolve() for p in (args.html, args.server_zip, args.vps_installer, siege_target, lobby_target) if p]
     if len(set(paths)) != len(paths):
         parser.error("HTML, ZIP and installer paths must differ")
     output = build()
-    siege = build_siege()
+    siege = standalone("siege")
+    lobby = standalone("lobby")
     args.html.write_bytes(output)
     siege_target.write_bytes(siege)
+    lobby_target.write_bytes(lobby)
     if args.server_zip:
-        package(args.server_zip, output, siege)
+        package(args.server_zip, output, siege, lobby)
     if args.vps_installer:
         installer(args.vps_installer, args.server_zip)
