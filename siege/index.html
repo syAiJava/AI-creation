@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>封锁区 07 · 霜火地牢 3D</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="interface.css">
+</head>
+<body data-screen="title">
+<img id="materials" hidden alt="" src="art/materials.webp">
+<img id="actors" hidden alt="" src="art/infected.webp">
+<canvas id="view" aria-label="封锁区 07 第一人称战场"></canvas>
+<div id="cover"></div>
+<div id="shade"></div>
+<header id="bar">
+ <div class="brand"><svg viewBox="0 0 44 42" fill="currentColor"><path d="M4 4h39l-5 8H15l-3 6h19l-5 8H9L2 38H0L5 15Z"/><path d="m17 29 13-1-8 10H12Z"/></svg><strong>霜火地牢</strong><span>3D</span></div>
+ <div class="tools">
+  <button id="mute" aria-label="关闭声音" title="声音"></button>
+  <button id="settings" aria-label="操作设置" title="操作设置" data-icon="settings"></button>
+  <button id="fullscreen" aria-label="全屏" title="全屏 F" data-icon="expand"></button>
+ </div>
+</header>
+<main id="home">
+ <div class="homeBody">
+  <div class="locator"><i></i> QUARANTINE ZONE</div>
+  <h1>封锁区<em>07</em></h1>
+  <div id="modes" role="group" aria-label="行动模式">
+    <button id="survive" aria-pressed="true"><span data-icon="shield"></span>生化生存</button>
+    <button id="endless" aria-pressed="false"><span data-icon="infinite"></span>无尽尸潮</button>
+  </div>
+  <p id="brief">守住北区检查站，挺过 5 波感染者的围攻。</p>
+  <div class="launch">
+   <button id="start" class="primary"><span>开始行动</span><span data-icon="go"></span></button>
+   <button id="armory" title="选择初始武器"><span id="gunOutline"></span><span id="loadName">XR-36</span><span data-icon="swap"></span></button>
+  </div>
+  <p id="notice" role="alert" hidden></p>
+ </div>
+ <footer>
+  <button id="help"><span data-icon="keyboard"></span>操作指南</button>
+  <div id="record"><span data-icon="trophy"></span>最高得分 <b id="recordValue">—</b></div>
+ </footer>
+</main>
+<div id="hud" hidden>
+ <div id="vignette"></div>
+ <div id="damage"><div id="direction"></div></div>
+ <div id="pulseFlash"></div>
+ <div id="radar"><div class="cone"></div><div class="scanner"></div><div id="dots"></div><b></b></div>
+ <div class="wavePanel">
+  <div class="waveLine"><span id="waveNo"></span><strong id="remain"></strong></div>
+  <div class="line"><i id="progress"></i></div>
+  <div id="boss" hidden><div>破城者 <span id="bossState"></span></div><div class="line"><i id="bossLife"></i></div></div>
+ </div>
+ <div class="rightHud">
+  <div class="score"><small>得分</small><b id="score">000000</b></div>
+  <button id="pause" aria-label="暂停" data-icon="pause"></button>
+ </div>
+ <div id="chain" hidden><b></b><strong>连杀</strong><div class="line"><i></i></div></div>
+ <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
+ <div id="hit"><i></i><i></i><i></i><i></i></div>
+ <div id="labels"></div>
+ <div id="award" hidden><span data-icon="skull"></span><b></b></div>
+ <div id="reload" hidden><span>换弹中</span><div class="line"><i></i></div></div>
+ <div id="callout"></div>
+ <div id="gain">+22</div>
+ <div id="life">
+   <div><span data-icon="plus"></span><strong id="hp">100</strong><small id="maxLife"> / 100</small></div>
+   <div class="line"><i id="health"></i></div>
+ </div>
+ <div id="skills">
+   <button id="dodge"><span data-icon="dash"></span><small>闪避</small><kbd>空格</kbd><b></b></button>
+   <button id="pulse"><span data-icon="pulse"></span><small>脉冲</small><kbd>E</kbd><b></b></button>
+   <button id="rage"><span data-icon="fire"></span><small>狂热</small><kbd>Q</kbd><b></b></button>
+ </div>
+ <button id="ammoView" title="切换武器">
+   <span><b id="ammo">36</b><strong id="magSize"> / 36</strong></span>
+   <span id="weaponLabel">XR-36</span><span id="weaponShape"></span>
+ </button>
+ <div id="touch">
+   <div id="stick"><b></b></div>
+   <button id="aim" aria-label="开镜" data-icon="aim"></button>
+   <button id="load" aria-label="换弹" data-icon="reload"></button>
+   <button id="fire" aria-label="开火" data-icon="cross"></button>
+ </div>
+</div>
+<section class="curtain" id="break" hidden>
+ <div class="panel compact">
+   <div class="locator"><i></i> PAUSE</div>
+   <h2>行动暂停</h2><p id="pausedStats"></p>
+   <div class="options">
+    <button class="primary" id="resume">继续行动 <span data-icon="go"></span></button>
+    <button id="pauseSettings">操作设置</button>
+    <button id="retry">重新开始</button>
+    <button id="exit">返回主界面</button>
+   </div>
+ </div>
+</section>
+<section class="curtain" id="supply" hidden>
+ <div class="panel wide">
+  <div class="locator"><i></i> FIELD SUPPLY</div>
+  <h2 id="supplyTitle">选择战地补给</h2>
+  <p>选择一项强化，立即进入下一波。</p>
+  <div id="cards" class="cards"></div>
+ </div>
+</section>
+<section class="curtain" id="result" hidden>
+ <div class="panel"><div class="locator"><i></i> MISSION REPORT</div>
+  <h2 id="verdict"></h2><p id="report"></p><div id="stats"></div>
+  <div class="options"><button id="again" class="primary">再次行动 <span data-icon="go"></span></button><button id="back">返回主界面</button></div>
+ </div>
+</section>
+<dialog id="modal">
+ <div class="panel">
+  <button id="close" data-icon="close" aria-label="关闭"></button>
+  <div class="locator" id="modalSub"><i></i> LOADOUT</div>
+  <h2 id="modalTitle">选择武器</h2>
+  <section id="selectGun" hidden><p>选择出战武器。战斗中可随时切换三把枪。</p><div id="loadouts" class="cards"></div></section>
+  <section id="controls" hidden>
+   <div class="how desktop">
+    <div><kbd>W A S D</kbd>移动</div><div><kbd>Shift</kbd>疾跑</div>
+    <div><kbd>鼠标左键</kbd>持续开火</div><div><kbd>鼠标右键</kbd>按住开镜</div>
+    <div><kbd>1 2 3 / 滚轮</kbd>切枪</div><div><kbd>R</kbd>换弹</div>
+    <div><kbd>空格</kbd>闪避</div><div><kbd>E</kbd>脉冲震退</div>
+    <div><kbd>Q</kbd>满能量狂热</div><div><kbd>Esc / P</kbd>暂停</div>
+    <div><kbd>F</kbd>全屏</div><div><kbd>M</kbd>静音</div>
+   </div>
+   <p class="touchOnly">左手摇杆移动，右手滑动转向。按住开火键可边瞄边射，点右下角枪械切枪。横屏视野更宽。</p>
+   <p>射击红桶可引爆周围敌群。危急时用脉冲冰冻敌人，击杀攒满狂热后可短时无限火力。</p>
+  </section>
+  <section id="preferences" hidden>
+    <label>瞄准灵敏度 <input id="sensitivity" type="range" min="30" max="220" step="5"><output></output></label>
+    <label>画面震动 <input id="shake" type="range" min="0" max="100" step="5"><output></output></label>
+    <label>游戏音量 <input id="volume" type="range" min="0" max="100" step="5"><output></output></label>
+    <label>渲染质量 <select id="quality"><option value="auto">自动</option><option value="high">高清</option><option value="low">流畅</option></select></label>
+    <label>伤害数字 <input id="digits" type="checkbox"></label>
+    <label>辅助瞄准 <input id="assist" type="checkbox"></label>
+    <label>静音 <input id="silence" type="checkbox"></label>
+    <button id="showHelp" class="secondary"><span data-icon="keyboard"></span>查看操作指南</button>
+  </section>
+ </div>
+</dialog>
+<script src="geometry.js"></script>
+<script src="shaders.js"></script>
+<script src="renderer.js"></script>
+<script src="level.js"></script>
+<script src="district.js"></script>
+<script src="skeleton.js"></script>
+<script src="infected.js"></script>
+<script src="weapons.js"></script>
+<script src="combat.js"></script>
+<script src="effects.js"></script>
+<script src="audio.js"></script>
+<script src="interface.js"></script>
+<script src="controls.js"></script>
+<script src="play.js"></script>
+</body></html>

@@ -75,6 +75,7 @@ def check(root):
         url = "http://" + addr
         assert api(url, "", path="/health") == (200, {"ok": True})
         assert urlopen(url, timeout=8).read() == (root / "Frostfire-Save.html").read_bytes()
+        assert urlopen(url + "/3d/", timeout=8).read() == (root / "Frostfire-3D.html").read_bytes()
         assert api(url, "", path="/server/main.mjs")[0] == 404
         assert api(url, "", path="/saves.sqlite")[0] == 404
         assert compose("exec", "-T", "game", "id", "-u") != "0"

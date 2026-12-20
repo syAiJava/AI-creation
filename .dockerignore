@@ -1,6 +1,7 @@
 # Build only the game runtime. Never send .git, .env, user saves or backups.
 **
 !Frostfire-Save.html
+!Frostfire-3D.html
 !arena-core.js
 !loot.js
 !raid-rules.js

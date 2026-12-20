@@ -29,10 +29,13 @@ def build(root):
     subprocess.run([sys.executable, ROOT / "bundle.py", html, "--server-zip", package], check=True)
     content = html.read_bytes()
     html.unlink()
+    siege = root / "Frostfire-3D.html"
+    three_d = siege.read_bytes()
+    siege.unlink()
     # Run the actual distributable. A missing server file must fail before release.
     with ZipFile(package) as archive:
         assert sorted(archive.namelist()) == [
-            ".dockerignore", html.name, "arena-core.js", "compose.https.yaml", "compose.yaml",
+            ".dockerignore", siege.name, html.name, "arena-core.js", "compose.https.yaml", "compose.yaml",
             "loot.js", "raid-rules.js", "save-format.js", "server/Dockerfile",
             "server/README.md", "server/arena.mjs", "server/frostfire.nginx.conf.example",
             "server/frostfire.service", "server/frostfire.socket", "server/main.mjs",
@@ -40,6 +43,7 @@ def build(root):
         ]
         archive.extractall(root)
     assert html.read_bytes() == content
+    assert siege.read_bytes() == three_d
     print("PASS exact ZIP contents and identical standalone HTML")
     return content
 

@@ -1,0 +1,384 @@
+const canvas = el("view"),
+  audioFX = new Soundscape();
+const captured = () => document.pointerLockElement === canvas;
+const held = new Set();
+let scene = null,
+  aspectCache = 0,
+  locked = false,
+  anchor = null,
+  stick = null,
+  fireTouch = null,
+  joyX = 0,
+  joyZ = 0;
+let freshCapture = false,
+  manual = false,
+  prevTick = 0,
+  frameRequest = 0,
+  stepDebt = 0;
+let scale = 1,
+  perfSamples = 0,
+  perfSpan = 0,
+  transition = 0;
+const action = new Outbreak((name, value) => {
+  audioFX.cue(name, value);
+  if (name === "upgrade" || name === "won" || name === "dead") {
+    release();
+    setMode(action.mode);
+    if (name === "upgrade") showSupply(action);
+    else showResults(action);
+  }
+});
+function release() {
+  clearInput();
+  locked = false;
+  document.body.classList.remove("locked");
+  if (captured()) document.exitPointerLock?.();
+}
+function clearInput() {
+  held.clear();
+  action.input = freshInput();
+  joyX = joyZ = 0;
+  anchor = stick = fireTouch = null;
+  el("stick").firstElementChild.style.transform = "";
+}
+function acquire() {
+  if (touchMode || captured() || !canvas.requestPointerLock) return;
+  try {
+    const req = canvas.requestPointerLock();
+    req?.catch(() => {}); // Embedded browsers can deny capture. Drag aiming still works.
+  } catch {}
+}
+function chooseQuality() {
+  scale = config.quality === "high" ? 1 : config.quality === "low" ? 0.67 : touchMode ? 0.82 : 1;
+  aspectCache = 0;
+  perfSamples = 0;
+  perfSpan = 0;
+}
+function optionChanged() {
+  action.assist = config.assist;
+  action.shake = config.shake / 100;
+  audioFX.volume = config.volume / 100;
+  audioFX.muted = config.silence;
+  audioFX.sync();
+  el("mute").innerHTML = icon(config.silence ? "mute" : "audio");
+  el("mute").setAttribute("aria-label", config.silence ? "开启声音" : "关闭声音");
+  el("silence").checked = config.silence;
+}
+function pauseGame() {
+  if (action.mode !== "play") return;
+  action.mode = "paused";
+  release();
+  setMode("paused");
+  audioFX.active = false;
+  audioFX.sync();
+  label(
+    el("pausedStats"),
+    "第 " + action.wave + " 波　 · 　" + action.kills + " 击杀　 · 　" + elapsed(action.clock),
+  );
+}
+function enterPlay() {
+  if (!scene) return;
+  clearInput();
+  setMode("play");
+  action.mode = "play";
+  audioFX.activate();
+  acquire();
+  document.activeElement?.blur();
+  transition = performance.now();
+  stepDebt = 0;
+  prevTick = 0;
+  runLoop();
+}
+function launch() {
+  if (!scene) return;
+  audioFX.activate();
+  action.seed = Math.floor(Math.random() * 4294967296);
+  action.start(config.gun, config.endless);
+  enterPlay();
+}
+function acceptSupply(i) {
+  if (action.mode !== "upgrade" || !action.options[i]) return;
+  action.choose(i);
+  enterPlay();
+}
+function menu() {
+  release();
+  action.mode = "title";
+  audioFX.active = false;
+  audioFX.sync();
+  setMode("title");
+  homeInfo();
+}
+function changeMode(endless) {
+  config.endless = endless;
+  persist();
+  homeInfo();
+}
+function fullScreen() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch(() => {});
+    } else {
+      const doc = document.documentElement;
+      (doc.requestFullscreen || doc.webkitRequestFullscreen)?.call(doc)?.catch(() => {});
+    }
+  } catch {}
+}
+function mute() {
+  config.silence = !config.silence;
+  optionChanged();
+  persist();
+}
+function openSettings() {
+  openDialog("preferences", "操作设置", "SETTINGS");
+}
+function openHelp() {
+  openDialog("controls", "操作指南", "CONTROLS");
+}
+function openArmory() {
+  el("loadouts").replaceChildren(
+    ...guns.map((w, i) => {
+      const b = document.createElement("button");
+      b.setAttribute("aria-pressed", String(i === config.gun));
+      b.innerHTML =
+        weaponIcon(i) +
+        "<b>" +
+        w.name +
+        "</b><small>" +
+        w.model +
+        "　/　" +
+        w.mag +
+        " 发<br>" +
+        w.brief +
+        "</small>";
+      b.onclick = () => {
+        config.gun = i;
+        persist();
+        homeInfo();
+        el("modal").close();
+      };
+      return b;
+    }),
+  );
+  openDialog("selectGun", "选择出战武器", "LOADOUT");
+}
+function onKey(e) {
+  if (e.metaKey || e.altKey || e.ctrlKey || el("modal").open) return;
+  const c = e.code;
+  if (c === "KeyF" || c === "KeyM") {
+    if (!e.repeat) (c === "KeyF" ? fullScreen : mute)();
+    e.preventDefault();
+    return;
+  }
+  if (action.mode === "title") {
+    if (c === "Enter" && !e.repeat && document.activeElement === document.body) launch();
+    return;
+  }
+  if (action.mode === "upgrade") {
+    if (/^Digit[123]$/.test(c) && !e.repeat) acceptSupply(+c.slice(-1) - 1);
+    return;
+  }
+  if (c === "Escape" || c === "KeyP") {
+    if (!e.repeat) {
+      if (action.mode === "play") pauseGame();
+      else if (action.mode === "paused" && c === "KeyP") enterPlay();
+    }
+    e.preventDefault();
+    return;
+  }
+  if (action.mode !== "play" || e.repeat) return;
+  held.add(c);
+  if (c === "KeyE") action.pulse();
+  if (c === "KeyQ") action.rage();
+  if (c === "Space") {
+    movement(0);
+    action.dash();
+  }
+  if (c === "KeyR") action.reload();
+  if (c === "Enter") {
+    action.input.fire = true;
+    action.input.pull = true;
+  }
+  if (/^Digit[123]$/.test(c)) action.swap(+c.slice(-1) - 1);
+  if (c === "Space" || c === "Enter" || c.startsWith("Arrow")) e.preventDefault();
+}
+function movement(dt) {
+  const u = action.input;
+  const yes = (...keys) => (keys.some((k) => held.has(k)) ? 1 : 0);
+  u.x = clamp(joyX + yes("KeyD") - yes("KeyA"), -1, 1);
+  u.z = clamp(joyZ + yes("KeyW", "ArrowUp") - yes("KeyS", "ArrowDown"), -1, 1);
+  u.sprint = held.has("ShiftLeft") || held.has("ShiftRight");
+  const dx = yes("KeyL", "ArrowRight") - yes("KeyJ", "ArrowLeft"),
+    dy = yes("KeyI") - yes("KeyK");
+  if (dx || dy) action.look(dx * dt * 2.24, dy * dt * 1.5);
+}
+function mouseLook(e) {
+  if (action.mode !== "play" || touchMode || (!captured() && !(e.buttons & 3))) return;
+  // Some browser shells deliver a recenter delta from the menu button.
+  if (freshCapture) {
+    freshCapture = false;
+    if (Math.hypot(e.movementX, e.movementY) > 120) return;
+  }
+  if (Math.abs(e.movementX) > innerWidth * 0.49 || Math.abs(e.movementY) > innerHeight * 0.49) return;
+  const f = config.sensitivity * 0.0000235;
+  action.look(e.movementX * f, -e.movementY * f);
+}
+function touchAim(e) {
+  anchor = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  e.preventDefault();
+}
+function moveStick(e) {
+  const box = el("stick").getBoundingClientRect(),
+    max = box.width * 0.35;
+  const x = e.clientX - box.left - box.width / 2,
+    y = e.clientY - box.top - box.height / 2;
+  const len = Math.max(max, Math.hypot(x, y));
+  joyX = x / len;
+  joyZ = -y / len;
+  el("stick").firstElementChild.style.transform = "translate(" + joyX * max + "px," + -joyZ * max + "px)";
+}
+function bind() {
+  for (const [id, handler] of Object.entries({
+    start: launch,
+    resume: enterPlay,
+    again: launch,
+    retry: launch,
+    back: menu,
+    exit: menu,
+    pause: pauseGame,
+    pauseSettings: openSettings,
+    settings: openSettings,
+    help: openHelp,
+    showHelp: openHelp,
+    mute,
+    armory: openArmory,
+    fullscreen: fullScreen,
+    close: () => el("modal").close(),
+    survive: () => changeMode(false),
+    endless: () => changeMode(true),
+    aim: () => (action.input.ads = !action.input.ads),
+    load: () => action.reload(),
+    pulse: () => action.pulse(),
+    dodge: () => action.dash(),
+    rage: () => action.rage(),
+    ammoView: () => action.swap((action.player.gun + 1) % 3),
+  }))
+    el(id).onclick = handler;
+  el("modal").addEventListener("click", (e) => {
+    if (e.target === el("modal")) el("modal").close();
+  });
+  if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) show("fullscreen", false);
+  for (const id of ["sensitivity", "volume", "shake", "quality", "digits", "assist", "silence"]) {
+    const n = el(id);
+    if (n.type === "checkbox") n.checked = config[id];
+    else n.value = config[id];
+    if (n.type === "range") n.nextElementSibling.value = n.value + "%";
+    n.oninput = () => {
+      if (n.type === "range") {
+        config[id] = n.valueAsNumber;
+        n.nextElementSibling.value = n.value + "%";
+      } else config[id] = n.type === "checkbox" ? n.checked : n.value;
+      if (id === "quality") chooseQuality();
+      optionChanged();
+      persist();
+    };
+  }
+  document.addEventListener("pointerlockchange", () => {
+    const active = captured();
+    document.body.classList.toggle("locked", active);
+    if (!active && locked) pauseGame();
+    locked = active;
+    freshCapture = active;
+    if (active && action.mode !== "play") release();
+  });
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("keyup", (e) => {
+    held.delete(e.code);
+    if (e.code === "Enter") action.input.fire = false;
+  });
+  window.addEventListener("blur", pauseGame);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseGame();
+  });
+  window.addEventListener("pagehide", pauseGame);
+  window.addEventListener("resize", () => {
+    aspectCache = 0;
+    if (action.mode === "paused") renderFrame();
+  });
+  document.addEventListener("contextmenu", (e) => {
+    if (action.mode === "play") e.preventDefault();
+  });
+  canvas.addEventListener("mousedown", (e) => {
+    if (action.mode !== "play" || e.sourceCapabilities?.firesTouchEvents) return;
+    acquire();
+    if (e.button === 0) {
+      action.input.fire = true;
+      action.input.pull = true;
+    }
+    if (e.button === 2) action.input.ads = true;
+    e.preventDefault();
+  });
+  document.addEventListener("mousemove", mouseLook);
+  document.addEventListener("mouseup", (e) => {
+    if (e.button === 0) action.input.fire = false;
+    if (e.button === 2) action.input.ads = false;
+  });
+  let scrollReady = 0;
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      if (action.mode !== "play") return;
+      e.preventDefault();
+      if (!e.deltaY || performance.now() < scrollReady) return;
+      action.swap((action.player.gun + (e.deltaY > 0 ? 1 : 2)) % 3);
+      scrollReady = performance.now() + 235;
+    },
+    { passive: false },
+  );
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" || action.mode !== "play") return;
+    document.body.classList.add("touch");
+    touchAim(e);
+  });
+  el("stick").onpointerdown = (e) => {
+    if (action.mode !== "play") return;
+    e.preventDefault();
+    stick = e.pointerId;
+    el("stick").setPointerCapture(e.pointerId);
+    moveStick(e);
+  };
+  el("fire").onpointerdown = (e) => {
+    if (action.mode !== "play") return;
+    fireTouch = e.pointerId;
+    touchAim(e);
+    action.input.fire = true;
+    action.input.pull = true;
+  };
+  document.addEventListener("pointermove", (e) => {
+    if (action.mode !== "play") return;
+    if (e.pointerId === stick) moveStick(e);
+    if (e.pointerId === anchor?.id) {
+      const speed = 0.000042 * config.sensitivity;
+      action.look((e.clientX - anchor.x) * speed, (anchor.y - e.clientY) * speed);
+      anchor.x = e.clientX;
+      anchor.y = e.clientY;
+    }
+  });
+  const up = (e) => {
+    if (e.pointerId === anchor?.id) anchor = null;
+    if (e.pointerId === stick) {
+      stick = null;
+      joyX = joyZ = 0;
+      el("stick").firstElementChild.style.transform = "";
+    }
+    if (e.pointerId === fireTouch) {
+      fireTouch = null;
+      action.input.fire = false;
+    }
+  };
+  for (const key of ["pointerup", "pointercancel", "lostpointercapture"]) document.addEventListener(key, up);
+  homeInfo();
+  optionChanged();
+  chooseQuality();
+}

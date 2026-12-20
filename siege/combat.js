@@ -1,0 +1,952 @@
+"use strict";
+const waveTotals = [18, 27, 36, 46, 54];
+const upgrades = [
+  { id: "ap", name: "穿甲弹芯", desc: "伤害提高 25%，多穿透一个目标。", icon: "pierce" },
+  { id: "quick", name: "轻量枪机", desc: "射速提高 20%，换弹时间缩短 20%。", icon: "bolt" },
+  { id: "repair", name: "急救注射", desc: "立即回满生命，上限增加 35 点。", icon: "plus" },
+  { id: "shards", name: "碎裂弹头", desc: "爆头击杀引发震爆，波及周围目标。", icon: "skull" },
+  { id: "leech", name: "战地回收", desc: "每击杀一名感染者，回复 3 点生命。", icon: "heart" },
+  { id: "cap", name: "双排弹匣", desc: "弹匣容量提升 55%，击杀时补充 1 发。", icon: "ammo" },
+  { id: "pulse", name: "超频脉冲", desc: "脉冲伤害翻倍，冷却缩短到 6 秒。", icon: "pulse" },
+  { id: "death", name: "肾上腺素", desc: "狂热充能加快 60%，持续时间延长 2 秒。", icon: "fire" },
+];
+function freshPlayer(gun) {
+  return {
+    x: 0,
+    z: -12,
+    yaw: 0,
+    pitch: -0.014,
+    hp: 100,
+    maxHp: 100,
+    gun,
+    ammo: guns.map((w) => w.mag),
+    cd: 0,
+    reload: 0,
+    loadTime: 0,
+    equip: 0,
+    kick: 0,
+    kickX: 0,
+    spread: 0,
+    sway: 0,
+    bob: 0,
+    walk: 0,
+    slide: 0,
+    aim: 0,
+    flash: 0,
+    blastAngle: 0,
+    tilt: 0,
+    lastShot: -10,
+    dash: 0,
+    dx: 0,
+    dz: 0,
+    dodgeCd: 0,
+    pulseCd: 0,
+    charge: 0,
+    frenzy: 0,
+    hurt: 0,
+    hurtAngle: 0,
+    invul: 0,
+    shock: 0,
+  };
+}
+function freshInput() {
+  return { fire: false, ads: false, x: 0, z: 0, sprint: false, pull: false };
+}
+// A single flood fill is shared by the entire crowd. The grid only supplies
+// steering at obstacles. The capsule footprints are resolved every fixed step.
+class Routes {
+  constructor() {
+    this.cols = 39;
+    this.rows = 47;
+    this.pass = new Uint8Array(this.cols * this.rows);
+    this.d = new Uint16Array(this.pass.length);
+    this.q = new Uint16Array(this.pass.length);
+    for (let i = 0; i < this.pass.length; i++) {
+      const x = (i % 39) - 19,
+        z = Math.floor(i / 39) - 23;
+      if (Math.abs(x) > 18 || Math.abs(z) > 22) continue;
+      this.pass[i] = +!objects.some(
+        (o) => x > o.l - 0.45 && x < o.r + 0.45 && z > o.b - 0.45 && z < o.t + 0.45,
+      );
+    }
+    this.next = [1, -1, 39, -39];
+  }
+  cell(x, z) {
+    return Math.round(x) + 19 + (Math.round(z) + 23) * 39;
+  }
+  fill(x, z) {
+    const start = this.cell(clamp(x, -18, 18), clamp(z, -22, 22));
+    let end = 0;
+    this.d.fill(65535);
+    if (this.pass[start]) {
+      this.q[end++] = start;
+      this.d[start] = 0;
+    } else
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) {
+          const n = start + i + 39 * j;
+          if (this.pass[n]) {
+            this.q[end++] = n;
+            this.d[n] = 1;
+          }
+        }
+    for (let i = 0; i < end; i++) {
+      const k = this.q[i];
+      for (const s of this.next)
+        if (this.pass[k + s] && this.d[k + s] === 65535) {
+          this.d[k + s] = this.d[k] + 1;
+          this.q[end++] = k + s;
+        }
+    }
+  }
+  toward(e, p) {
+    const dx = p.x - e.x,
+      dz = p.z - e.z;
+    const i = this.cell(e.x, e.z);
+    if (dx * dx + dz * dz < 2) return [dx, dz];
+    const v = [dx, 0, dz],
+      a = [e.x, 0.5, e.z];
+    if (!objects.some((o) => blockDistance(a, v, o, e.radius * 0.98) < 1)) return [dx, dz];
+    let best = 1e5,
+      q = -1;
+    for (let z = -2; z <= 2; z++)
+      for (let x = -2; x <= 2; x++) {
+        const j = i + x + z * 39;
+        if (this.d[j] >= 65535 || !this.pass[j]) continue;
+        const t = [(j % 39) - 19 - e.x, 0, Math.floor(j / 39) - 23 - e.z];
+        const bias = this.d[j] + Math.hypot(t[0], t[2]) * 0.7;
+        if (bias >= best || Math.abs(t[0]) > 3) continue;
+        if (objects.some((o) => blockDistance(a, t, o, e.radius * 0.8) < 1)) continue;
+        q = j;
+        best = bias;
+      }
+    return q < 0 ? [dx, dz] : [(q % 39) - 19 - e.x, Math.floor(q / 39) - 23 - e.z];
+  }
+}
+class Outbreak {
+  constructor(event = () => {}, seed = 8391) {
+    this.event = event;
+    this.seed = seed;
+    this.routes = new Routes();
+    this.mode = "title";
+    this.player = freshPlayer(0);
+    this.input = freshInput();
+    this.shake = 1;
+    this.shakeAmount = 0;
+    this.assist = false;
+    this.clock = 0;
+    this.time = 0;
+    this.barrels = [];
+    this.enemies = [];
+    this.particles = [];
+    this.shells = [];
+    this.tracers = [];
+    this.shots = [];
+    this.pools = [];
+    this.numbers = [];
+    this.pickups = [];
+    this.perks = new Set();
+  }
+  start(gun = 0, endless = false) {
+    this.rng = seeded(this.seed);
+    this.cosmetic = seeded(97);
+    this.player = freshPlayer(gun);
+    this.input = freshInput();
+    this.perks.clear();
+    this.endless = endless;
+    this.wave = 0;
+    this.clock = 0;
+    this.time = 0;
+    this.score = 0;
+    this.kills = 0;
+    this.heads = 0;
+    this.combo = 0;
+    this.chain = 0;
+    this.bestChain = 0;
+    this.bullets = 0;
+    this.hits = 0;
+    this.freeze = 0;
+    this.kickTime = 0;
+    this.streakTime = 0;
+    this.hitTime = 0;
+    this.marker = "";
+    this.critical = 0;
+    this.shakeAmount = 0;
+    this.shockwave = 0;
+    this.serial = 0;
+    this.popup = 0;
+    this.rewardTimer = 0;
+    this.focus = 0;
+    this.barrels = drums.map(([x, z]) => ({ x, z, hp: 35 }));
+    for (const k of ["enemies", "particles", "shells", "tracers", "shots", "pools", "numbers", "pickups"])
+      this[k].length = 0;
+    this.nextWave();
+  }
+  capacity(gun = this.player.gun) {
+    return Math.ceil(guns[gun].mag * (this.perks.has("cap") ? 1.55 : 1));
+  }
+  nextWave() {
+    this.wave++;
+    this.mode = "play";
+    this.clearTime = -1;
+    this.waveTotal = waveTotals[this.wave - 1] ?? Math.min(108, 50 + 5 * (this.wave - 4));
+    this.remaining = this.waveTotal;
+    this.queued = this.remaining;
+    this.spawnIn = 1.64;
+    this.pathTimer = 0;
+    this.intro = 2.13;
+    this.boss = null;
+    this.shots.length = 0;
+    this.rewardTimer = 0;
+    this.input = freshInput();
+    const p = this.player;
+    p.hp = Math.min(p.maxHp, p.hp + 18);
+    p.invul = 1;
+    p.ammo = guns.map((_, i) => this.capacity(i));
+    p.reload = 0;
+    p.cd = 0;
+    p.aim = 0;
+    p.equip = 0.2;
+    p.pulseCd = 0;
+    p.dodgeCd = 0;
+    p.dash = 0;
+    if (this.wave === 1) {
+      for (const [x, z] of [
+        [0, -4.8],
+        [-1.59, -3],
+        [2.16, -1.32],
+        [-3.23, 0.58],
+        [0.25, 0.33],
+        [3, 2.33],
+        [-1, 4],
+        [-5.16, 1.68],
+        [1.5, 6.31],
+        [-2.1, 9],
+      ])
+        this.spawn(0, x, z);
+    } else {
+      if (this.wave % 5 === 0) {
+        const [x, z] = this.pickEntry(true);
+        this.boss = this.spawn(4, x, z);
+      }
+      for (let i = 0; i < Math.min(17, 6 + 2 * this.wave); i++) this.spawnNext(true);
+    }
+    this.event("wave");
+  }
+  choose(i) {
+    if (this.mode !== "upgrade" || !this.options[i]) return;
+    const pick = this.options[i];
+    this.perks.add(pick.id);
+    if (pick.id === "repair") {
+      this.player.maxHp += 35;
+      this.player.hp = this.player.maxHp;
+    }
+    this.nextWave();
+  }
+  pickEntry(front) {
+    const p = this.player;
+    let best = -Infinity,
+      chosen;
+    for (let i = 0; i < entryPoints.length; i++) {
+      const [x, z] = entryPoints[i],
+        dx = x - p.x,
+        dz = z - p.z,
+        d = Math.hypot(dx, dz);
+      const face = (Math.sin(p.yaw) * dx + Math.cos(p.yaw) * dz) / d;
+      const score =
+        this.rng() * 3.8 + face * (front ? 3.4 : 1.25) - Math.abs(18 - d) * 0.138 - (d < 9 ? 9 : 0);
+      if (score > best) {
+        best = score;
+        chosen = [x, z];
+      }
+    }
+    return chosen;
+  }
+  spawnNext(front = false) {
+    const [x, z] = this.pickEntry(front || this.wave === 1);
+    const t = this.rng();
+    const id =
+      this.wave >= 3 && t < 0.1 ? 3 : this.wave >= 2 && t < 0.22 ? 2 : this.wave >= 2 && t < 0.45 ? 1 : 0;
+    this.spawn(id, x + (this.rng() - 0.5) * 3, z + (this.rng() - 0.5) * 3);
+  }
+  spawn(type, x, z) {
+    const base = types[type],
+      v = this.rng(),
+      size = base.scale * (type === 4 ? 1 : 0.951 + 0.089 * v);
+    const hp = Math.round(base.hp * (1 + 0.074 * (this.wave - 1) + Math.max(0, this.wave - 6) * 0.083));
+    const e = {
+      id: ++this.serial,
+      type,
+      x,
+      z,
+      hp,
+      max: hp,
+      size,
+      radius: 0.309 * size,
+      yaw: Math.atan2(x - this.player.x, z - this.player.z),
+      step: v * TAU,
+      gait: 0.95,
+      speed: base.speed * (0.892 + 0.208 * this.rng()) * (1 + Math.min(0.72, (this.wave - 1) * 0.048)),
+      dead: 0,
+      flinch: 0,
+      strike: 0,
+      glow: 0,
+      frozen: 0,
+      swipe: 0,
+      wind: 0,
+      wait: 0.14,
+      run: 0,
+      vx: 0,
+      vz: 0,
+      route: 0,
+      px: 0,
+      pz: 0,
+      voice: 2 + v * 3,
+      slowed: 0,
+      heavy: type === 2 || type === 4,
+    };
+    resolveWalls(e, e.radius);
+    e.pose = poseOf(e);
+    this.queued--;
+    this.enemies.push(e);
+    return e;
+  }
+  look(dx, dy) {
+    if (this.mode !== "play") return;
+    const p = this.player,
+      scale = 1 / (1 + p.aim * (guns[p.gun].zoom - 1));
+    p.yaw += dx * scale;
+    p.pitch = clamp(p.pitch + dy * scale, -1.22, 1.17);
+    p.sway = clamp(p.sway - dx * 0.048, -0.028, 0.028);
+  }
+  frame() {
+    const p = this.player,
+      t = this.time;
+    const jitter = this.shake * this.shakeAmount;
+    const yaw = p.yaw + p.kickX + jitter * Math.sin(t * 287) * 0.46;
+    const pitch = p.pitch + p.kick + jitter * Math.sin(t * 183);
+    const z = forward(yaw, pitch),
+      rx = rightOf(yaw),
+      ry = cross(z, rx);
+    const roll = p.tilt * 0.016 + jitter * 0.68 * Math.cos(137 * t);
+    const x = unit(offset(rx, ry, roll)),
+      y = cross(z, x);
+    const eye = [
+      p.x,
+      1.59 + p.walk * 0.022 * Math.cos(2 * p.bob) - 0.09 * Math.sin(clamp(p.dash / 0.168) * PI),
+      p.z,
+    ];
+    const fov =
+      1.156 / mix(1, guns[p.gun].zoom, p.aim) +
+      0.044 * (p.frenzy > 0) +
+      0.064 * Math.sin(clamp(p.dash / 0.168) * PI);
+    return {
+      eye,
+      x,
+      y,
+      z,
+      fov,
+      optic: 1 + p.aim * (p.gun === 2 ? 0.62 : 0.11),
+      flash: clamp(p.flash / 0.053),
+      time: t,
+      pitch,
+      yaw,
+    };
+  }
+  reload() {
+    const p = this.player;
+    if (
+      this.mode !== "play" ||
+      p.reload > 0 ||
+      p.equip > 0 ||
+      p.frenzy > 0 ||
+      p.ammo[p.gun] >= this.capacity()
+    )
+      return;
+    p.reload = p.loadTime = guns[p.gun].reload * (this.perks.has("quick") ? 0.8 : 1);
+    this.event("reload", p.gun);
+  }
+  swap(i) {
+    const p = this.player;
+    if (this.mode !== "play" || i === p.gun || !guns[i]) return;
+    p.gun = i;
+    p.equip = 0.235;
+    p.reload = 0;
+    p.aim = 0;
+    p.spread = 0;
+    p.slide = 0;
+    p.flash = 0;
+    p.cd = Math.min(p.cd, 0.24);
+    this.event("swap", i);
+  }
+  dash() {
+    const p = this.player,
+      u = this.input;
+    if (this.mode !== "play" || p.dodgeCd > 0) return;
+    const rot = p.yaw + Math.atan2(u.x, u.z);
+    p.dx = Math.sin(rot);
+    p.dz = Math.cos(rot);
+    p.dash = 0.168;
+    p.dodgeCd = 2.1;
+    p.invul = Math.max(0.26, p.invul);
+    this.event("dash");
+  }
+  pulse() {
+    const p = this.player;
+    if (this.mode !== "play" || p.pulseCd > 0) return;
+    const boosted = this.perks.has("pulse");
+    p.pulseCd = boosted ? 6 : 10;
+    this.shockwave = 0.49;
+    this.pulseX = p.x;
+    this.pulseZ = p.z;
+    this.shakeAmount = Math.max(0.018, this.shakeAmount);
+    this.shots.length = 0;
+    for (const e of this.enemies) {
+      const dist = Math.hypot(e.x - p.x, e.z - p.z);
+      if (e.dead || dist > 9) continue;
+      e.frozen = e.type === 4 ? 0.57 : 2.32;
+      e.wind = 0;
+      e.swipe = 0;
+      this.wound(
+        e,
+        boosted ? 136 : 68,
+        "pulse",
+        point(e.pose.torso, 0, 0.36, 0),
+        unit([e.x - p.x, 0.02, e.z - p.z]),
+        11,
+      );
+    }
+    this.event("pulse");
+  }
+  rage() {
+    const p = this.player;
+    if (this.mode !== "play" || p.frenzy > 0 || p.charge < 100) return;
+    p.charge = 0;
+    p.frenzy = this.perks.has("death") ? 8 : 6;
+    p.reload = 0;
+    p.ammo = guns.map((_, i) => this.capacity(i));
+    p.hp = Math.min(p.maxHp, p.hp + 18);
+    this.event("rage");
+  }
+
+  // Gather the whole trigger pull before applying damage. A shotgun can hit
+  // multiple joints, but it only produces one flinch and damage label per victim.
+  fire() {
+    const p = this.player,
+      w = guns[p.gun],
+      automatic = p.frenzy > 0;
+    if (p.cd > 0 || p.reload > 0 || p.equip > 0 || this.mode !== "play") return;
+    if (!automatic && !p.ammo[p.gun]) {
+      this.reload();
+      return;
+    }
+    const f = this.frame(),
+      a = f.eye;
+    const spread = (w.spread + p.spread + 0.009 * p.walk) * (1 - p.aim * (p.gun === 1 ? 0.34 : 0.79));
+    let aim = f.z;
+    const candidates = [];
+    let assist = 0.084;
+    for (const e of this.enemies)
+      if (!e.dead) {
+        const center = point(e.pose.torso, 0, 0.4, 0);
+        if (sphereEntry(a, aim, center, 1.34 * e.size + 0.17 * Math.hypot(e.x - p.x, e.z - p.z)) === Infinity)
+          continue;
+        const balls = targetsOf(e);
+        candidates.push({ e, balls });
+        if (!this.assist) continue;
+        for (const b of balls.slice(0, 2)) {
+          const dx = sub(b.p, a),
+            dir = unit(dx);
+          const miss = 1 - dot(dir, f.z),
+            bias = Math.sqrt(2 * clamp(miss));
+          if (bias < assist && levelDistance(a, dir) >= Math.hypot(...dx) - b.radius) {
+            assist = bias;
+            aim = unit(offset(f.z, sub(dir, f.z), 0.89));
+          }
+        }
+      }
+    const penetrations = w.pierce + (this.perks.has("ap") ? 1 : 0);
+    const scale = (this.perks.has("ap") ? 1.25 : 1) * (automatic ? 1.26 : 1);
+    const victims = new Map(),
+      barrels = new Set();
+    let connected = false;
+    for (let i = 0; i < w.pellets; i++) {
+      const angle = (i + this.rng() * 0.28) * 2.4;
+      const radius = i === 0 && w.pellets > 1 ? 0 : Math.sqrt(this.rng()) * spread;
+      const ray = unit(offset(offset(aim, f.x, Math.cos(angle) * radius), f.y, Math.sin(angle) * radius));
+      let limit = levelDistance(a, ray),
+        barrel = null,
+        hitHard = true;
+      const direct = [];
+      for (const b of this.barrels)
+        if (b.hp > 0) {
+          const test = Math.min(
+            ...[0.265, 0.592, 0.927].map((y) => sphereEntry(a, ray, [b.x, y, b.z], 0.411)),
+          );
+          if (test < limit) {
+            limit = test;
+            barrel = b;
+          }
+        }
+      for (const { e, balls } of candidates) {
+        let best = limit,
+          selected;
+        for (const b of balls) {
+          const t = sphereEntry(a, ray, b.p, b.radius);
+          if (t < best) {
+            best = t;
+            selected = b;
+          }
+        }
+        if (selected) direct.push({ e, b: selected, t: best });
+      }
+      direct.sort((u, v) => u.t - v.t);
+      for (let j = 0; j < direct.length && j < penetrations; j++) {
+        const { e, b, t } = direct[j];
+        const impact = offset(a, ray, t),
+          head = b.zone === "head";
+        const factor = head ? 2.55 : b.zone === "body" ? 1 : 0.79;
+        const distance = p.gun === 1 ? clamp(1 - (t - 6) * 0.057, 0.25) : 1;
+        const damage = w.damage * factor * scale * distance * 0.86 ** j;
+        const packet = victims.get(e) || { damage: 0, pos: impact, zone: b.zone, side: b.side, ray };
+        packet.damage += damage;
+        if (head || (packet.zone !== "head" && b.zone === "body")) {
+          packet.zone = b.zone;
+          packet.side = b.side;
+          packet.pos = impact;
+        }
+        victims.set(e, packet);
+        if (j + 1 === penetrations) {
+          limit = t;
+          barrel = null;
+          hitHard = false;
+        }
+      }
+      if (barrel) barrels.add(barrel);
+      const end = offset(a, ray, limit);
+      if (i < 4) {
+        if (hitHard && limit < 64) this.spray(end, ray, "hard", i ? 2 : 6);
+        this.tracers.push({
+          a: offset(offset(offset(a, f.x, 0.082 * (1 - p.aim)), f.y, -0.113), f.z, 0.83),
+          end,
+          ttl: 0.052,
+          t: 0.052,
+          gun: p.gun,
+        });
+      }
+    }
+    this.bullets++;
+    this.event("shot", p.gun);
+    let marker = 0,
+      armor = false;
+    for (const [e, info] of victims) {
+      if (e.heavy && info.zone !== "head") armor = true;
+      const dead = this.wound(
+        e,
+        Math.round(info.damage),
+        info.zone,
+        info.pos,
+        info.ray,
+        (p.gun === 1 ? 12 : p.gun === 2 ? 8 : 3.8) * (info.zone === "head" ? 1.2 : 1),
+        info.side,
+      );
+      marker = Math.max(marker, dead ? (info.zone === "head" ? 4 : 3) : info.zone === "head" ? 2 : 1);
+      connected = true;
+    }
+    for (const b of barrels)
+      if (b.hp > 0) {
+        connected = true;
+        this.detonate(b);
+        marker = Math.max(marker, 1);
+      }
+    if (connected) {
+      this.hits++;
+      this.hitTime = 0.155;
+      this.marker = ["", "hit", "crit", "kill", "head"][marker];
+      this.event("hit", marker);
+      if (armor) this.event("armor");
+    } else if (this.rng() > 0.71) this.event("stone");
+    const recoil = w.kick * (p.aim > 0.55 ? 0.62 : 1);
+    p.kick = Math.min(0.126, p.kick + recoil);
+    p.kickX += recoil * (this.rng() - 0.48) * 0.64;
+    p.tilt += 0.27 * (this.rng() - 0.5);
+    p.spread = Math.min(0.038, p.spread + (p.gun === 0 ? 0.0085 : 0.014));
+    p.lastShot = this.clock;
+    p.slide = Math.min(0.95, p.slide + 0.38 * w.impulse);
+    p.flash = 0.051;
+    p.blastAngle = this.cosmetic() * TAU;
+    p.cd = w.rate / (this.perks.has("quick") ? 1.2 : 1) / (automatic ? 1.42 : 1);
+    this.shakeAmount = Math.max(this.shakeAmount, (p.aim > 0.4 ? 0.003 : 0.006) * w.impulse);
+    this.shells.push({ age: 0 });
+    if (!automatic) p.ammo[p.gun]--;
+  }
+  wound(e, amount, zone, where, dir, impulse, side = 0) {
+    if (e.dead) return false;
+    e.hp -= amount;
+    e.strike = side || Math.sign(where[0] - e.x) || 1;
+    e.flinch = zone === "head" ? 0.214 : 0.157;
+    e.glow = 0.09;
+    e.slowed = zone === "leg" ? 1.48 : Math.max(e.slowed, 0.145);
+    const dead = e.hp <= 0,
+      crit = zone === "head";
+    const actual = impulse * (dead ? 1.41 : e.type === 4 ? 0.025 : e.heavy ? 0.22 : 0.72);
+    e.vx += dir[0] * actual;
+    e.vz += dir[2] * actual;
+    if (!e.heavy && impulse >= 7) e.wind = 0;
+    const reaction = zone === "pulse" ? "ice" : e.heavy && !crit && zone !== "blast" ? "hard" : "flesh";
+    this.spray(where, dir, reaction, crit ? 22 : dead ? 13 : 8);
+    if (this.numbers.length < 32)
+      this.numbers.push({ p: [...where], amount, crit, dead, age: 0, bias: this.cosmetic() - 0.5 });
+    if (!dead) return false;
+    e.hp = 0;
+    e.dead = 0.001;
+    e.wind = 0;
+    e.frozen = 0;
+    this.pools.push({ x: e.x + dir[0] * 0.73, z: e.z + dir[2] * 0.73, angle: this.cosmetic() * TAU, t: 10 });
+    if (this.pools.length > 27) this.pools.shift();
+    this.kills++;
+    this.remaining--;
+    this.combo = this.chain > 0 ? this.combo + 1 : 1;
+    this.chain = 2.63;
+    this.bestChain = Math.max(this.bestChain, this.combo);
+    this.lastHead = crit;
+    this.lastBonus = Math.round(
+      types[e.type].reward * (crit ? 1.6 : 1) * Math.min(3, 1 + 0.1 * (this.combo - 1)),
+    );
+    this.score += this.lastBonus;
+    this.streakTime = 0.88;
+    if (crit) {
+      this.heads++;
+      this.critical = 0.39;
+    }
+    if (crit || e.type === 4) this.freeze = Math.max(this.freeze, e.type === 4 ? 0.19 : 0.048);
+    const p = this.player;
+    if (!p.frenzy) p.charge = Math.min(100, p.charge + (crit ? 13 : 8) * (this.perks.has("death") ? 1.6 : 1));
+    if (this.perks.has("leech")) p.hp = Math.min(p.maxHp, p.hp + 3);
+    if (this.perks.has("cap"))
+      p.ammo[p.gun] = Math.min(p.ammo[p.gun] + 1, this.capacity() + (p.frenzy ? 0 : 1));
+    if (this.kills % 9 === 0 || e.type === 4) this.pickups.push({ x: e.x, z: e.z, t: 18 });
+    if (this.combo % 5 === 0) this.event("chain", this.combo);
+    if (crit && this.perks.has("shards")) {
+      this.spray(where, dir, "blast", 15);
+      this.splash(e.x, e.z, 3, 78);
+    }
+    if (e.type === 4) this.event("boom");
+    return true;
+  }
+  splash(x, z, r, power) {
+    for (const e of this.enemies)
+      if (!e.dead) {
+        const dx = e.x - x,
+          dz = e.z - z,
+          d = Math.hypot(dx, dz);
+        if (d < r)
+          this.wound(
+            e,
+            Math.round(power * (1 - (0.57 * d) / r)),
+            "blast",
+            point(e.pose.torso, 0, 0.28, 0),
+            unit([dx, 0.1, dz]),
+            13,
+          );
+      }
+  }
+  detonate(b) {
+    b.hp = 0;
+    this.splash(b.x, b.z, 6.4, 320);
+    this.spray([b.x, 0.85, b.z], [0, 1, 0], "blast", 54);
+    this.particles.push({
+      kind: "fireball",
+      pos: [b.x, 1.16, b.z],
+      vel: [0, 1, 0],
+      size: 6.7,
+      life: 0.44,
+      t: 0.44,
+    });
+    this.shakeAmount = Math.max(this.shakeAmount, 0.031);
+    this.freeze = Math.max(this.freeze, 0.063);
+    this.event("boom");
+  }
+  spray(point, v, kind, count) {
+    const rand = this.cosmetic;
+    const hard = kind === "hard",
+      large = kind === "blast";
+    for (let i = 0; i < count && this.particles.length < 460; i++) {
+      const ttl = (large ? 0.62 : 0.21) * (0.6 + rand());
+      const speed = (large ? 11 : hard ? 7 : 3.5) * (0.3 + rand());
+      const pos = offset(point, v, -0.049);
+      const vel = [
+        (rand() - 0.5) * speed - v[0],
+        (rand() - 0.3) * speed + (large ? 2.6 : 0),
+        (rand() - 0.5) * speed - v[2],
+      ];
+      const size = (large ? 0.082 : hard ? 0.031 : 0.052) * (0.42 + rand());
+      this.particles.push({ kind, pos, vel, size, t: ttl, life: ttl });
+    }
+    if (this.particles.length < 465)
+      this.particles.push({
+        kind: large ? "dust" : hard ? "powder" : kind === "ice" ? "frost" : "red",
+        pos: offset(point, v, -0.15),
+        vel: [0, 0.98, 0],
+        size: large ? 4.1 : hard ? 0.52 : 0.77,
+        life: large ? 1.24 : 0.27,
+        t: large ? 1.24 : 0.27,
+      });
+  }
+  damage(amount, x, z) {
+    const p = this.player;
+    if (p.invul > 0 || p.hp <= 0) return;
+    p.hp = Math.max(0, p.hp - amount);
+    p.hurt = 0.46;
+    p.invul = 0.43;
+    p.hurtAngle = Math.atan2(x - p.x, z - p.z);
+    this.shakeAmount = Math.max(this.shakeAmount, 0.019);
+    this.event("hurt");
+    if (p.hp === 0) this.finish(false);
+  }
+  finish(win) {
+    if (this.mode !== "play") return;
+    this.mode = win ? "won" : "dead";
+    this.input = freshInput();
+    this.event(this.mode);
+  }
+  movePlayer(dt) {
+    const p = this.player,
+      u = this.input;
+    const previous = p.reload;
+    for (const t of ["cd", "pulseCd", "dodgeCd", "equip", "invul", "hurt", "frenzy", "reload", "flash"])
+      p[t] = Math.max(0, p[t] - dt);
+    for (const [key, speed] of [
+      ["spread", 4],
+      ["sway", 13],
+      ["kick", 12.7],
+      ["kickX", 13],
+      ["slide", 17.6],
+    ])
+      p[key] *= Math.exp(-speed * dt);
+    this.shakeAmount *= Math.exp(-22 * dt);
+    const dir = Math.max(1, Math.hypot(u.x, u.z));
+    p.aim = damp(p.aim, u.ads && !p.reload && !p.equip && !p.dash ? 1 : 0, 17, dt);
+    const move = clamp(Math.hypot(u.x, u.z));
+    p.walk = damp(p.walk, move, 12, dt);
+    p.bob += dt * p.walk * (u.sprint ? 11.7 : 9.23);
+    p.tilt = damp(p.tilt, -u.x * 0.72, 12, dt);
+    const speed = (u.sprint && !u.ads && !u.fire ? 7.5 : 5.3) * (1 - p.aim * 0.39);
+    const dodge = Math.min(dt, p.dash),
+      remain = dt - dodge,
+      c = Math.cos(p.yaw),
+      s = Math.sin(p.yaw);
+    p.x += p.dx * dodge * 22.8 + ((u.x * c + u.z * s) * speed * remain) / dir;
+    p.z += p.dz * dodge * 22.8 + ((u.z * c - u.x * s) * speed * remain) / dir;
+    p.dash -= dodge;
+    resolveWalls(p, 0.326);
+    if (previous > 0) {
+      if (previous > p.loadTime * 0.43 && p.reload <= p.loadTime * 0.43) this.event("insert");
+      if (previous > 0.21 && p.reload <= 0.21) this.event("bolt");
+      if (!p.reload) p.ammo[p.gun] = this.capacity();
+    }
+    if (u.fire || u.pull) {
+      this.fire();
+      if (!p.equip) u.pull = false;
+    }
+    if (p.ammo[p.gun] <= 0 && !p.cd) this.reload();
+  }
+  moveEnemy(e, p, dt) {
+    const kind = types[e.type],
+      boss = e.type === 4;
+    if (e.dead) e.dead += dt;
+    for (const name of ["flinch", "glow", "swipe", "slowed", "frozen", "wait", "voice"])
+      e[name] = Math.max(e[name] - dt, 0);
+    e.x += e.vx * dt;
+    e.z += e.vz * dt;
+    const drag = Math.exp(-(e.dead ? 7.8 : 12) * dt);
+    e.vx *= drag;
+    e.vz *= drag;
+    if (e.dead || e.frozen > 0) {
+      resolveWalls(e, e.radius);
+      return;
+    }
+    const dx = p.x - e.x,
+      dz = p.z - e.z,
+      d = Math.max(0.01, Math.hypot(dx, dz));
+    const face = Math.atan2(-dx, -dz),
+      range = boss ? 3.49 : e.type === 3 ? 13 : 1.16 * e.size;
+    const blocked =
+      d < range + 0.42 && objects.some((o) => blockDistance([e.x, 0.8, e.z], [dx, 0, dz], o, 0.01) < 1);
+    const targetInRange = d < range && !blocked;
+    if (e.voice === 0 && d < 6) {
+      e.voice = 3.8 + this.cosmetic() * 3;
+      this.event("snarl", clamp(Math.sin(face + PI - p.yaw), -1, 1));
+    }
+    if (e.wind > 0) {
+      e.wind = Math.max(0, e.wind - dt);
+      if (e.wind === 0) {
+        e.swipe = 0.319;
+        e.wait = boss ? 1.25 : e.type === 3 ? 2.73 : 0.77;
+        if (e.type === 3) {
+          const pos = point(e.pose.torso, 0, 0.52, -0.21);
+          const dir = unit([dx, 1.4 - pos[1], dz]);
+          this.shots.push({ pos, vel: dir.map((n) => n * 6.67), t: 3.5 });
+          this.event("spit");
+        } else {
+          const reach = boss ? 4.76 : range + 0.316;
+          if (d < reach && !objects.some((o) => blockDistance([e.x, 0.8, e.z], [dx, 0, dz], o) < 1))
+            this.damage(kind.damage, e.x, e.z);
+          if (boss) {
+            this.shakeAmount = Math.max(0.022, this.shakeAmount);
+            this.event("boom");
+            this.spray([e.x, 0.27, e.z], [0, 1, 0], "blast", 22);
+          }
+        }
+      }
+    } else if (targetInRange && e.wait === 0) {
+      e.wind = kind.wind;
+    }
+    const walk = !e.wind && (!targetInRange || d > range * 0.82);
+    e.gait = damp(e.gait, walk ? 1 : 0, 9, dt);
+    if (walk) {
+      e.route -= dt;
+      if (e.route <= 0) {
+        const way = this.routes.toward(e, p);
+        e.px = e.x + way[0];
+        e.pz = e.z + way[1];
+        e.route = 0.103 + (0.06 * (e.id % 4)) / 3;
+      }
+      const heading = Math.atan2(e.px - e.x, e.pz - e.z);
+      const rage = boss && e.hp < e.max * 0.46 ? 1.54 : 1;
+      const speed = e.speed * (e.slowed ? 0.52 : 1) * rage;
+      e.x += Math.sin(heading) * speed * dt;
+      e.z += Math.cos(heading) * speed * dt;
+      e.step += (speed * 3.17 + 0.69) * dt;
+      e.yaw += deltaAngle(heading + PI, e.yaw) * clamp(dt * 10);
+    } else {
+      e.step += dt;
+      e.yaw += deltaAngle(face, e.yaw) * clamp(dt * 13);
+    }
+    const safe = 0.394 + e.radius;
+    if (d < safe) {
+      e.x -= (dx * (safe - d)) / d;
+      e.z -= (dz * (safe - d)) / d;
+    }
+    resolveWalls(e, e.radius);
+  }
+  updateEnemies(dt) {
+    const p = this.player;
+    this.pathTimer -= dt;
+    if (this.pathTimer <= 0) {
+      this.pathTimer = 0.29;
+      this.routes.fill(p.x, p.z);
+    }
+    this.spawnIn -= dt;
+    if (this.spawnIn <= 0 && this.queued > 0) {
+      const count = Math.min(this.queued, 3 + Math.floor(this.wave * 0.81));
+      for (let i = 0; i < count; i++) this.spawnNext(this.wave === 1);
+      this.spawnIn = Math.max(0.94, 2.06 - this.wave * 0.133);
+    }
+    for (const e of this.enemies) this.moveEnemy(e, p, dt);
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (!a.dead)
+        for (let j = i + 1; j < this.enemies.length; j++) {
+          const b = this.enemies[j];
+          if (b.dead) continue;
+          const r = a.radius + b.radius,
+            dx = a.x - b.x,
+            dz = a.z - b.z;
+          const v = dx * dx + dz * dz;
+          if (v >= r * r) continue;
+          const d = Math.sqrt(v) || 0.001,
+            over = ((r - d) * 0.46) / d;
+          const x = v === 0 ? 0.07 : dx * over,
+            z = dz * over;
+          a.x += x;
+          a.z += z;
+          b.x -= x;
+          b.z -= z;
+        }
+      resolveWalls(a, a.radius);
+      a.pose = poseOf(a);
+    }
+    this.enemies = this.enemies.filter((e) => e.dead < 2.36);
+    for (const b of this.shots) {
+      const d = offset(b.pos, b.vel, dt);
+      if (objects.some((o) => blockDistance(b.pos, b.vel, o) < dt) || d[1] < 0) b.t = 0;
+      else if (Math.hypot(d[0] - p.x, d[2] - p.z) < 0.44) {
+        this.damage(types[3].damage, d[0], d[2]);
+        b.t = 0;
+      }
+      b.pos = d;
+      b.t -= dt;
+    }
+    this.shots = this.shots.filter((b) => b.t > 0);
+  }
+  updateEffects(dt) {
+    for (const shell of this.shells) shell.age += dt;
+    this.shells = this.shells.filter((s) => s.age < 0.37);
+    for (const t of this.tracers) t.t -= dt;
+    this.tracers = this.tracers.filter((s) => s.t > 0);
+    for (const n of this.numbers) n.age += dt;
+    this.numbers = this.numbers.filter((n) => n.age < 0.64);
+    for (const s of this.particles) {
+      s.t -= dt;
+      if (["hard", "blast", "ice", "flesh"].includes(s.kind)) s.vel[1] -= 10.83 * dt;
+      for (let j = 0; j < 3; j++) s.pos[j] += s.vel[j] * dt;
+    }
+    this.particles = this.particles.filter((b) => b.t > 0 && b.pos[1] > -0.1);
+    for (const t of this.pools) t.t -= dt;
+    this.pools = this.pools.filter((s) => s.t > 0);
+    const p = this.player;
+    for (const d of this.pickups) {
+      d.t -= dt;
+      const dist = Math.hypot(p.x - d.x, p.z - d.z);
+      if (dist < 3.6 && p.hp < p.maxHp && p.hp > 0) {
+        d.x = damp(d.x, p.x, 6, dt);
+        d.z = damp(d.z, p.z, 6, dt);
+        if (dist < 0.77) {
+          p.hp = Math.min(p.maxHp, p.hp + 22);
+          d.t = 0;
+          this.rewardTimer = 0.83;
+          this.event("heal");
+        }
+      }
+    }
+    this.pickups = this.pickups.filter((b) => b.t > 0);
+  }
+  step(dt) {
+    if (this.mode !== "play") return;
+    this.clock += dt;
+    this.time += dt;
+    for (const name of [
+      "intro",
+      "freeze",
+      "hitTime",
+      "critical",
+      "streakTime",
+      "shockwave",
+      "chain",
+      "rewardTimer",
+    ])
+      this[name] = Math.max(0, this[name] - dt);
+    if (this.chain === 0) this.combo = 0;
+    this.movePlayer(dt);
+    // A kill impulse slows enemies briefly, without delaying aiming or controls.
+    this.updateEnemies(dt * (this.freeze > 0 ? 0.13 : this.player.frenzy ? 0.69 : 1));
+    this.updateEffects(dt);
+    if (this.mode !== "play" || this.remaining > 0) return;
+    if (this.clearTime < 0) this.clearTime = 1.15;
+    this.clearTime -= dt;
+    if (this.clearTime <= 0) {
+      if (this.wave === 5 && !this.endless) {
+        this.finish(true);
+        return;
+      }
+      const bag = upgrades.filter((k) => !this.perks.has(k.id) || k.id === "repair");
+      this.options = [];
+      for (let i = 0; i < 3 && bag.length; i++)
+        this.options.push(bag.splice(Math.floor(this.rng() * bag.length), 1)[0]);
+      this.mode = "upgrade";
+      this.input = freshInput();
+      this.event("upgrade");
+    }
+  }
+}

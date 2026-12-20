@@ -8,6 +8,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
 GAME = "Frostfire-Save.html"
+SIEGE = "Frostfire-3D.html"
 ASSETS = re.compile(r'<link rel="stylesheet" href="([^"]+)"\s*/?>|<script src="([^"]+)"></script>')
 
 
@@ -30,10 +31,27 @@ def build():
     return ASSETS.sub(inline, page).encode("utf-8")
 
 
-def package(destination, html):
+def build_siege():
+    # Keep the 2D bundle byte-for-byte independent of the WebGL runtime.
+    root = ROOT / "siege"
+
+    def resource(match):
+        name = match[1] or match[2]
+        tag = "style" if name.endswith(".css") else "script"
+        return f"<{tag}>" + (root / name).read_text(encoding="utf-8") + f"</{tag}>"
+
+    def artwork(match):
+        data = b64encode((root / match[1]).read_bytes()).decode("ascii")
+        return '"data:image/webp;base64,' + data + '"'
+
+    page = ASSETS.sub(resource, (root / "index.html").read_text(encoding="utf-8"))
+    return re.sub(r'"(art/[a-z]+\.webp)"', artwork, page).encode("utf-8")
+
+
+def package(destination, html, siege):
     # Explicit allowlist, constant ZIP metadata. Never walk the working tree
     # or copy local saves, tests, environment files or browser profiles.
-    files = {GAME: html}
+    files = {GAME: html, SIEGE: siege}
     for name in (".dockerignore", "compose.yaml", "compose.https.yaml", "server/Dockerfile",
                  "arena-core.js", "save-format.js", "loot.js", "raid-rules.js",
                  "server/arena.mjs", "server/raid.mjs", "server/raid-saves.mjs", "server/main.mjs",
@@ -60,16 +78,20 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("html", nargs="?", default=GAME, type=Path)
     parser.add_argument("--server-zip", type=Path)
+    parser.add_argument("--siege", type=Path, help="Standalone 3D game (defaults beside the main HTML)")
     parser.add_argument("--vps-installer", type=Path, help="Linux first-install script with the ZIP embedded")
     args = parser.parse_args()
     if args.vps_installer and not args.server_zip:
         parser.error("--vps-installer requires --server-zip")
-    paths = [p.resolve() for p in (args.html, args.server_zip, args.vps_installer) if p]
+    siege_target = args.siege or args.html.with_name(SIEGE)
+    paths = [p.resolve() for p in (args.html, args.server_zip, args.vps_installer, siege_target) if p]
     if len(set(paths)) != len(paths):
         parser.error("HTML, ZIP and installer paths must differ")
     output = build()
+    siege = build_siege()
     args.html.write_bytes(output)
+    siege_target.write_bytes(siege)
     if args.server_zip:
-        package(args.server_zip, output)
+        package(args.server_zip, output, siege)
     if args.vps_installer:
         installer(args.vps_installer, args.server_zip)

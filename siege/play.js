@@ -1,0 +1,172 @@
+const stepTime = 1 / 120;
+function simulate(seconds) {
+  if (action.mode !== "play") return;
+  stepDebt += seconds;
+  while (stepDebt >= stepTime - 1e-9 && action.mode === "play") {
+    movement(stepTime);
+    action.step(stepTime);
+    stepDebt -= stepTime;
+  }
+  audioFX.tick(seconds, action.player);
+}
+function renderFrame() {
+  if (!scene || !innerWidth || !innerHeight) return;
+  if (!aspectCache) {
+    scene.r.resize(innerWidth, innerHeight, scale);
+    aspectCache = scene.r.aspect;
+  }
+  const frame = scene.draw(action, config.quality !== "low" && scale > 0.68);
+  if (action.mode === "play") updateHUD(action, frame);
+}
+function animate(t) {
+  frameRequest = 0;
+  if (action.mode !== "play" || manual) return;
+  const delta = prevTick ? Math.max(0, (t - prevTick) / 1000) : 0;
+  prevTick = t;
+  if (config.quality === "auto" && t - transition > 1200 && delta > 0 && delta < 0.25) {
+    perfSpan += delta;
+    perfSamples++;
+    if (perfSpan > 1.7) {
+      const speed = perfSamples / perfSpan;
+      const before = scale;
+      if (speed < 43) scale = Math.max(0.55, scale - 0.11);
+      else if (speed >= 57) scale = Math.min(touchMode ? 0.87 : 1, scale + 0.045);
+      if (scale !== before) aspectCache = 0;
+      perfSpan = 0;
+      perfSamples = 0;
+    }
+  }
+  simulate(Math.min(0.115, delta));
+  renderFrame();
+  runLoop();
+}
+function runLoop() {
+  if (!frameRequest && action.mode === "play" && !manual) frameRequest = requestAnimationFrame(animate);
+}
+// Deterministic frame stepping for replay tools. Return to real time with null.
+window.advanceTime = (ms) => {
+  if (ms === null) {
+    manual = false;
+    prevTick = 0;
+    runLoop();
+    return;
+  }
+  if (!Number.isFinite(ms) || ms < 0) return;
+  manual = true;
+  simulate(Math.min(60, ms / 1000));
+  if (action.mode !== "title") renderFrame();
+};
+const round2 = (n) => Math.round(n * 100) / 100;
+window.render_game_to_text = () => {
+  const g = action,
+    p = g.player,
+    v = g.frame();
+  return JSON.stringify({
+    mode: g.mode,
+    ready: !!scene,
+    map: "北区检查站 07",
+    axis: "metres. +X east, +Z north, Y up. yaw 0 north, positive right. pitch positive up; radians",
+    wave: g.wave,
+    limit: g.endless ? null : 5,
+    remaining: g.remaining,
+    queued: g.queued,
+    score: g.score,
+    kills: g.kills,
+    headshots: g.heads,
+    streak: g.combo,
+    bestChain: g.bestChain,
+    time: round2(g.clock),
+    player: {
+      x: round2(p.x),
+      z: round2(p.z),
+      eye: v.eye.map(round2),
+      yaw: round2(v.yaw),
+      pitch: round2(v.pitch),
+      hp: p.hp,
+      max: p.maxHp,
+      gun: guns[p.gun].model,
+      ammo: p.ammo,
+      mag: g.capacity(),
+      aim: round2(p.aim),
+      reload: round2(p.reload),
+      dash: round2(p.dodgeCd),
+      pulse: round2(p.pulseCd),
+      charge: p.charge,
+      rage: round2(p.frenzy),
+      equip: round2(p.equip),
+      firing: g.input.fire,
+      shots: g.bullets,
+      hits: g.hits,
+      kick: round2(p.kick),
+      flash: round2(p.flash),
+    },
+    locked: captured(),
+    touch: touchMode,
+    muted: config.silence,
+    quality: config.quality,
+    scale: round2(scale),
+    enemies: g.enemies
+      .filter((e) => !e.dead)
+      .map((e) => ({
+        id: e.id,
+        kind: types[e.type].name,
+        x: round2(e.x),
+        z: round2(e.z),
+        head: point(e.pose.head, 0, 0.027, -0.014).map(round2),
+        hp: e.hp,
+        attack: round2(e.wind),
+        ice: round2(e.frozen),
+      })),
+    projectiles: g.shots.map((s) => s.pos.map(round2)),
+    heals: g.pickups.map((s) => [round2(s.x), round2(s.z)]),
+    barrels: g.barrels.filter((b) => b.hp > 0).map((b) => [b.x, b.z]),
+    bounds: [borderX, borderZ],
+    obstacles: objects.map((o) => [o.type, o.x, o.z, o.w, o.d, o.h]),
+    effects: {
+      marker: g.hitTime > 0 ? g.marker : null,
+      hitStop: g.freeze > 0,
+      particles: g.particles.length,
+      shells: g.shells.length,
+      dead: g.enemies.filter((e) => e.dead).length,
+    },
+    options: g.mode === "upgrade" ? g.options.map((k) => k.name) : [],
+    perks: Array.from(g.perks),
+  });
+};
+async function init() {
+  el("start").disabled = true;
+  try {
+    const images = [el("materials"), el("actors")];
+    await Promise.all(images.map((im) => im.decode()));
+    scene = sceneRenderer(canvas, images);
+    renderFrame();
+    el("start").disabled = false;
+    show("notice", false);
+  } catch (error) {
+    scene = null;
+    show("notice", true);
+    label(
+      el("notice"),
+      error.message === "WebGL 2"
+        ? "需要 WebGL 2，请开启浏览器图形加速后重试。"
+        : "场景加载失败，请刷新页面或重新下载完整文件。",
+    );
+    if (error.message !== "WebGL 2") console.error(error);
+  }
+}
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  pauseGame();
+  scene = null;
+  el("start").disabled = true;
+  el("resume").disabled = true;
+  label(el("pausedStats"), "正在恢复图形设备…");
+});
+canvas.addEventListener("webglcontextrestored", async () => {
+  aspectCache = 0;
+  await init();
+  el("resume").disabled = !scene;
+  if (scene) label(el("pausedStats"), "画面已恢复，可以继续行动。");
+});
+bind();
+init();

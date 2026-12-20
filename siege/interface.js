@@ -1,0 +1,318 @@
+const el = (id) => document.getElementById(id);
+const icons = {
+  mute: "M3 8h4l5-4v16l-5-4H3zM16 9l6 6m-6 0 6-6",
+  audio: "M3 8h4l5-4v16l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14",
+  settings:
+    "M10 2h4l.8 2.8 2 .9 2.6-1.1 2 3.6-2.1 2v3.6l2.1 2-2 3.6-2.6-1.1-2 .9L14 22h-4l-.8-2.8-2-.9-2.6 1.1-2-3.6 2.1-2v-3.6l-2.1-2 2-3.6 2.6 1.1 2-.9zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
+  expand: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  shield: "M12 2 3.8 5v6.3q0 6.3 8.2 10.7 8.2-4.4 8.2-10.7V5zM8.3 11.7l2.6 2.6 5.1-5.1",
+  infinite: "M12 12C8 5 2 5 2 12s6 7 10 0 10-7 10 0-6 7-10 0Z",
+  go: "m5 5 7 7-7 7M13 5l7 7-7 7",
+  swap: "M3 8h17l-4-4M21 16H4l4 4",
+  keyboard: "M2 5h20v14H2ZM5 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h3m-9 3h8",
+  trophy: "M6 3h12v5q0 8-6 8T6 8ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 4v5m-5 0h10",
+  pause: "M8 5v14M16 5v14",
+  close: "M5 5l14 14M19 5 5 19",
+  skull:
+    "M8 21v-4l-4-2V9a8 7 0 0 1 16 0v6l-4 2v4zm3-2v2m2-2v2M7 10l3 1.5-1 2-2-1zm10 0-3 1.5 1 2 2-1zm-5 4v1",
+  plus: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+  dash: "M2 8h6M1 12h4m-2 4h6m-3-3 7-10-1 8h6l-9 10 2-8zm10-7h5m-4 12h5",
+  pulse: "M3 12h4l3-7 4 14 3-7h4M6 4a10 10 0 0 0 0 16M18 4a10 10 0 0 1 0 16",
+  fire: "M10 2c1 5-6 7-6 13a8 7 0 1 0 16-1q0-4-3-6l-1 4q-1-7-6-10Zm2 12q-5 6 0 8 5-2 0-8Z",
+  aim: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m9-11v6m0 10v6M1 12h6m10 0h6m-11 0h.1",
+  cross:
+    "M12 2v6m0 8v6M2 12h6m8 0h6M5 8a8 8 0 0 1 3-3m8 0a8 8 0 0 1 3 3m0 8a8 8 0 0 1-3 3m-8 0a8 8 0 0 1-3-3",
+  reload: "M4 7a9 9 0 1 1-.4 9M4 2v6h6",
+  bolt: "M14 2 4 14h7l-1 8 10-13h-7z",
+  heart: "M12 21 3.8 13c-6-6 2-15 8.2-7 6.2-8 14.2 1 8.2 7Z",
+  ammo: "M4 21h6V8L7 3 4 8zm10 0h6V8l-3-5-3 5zM4 10h6m4 0h6M4 18h6m4 0h6",
+  pierce: "M9 4v5m0 6v5m6-16v5m0 6v5M2 12h20l-4-4m0 8 4-4",
+};
+function icon(k) {
+  return (
+    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="' +
+    (k === "pause" ? 3.4 : 1.85) +
+    '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    icons[k] +
+    '"/></svg>'
+  );
+}
+function weaponIcon(i) {
+  const path = [
+    "M2 12h19l5-4h12V4h8l3 4h24l3 2h9v-3h2v4h14v3H87v2H53l3 10-8 2-4-10h-8l-3 9h-6l2-11h-8L4 23H2Zm37 4-1 4h5l-1-4ZM58 11v2h5v-2Zm8 0v2h5v-2Z",
+    "m2 18 22-8h11l4-3h5v2h48V6h3v3h7v4H89v4H73v2H53v-2H39l-5 5h-6l-5-6-17 9H2Zm25-2 2 4h5l2-4Z",
+    "M1 13h29v-2h7V8h-8V3h9l1 1h5V2h6v2h8l5-2v7h-8l-4-1h-4v3h22v2h26v-1h8v5h-8v-1H68v2h-6l6 9h-3l-7-9h-7v8h-9v-7h-8l-2 7h-7l2-10h-6L4 24H1Zm35 3v3h4v-3Z",
+  ][i];
+  return (
+    '<svg viewBox="0 0 104 30" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="' +
+    path +
+    '"/></svg>'
+  );
+}
+document.querySelectorAll("[data-icon]").forEach((node) => (node.innerHTML = icon(node.dataset.icon)));
+const touchMode = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 1;
+document.body.classList.toggle("touch", touchMode);
+const settingKey = "frostfire.zone07.v1";
+const config = {
+  volume: 65,
+  shake: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 72,
+  sensitivity: 100,
+  quality: "auto",
+  digits: true,
+  assist: touchMode,
+  silence: false,
+  gun: 0,
+  endless: false,
+  best: 0,
+  record: 0,
+};
+try {
+  const previous = JSON.parse(localStorage.getItem(settingKey) || "{}");
+  for (const k in config) if (typeof config[k] === typeof previous[k]) config[k] = previous[k];
+} catch {}
+if (!Number.isInteger(config.gun) || !guns[config.gun]) config.gun = 0;
+for (const k of ["shake", "volume", "sensitivity", "record", "best"])
+  config[k] = clamp(
+    config[k],
+    k === "sensitivity" ? 30 : 0,
+    k === "sensitivity" ? 220 : k === "record" || k === "best" ? 999999999 : 100,
+  );
+if (!["auto", "high", "low"].includes(config.quality)) config.quality = "auto";
+const persist = () => {
+  try {
+    localStorage.setItem(settingKey, JSON.stringify(config));
+  } catch {}
+};
+const num = (v, count = 2) => String(v).padStart(count, "0");
+const elapsed = (seconds) => num(Math.floor(seconds / 60)) + ":" + num(Math.floor(seconds % 60));
+const show = (id, ok) => {
+  const n = el(id);
+  if (n.hidden === !!ok) n.hidden = !ok;
+};
+function label(target, text) {
+  if (target.textContent !== String(text)) target.textContent = text;
+}
+function setMode(mode) {
+  document.body.dataset.screen = mode;
+  for (const [key, id] of [
+    ["play", "hud"],
+    ["paused", "break"],
+    ["upgrade", "supply"],
+  ])
+    show(id, mode === key);
+  show("result", mode === "won" || mode === "dead");
+}
+function homeInfo() {
+  const w = guns[config.gun],
+    end = config.endless;
+  el("gunOutline").innerHTML = weaponIcon(config.gun);
+  label(el("loadName"), w.model);
+  el("armory").setAttribute("aria-label", "当前武器 " + w.name + "，更换武器");
+  el("survive").setAttribute("aria-pressed", String(!end));
+  el("endless").setAttribute("aria-pressed", String(end));
+  label(el("brief"), end ? "感染者不断涌入，尽可能长久地生存。" : "守住北区检查站，挺过 5 波感染者的围攻。");
+  const score = end ? config.record : config.best;
+  label(el("recordValue"), score ? score.toLocaleString("zh-CN") : "—");
+}
+function openDialog(id, title, en) {
+  const m = el("modal");
+  m.className = id === "selectGun" ? "load" : "";
+  for (const k of ["controls", "preferences", "selectGun"]) show(k, k === id);
+  label(el("modalTitle"), title);
+  el("modalSub").innerHTML = "<i></i>" + en;
+  if (!m.open) m.showModal();
+  m.querySelector(".panel").scrollTop = 0;
+  el("close").focus({ preventScroll: true });
+}
+function showSupply(g) {
+  label(el("supplyTitle"), "第 " + g.wave + " 波肃清");
+  el("cards").replaceChildren(
+    ...g.options.map((opt, i) => {
+      const b = document.createElement("button");
+      b.innerHTML =
+        icon(opt.icon) + "<kbd>" + (i + 1) + "</kbd><b>" + opt.name + "</b><small>" + opt.desc + "</small>";
+      b.onclick = () => acceptSupply(i);
+      return b;
+    }),
+  );
+}
+function showResults(g) {
+  const key = g.endless ? "record" : "best";
+  const best = g.score > config[key];
+  if (best) {
+    config[key] = g.score;
+    persist();
+  }
+  label(el("verdict"), g.mode === "won" ? "封锁解除" : "防线失守");
+  label(
+    el("report"),
+    (best ? "新纪录　" : "") +
+      "第 " +
+      g.wave +
+      " 波　 · 　" +
+      elapsed(g.clock) +
+      "　 · 　得分 " +
+      g.score.toLocaleString("zh-CN"),
+  );
+  el("stats").innerHTML = [
+    ["击杀", g.kills],
+    ["爆头", g.heads],
+    ["最高连杀", g.bestChain],
+  ]
+    .map(([k, v]) => "<span>" + k + "<b>" + v + "</b></span>")
+    .join("");
+}
+function sizePool(root, n, tag) {
+  while (root.childElementCount < n) root.append(document.createElement(tag));
+  for (let i = n; i < root.childElementCount; i++) root.children[i].hidden = true;
+}
+function drawRadar(g, frame) {
+  const p = g.player,
+    cy = Math.cos(frame.yaw),
+    sy = Math.sin(frame.yaw),
+    box = el("dots");
+  sizePool(box, g.enemies.length + g.pickups.length, "i");
+  let i = 0;
+  function dotAt(x, z, kind) {
+    const d = Math.max(17, Math.hypot(x, z));
+    const s = box.children[i++];
+    s.hidden = false;
+    s.className = kind;
+    s.style.left = 50 + (45 * (x * cy - z * sy)) / d + "%";
+    s.style.top = 50 - (45 * (x * sy + z * cy)) / d + "%";
+  }
+  for (const e of g.enemies)
+    if (!e.dead)
+      dotAt(
+        e.x - p.x,
+        e.z - p.z,
+        e.type === 4 ? "elite" : Math.hypot(e.x - p.x, e.z - p.z) < 4 ? "close" : "",
+      );
+  for (const b of g.pickups) dotAt(b.x - p.x, b.z - p.z, "heal");
+  for (; i < box.childElementCount; i++) box.children[i].hidden = true;
+}
+function drawLabels(g, frame) {
+  const box = el("labels"),
+    lens = innerHeight / 2 / Math.tan(frame.fov * 0.5);
+  sizePool(box, config.digits ? g.numbers.length : 0, "i");
+  if (!config.digits) return;
+  const occupied = [];
+  // Reserve the nearest position for the latest hit. Lift older values
+  // clear of nearby hits so fast bursts and piercing shots stay legible.
+  for (let i = g.numbers.length - 1; i >= 0; i--) {
+    const n = g.numbers[i];
+    const a = sub(n.p, frame.eye),
+      z = dot(a, frame.z),
+      node = box.children[i];
+    node.hidden = z < 0.28;
+    if (node.hidden) continue;
+    const x =
+      innerWidth * 0.5 + (lens * dot(a, frame.x)) / z + Math.sign(n.bias) * (22 + n.age * 51) + n.bias * 23;
+    const anchor = innerHeight * 0.5 - (lens * dot(a, frame.y)) / z - 22 - 66 * n.age;
+    let y = anchor;
+    for (let j = 0; j < 4; j++) {
+      const conflict = occupied.find((value) => Math.abs(x - value.x) < 52 && Math.abs(y - value.y) < 28);
+      if (!conflict) break;
+      y = conflict.y - 28;
+    }
+    if (
+      y < anchor - 100 ||
+      occupied.some((value) => Math.abs(x - value.x) < 52 && Math.abs(y - value.y) < 28)
+    ) {
+      node.hidden = true;
+      continue;
+    }
+    occupied.push({ x, y });
+    node.style.transform =
+      "translate(" +
+      x +
+      "px," +
+      y +
+      "px) translate(-50%,-50%) scale(" +
+      (1 + 0.4 * Math.exp(-n.age * 11)) +
+      ")";
+    node.className = n.crit ? "crit" : "";
+    node.style.opacity = clamp((0.64 - n.age) * 3.1);
+    label(node, n.amount);
+  }
+}
+let lastGun = -1,
+  lastRadar = -1;
+function updateHUD(g, view) {
+  const p = g.player;
+  const line = (id, x) => (el(id).style.transform = "scaleX(" + clamp(x) + ")");
+  label(el("waveNo"), "第 " + num(g.wave) + (g.endless ? "" : " / 05") + " 波");
+  label(el("remain"), "剩余 " + num(g.remaining));
+  line("progress", g.remaining / g.waveTotal);
+  label(el("score"), num(g.score, 6));
+  label(el("hp"), p.hp);
+  label(el("maxLife"), "/ " + p.maxHp);
+  el("life").classList.toggle("danger", p.hp < 0.32 * p.maxHp);
+  line("health", p.hp / p.maxHp);
+  show("boss", g.boss?.hp > 0);
+  if (g.boss?.hp > 0) {
+    line("bossLife", g.boss.hp / g.boss.max);
+    label(el("bossState"), g.boss.wind > 0 ? "重击预警" : Math.ceil((g.boss.hp / g.boss.max) * 100) + "%");
+  }
+  const ammo = p.ammo[p.gun];
+  label(el("ammo"), p.frenzy ? "∞" : num(ammo));
+  label(el("magSize"), "/ " + g.capacity());
+  el("ammo").classList.toggle("low", !p.frenzy && ammo <= g.capacity() * 0.22);
+  if (lastGun !== p.gun) {
+    lastGun = p.gun;
+    el("weaponShape").innerHTML = weaponIcon(p.gun);
+    label(el("weaponLabel"), guns[p.gun].model);
+  }
+  el("damage").style.opacity = clamp(p.hurt * 3);
+  el("direction").style.transform = "rotate(" + (p.hurtAngle - view.yaw) + "rad)";
+  el("pulseFlash").style.opacity = clamp((g.shockwave - 0.15) * 2.1);
+  el("reticle").style.setProperty(
+    "--radius",
+    7 + p.spread * 515 + p.walk * 4 + p.slide * 12 + (p.gun === 1 ? 17 : 0) + "px",
+  );
+  el("reticle").style.opacity = 1 - p.aim;
+  const hit = el("hit");
+  hit.className = g.marker;
+  hit.style.opacity = clamp(g.hitTime * 14);
+  show("chain", g.combo >= 2);
+  if (g.combo >= 2) {
+    label(el("chain").querySelector("b"), "×" + g.combo);
+    el("chain").querySelector("i").style.transform = "scaleX(" + g.chain / 2.63 + ")";
+  }
+  const award = el("award");
+  show("award", g.streakTime > 0);
+  if (g.streakTime > 0) {
+    award.classList.toggle("gold", g.lastHead);
+    award.style.opacity = clamp(g.streakTime * 4);
+    label(award.querySelector("b"), (g.lastHead ? "爆头" : "击杀") + "  +" + g.lastBonus);
+  }
+  show("reload", p.reload > 0);
+  if (p.reload > 0)
+    el("reload").querySelector("i").style.transform = "scaleX(" + (1 - p.reload / p.loadTime) + ")";
+  el("gain").style.opacity = clamp(g.rewardTimer * 2.7);
+  for (const [id, cd] of [
+    ["dodge", p.dodgeCd],
+    ["pulse", p.pulseCd],
+    ["rage", p.frenzy],
+  ]) {
+    const b = el(id),
+      rage = id === "rage";
+    b.classList.toggle("cool", cd > 0 || (rage && p.charge < 100));
+    b.classList.toggle("ready", rage && p.charge === 100);
+    label(b.querySelector("b"), cd > 0 ? cd.toFixed(1) : Math.floor(p.charge) + "%");
+  }
+  let text = "";
+  if (g.remaining === 0) text = "区域肃清";
+  else if (g.intro > 0.38) text = g.boss ? "警告　破城者现身" : "第 " + num(g.wave) + " 波";
+  else if (p.frenzy) text = "狂热　" + p.frenzy.toFixed(1) + "s";
+  else if (p.hp <= 30) text = "生命垂危　寻找急救包";
+  else if (p.charge >= 100) text = touchMode ? "狂热就绪" : "按 Q 开启狂热";
+  else if (!captured() && !touchMode && g.clock < 8) text = "拖动瞄准　按住左键射击";
+  label(el("callout"), text);
+  el("aim").classList.toggle("active", g.input.ads);
+  if (g.clock < lastRadar || g.clock - lastRadar > 1 / 30 || lastRadar < 0) {
+    lastRadar = g.clock;
+    drawRadar(g, view);
+  }
+  drawLabels(g, view);
+}

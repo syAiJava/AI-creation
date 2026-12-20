@@ -1,4 +1,4 @@
-// Node 22.13+ or 24 LTS. The only served file is the built game. Never expose
+// Node 22.13+ or 24 LTS. Only serve the two bundled HTML games. Never expose
 // the project directory, the database, or the HTTP authorization header.
 import { createServer } from "node:http";
 import { isIP } from "node:net";
@@ -23,6 +23,7 @@ if (
 const data =
   process.env.FROSTFIRE_DATA || join(homedir(), ".local", "share", "frostfire");
 const game = readFileSync(new URL("../Frostfire-Save.html", import.meta.url));
+const siege = readFileSync(new URL("../Frostfire-3D.html", import.meta.url));
 const maxSaves = Number(process.env.FROSTFIRE_MAX_SAVES ?? 0);
 if (!Number.isSafeInteger(maxSaves) || maxSaves < 0)
   throw Error("FROSTFIRE_MAX_SAVES must be a non-negative integer");
@@ -78,15 +79,17 @@ async function handle(req, res) {
     "default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
   );
   const path = req.url.split("?")[0];
-  if (
-    ["/", "/index.html", "/Frostfire-Save.html"].includes(path) &&
-    ["GET", "HEAD"].includes(req.method)
-  ) {
+  const page = ["/", "/index.html", "/Frostfire-Save.html"].includes(path)
+    ? game
+    : ["/3d", "/3d/", "/3d/index.html", "/Frostfire-3D.html"].includes(path)
+      ? siege
+      : null;
+  if (page && ["GET", "HEAD"].includes(req.method)) {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Length": game.length,
+      "Content-Length": page.length,
     });
-    return res.end(req.method === "HEAD" ? undefined : game);
+    return res.end(req.method === "HEAD" ? undefined : page);
   }
   if (path === "/health" && req.method === "GET") {
     probe.get();
