@@ -153,10 +153,53 @@ const saveFormat = (() => {
         : o.gear === null && integer(o.potion, 0, 4))
     );
   }
+  // The tree is optional on old saves. Validate earned points and every edge
+  // on both sides of the network. Only learned, active nodes may be equipped.
+  const caps = [3, 2, 2, 2, 1];
+  const activeNodes = [1, 2, 6, 7, 11, 12];
+  const earned = (level, expedition) =>
+    Math.min(30, expedition ? level * 2 : level + 1);
+  function unlocked(ranks, i) {
+    const base = i - (i % 5);
+    if (i % 5 === 0) return true;
+    if (i % 5 <= 2) return ranks[base] >= 1;
+    if (i % 5 === 3) return ranks[base + 1] + ranks[base + 2] > 0;
+    return (
+      ranks[base] >= 2 &&
+      ranks[base + 1] > 0 &&
+      ranks[base + 2] > 0 &&
+      ranks[base + 3] > 0
+    );
+  }
+  function validTree(t, level, expedition) {
+    return (
+      exact(t, ["ranks", "slots", "cd"]) &&
+      tuple(t.ranks, 15) &&
+      t.ranks.every(
+        (v, i) => integer(v, 0, caps[i % 5]) && (!v || unlocked(t.ranks, i)),
+      ) &&
+      t.ranks.reduce((a, b) => a + b, 0) <= earned(level, expedition) &&
+      tuple(t.slots, 2) &&
+      t.slots.every(
+        (i) => i === -1 || (activeNodes.includes(i) && t.ranks[i]),
+      ) &&
+      (t.slots[0] === -1 || t.slots[0] !== t.slots[1]) &&
+      tuple(t.cd, 6) &&
+      t.cd.every((t) => number(t, 0, 12))
+    );
+  }
+  function withTree(record, keys, expedition) {
+    if (!object(record)) return false;
+    if (!Object.hasOwn(record, "tree")) return exact(record, keys);
+    return (
+      exact(record, [...keys, "tree"]) &&
+      validTree(record.tree, record.level, expedition)
+    );
+  }
   function validRun(r) {
     if (r === null) return true;
     if (
-      !exact(r, runKeys) ||
+      !withTree(r, runKeys, false) ||
       !integer(r.at, 1, 9e15) ||
       !flag(r.cheat) ||
       !counters.every((k) => integer(r[k])) ||
@@ -220,7 +263,11 @@ const saveFormat = (() => {
   function validJourney(j) {
     return (
       j === null ||
-      (exact(j, ["at", "level", "stage", "ranks", "hp", "gold", "potions"]) &&
+      (withTree(
+        j,
+        ["at", "level", "stage", "ranks", "hp", "gold", "potions"],
+        true,
+      ) &&
         integer(j.at, 1, 9e15) &&
         integer(j.level, 1, 7) &&
         (j.stage === "ready" ||
@@ -242,7 +289,18 @@ const saveFormat = (() => {
       validJourney(doc.journey)
     );
   }
-  return { valid, limit, fields, counters, scalars, timers };
+  return {
+    valid,
+    limit,
+    fields,
+    counters,
+    scalars,
+    timers,
+    caps,
+    activeNodes,
+    unlocked,
+    earned,
+  };
 })();
 
 // The same file is inlined as a classic script in the offline edition.

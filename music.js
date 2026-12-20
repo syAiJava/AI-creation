@@ -307,6 +307,7 @@ let audioContext,
   playing,
   startedAt,
   offset = 0;
+let duelCue = "";
 let sound = true,
   foreground = true;
 function unlockAudio() {
@@ -338,6 +339,7 @@ function unlockAudio() {
   syncAudio();
 }
 function musicCue() {
+  if (duelCue) return duelCue;
   if (mode !== "play") return "trail";
   if (!inHorde) {
     if (stage.info.boss) return "eclipse";
@@ -361,10 +363,12 @@ function updateMusic() {
 function syncAudio() {
   if (!audioContext) return;
   const now = audioContext.currentTime;
-  const audible = sound && foreground && !document.hidden && mode !== "pause";
+  const audible =
+    sound && foreground && !document.hidden && (duelCue || mode !== "pause");
   master.gain.setTargetAtTime(audible ? 1 : 0, now, 0.005);
   const playMusic =
-    audible && (mode === "play" || mode === "ready" || mode === "clear");
+    audible &&
+    (duelCue || mode === "play" || mode === "ready" || mode === "clear");
   if (playing && !playMusic) {
     offset = (now - startedAt + offset) % tracks.trail.duration;
     for (const { source, gain } of playing.layers) {
@@ -395,7 +399,13 @@ function syncAudio() {
 }
 function tone(freq, end, duration, volume = 0.16) {
   const a = audioContext;
-  if (!sound || !a || mode === "pause" || document.hidden || !foreground)
+  if (
+    !sound ||
+    !a ||
+    (mode === "pause" && !duelCue) ||
+    document.hidden ||
+    !foreground
+  )
     return;
   const o = a.createOscillator(),
     g = a.createGain(),

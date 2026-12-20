@@ -8,59 +8,14 @@ const weapons = [
   {
     name: "万剑归宗",
     detail: "飞剑穿透 · 连续扫射",
-    icon: [
-      "..........aww",
-      ".........awwt",
-      "......t.awwt.",
-      ".....t.awwt..",
-      "....t.awwt...",
-      "..g..awut....",
-      "..ygawu...t..",
-      "...ygu...t...",
-      "...ugy..t....",
-      "..gu.yg......",
-      ".go...g......",
-      "gy...........",
-      "g............",
-    ],
   },
   {
     name: "九霄雷链",
     detail: "闪电跳跃 · 群体连锁",
-    icon: [
-      "......llwww..",
-      ".....lwwll...",
-      ".....lwwl....",
-      "....pwwl.....",
-      "...plwl......",
-      "..plwwwwwwlp.",
-      ".pllllwwwlp..",
-      ".....pwwlp...",
-      "....plwlp....",
-      "....lllp.....",
-      "...llp.......",
-      "..ll.........",
-      ".l...........",
-    ],
   },
   {
     name: "陨星火雨",
     detail: "锁定落点 · 范围爆破",
-    icon: [
-      "............g",
-      "...........gc",
-      "......c...gg.",
-      ".....c..gygc.",
-      "....cg.gygc..",
-      "...cgygygg.cc",
-      "..cgyyyygcgc.",
-      ".cgywwyyggc..",
-      ".gywwwwygc...",
-      ".gywwwygc....",
-      ".cgyyygc.....",
-      "..cgggc......",
-      "...ccc.......",
-    ],
   },
 ];
 let weaponButtons, actionButtons;
@@ -194,7 +149,7 @@ function resetPointer() {
   steerPointer = null;
   pointerSlash = false;
 }
-function steerHorde() {
+function moveDirection() {
   if (!steerPointer) return direction();
   const { x, y } = steerPointer;
   const d = Math.hypot(x, y);
@@ -215,14 +170,15 @@ function setupOverdrive() {
     const b = document.createElement("button");
     b.style.setProperty("--accent", elements[i]);
     b.innerHTML =
-      '<canvas width="13" height="13"></canvas><div><b>' +
+      '<i class="sigil art' +
+      (6 + i) +
+      '"></i><div><b>' +
       w.name +
       "</b><div>" +
       w.detail +
       "</div></div><output>自动</output><kbd>" +
       (i + 1) +
       "</kbd>";
-    b.querySelector("canvas").getContext("2d").drawImage(bitmap(w.icon), 0, 0);
     b.onclick = () => chooseWeapon(i);
     b.title = "按 " + (i + 1) + " 切换至" + w.name;
     get("arsenal").append(b);
@@ -248,14 +204,15 @@ function setupOverdrive() {
   // Anchor the virtual stick where the finger first lands. A tap alone starts auto-fire.
   canvas.onpointerdown = (e) => {
     if (
-      !inHorde ||
+      loading ||
       e.button !== 0 ||
       steerPointer ||
       !["ready", "play"].includes(mode)
     )
       return;
     unlockAudio();
-    startHorde();
+    if (inHorde) startHorde();
+    else if (mode === "ready") state("play");
     canvas.setPointerCapture(e.pointerId);
     const bounds = canvas.getBoundingClientRect();
     steerPointer = {
@@ -278,6 +235,23 @@ function setupOverdrive() {
   canvas.onlostpointercapture = () => {
     steerPointer = null;
   };
+  const attack = get("attack");
+  attack.onpointerdown = (e) => {
+    if (e.button !== 0 || !["ready", "play"].includes(mode)) return;
+    attack.setPointerCapture(e.pointerId);
+    unlockAudio();
+    pointerSlash = true;
+    press("KeyJ", true);
+  };
+  attack.onlostpointercapture = () => {
+    pointerSlash = false;
+  };
+  attack.onclick = (e) => {
+    if (e.detail === 0) press("KeyJ", true);
+  };
+  get("heal").onclick = () => press("KeyQ");
+  get("dash").onclick = () => press("Space");
+  get("menu").onclick = () => get("pause").click();
   swapMode(true);
 }
 function setLabel(el, label) {
@@ -296,18 +270,20 @@ function updateBattleUI() {
   const ready = mode === "ready",
     ended = mode === "dead";
   if (!ready && mode !== "play") resetPointer();
+  get("battle").classList.toggle("awaiting", ready);
   get("launchChoices").hidden = get("opening").hidden = !ready;
   get("newRun").hidden = !restoredRun;
+  get("coverPvP").hidden = restoredRun;
   if (ready) {
     setLabel(
       get("launch").firstElementChild,
-      restoredRun ? "继续游戏" : "开始割草",
+      restoredRun ? "继续游戏" : "开始征战",
     );
     setLabel(
       get("opening"),
       restoredRun
         ? "Lv." + r.level + " · 第 " + r.wave + " 波 · 击败 " + r.kills + " 只"
-        : "移动即开战 · 自动攻击 · 捡装备变强",
+        : "击溃怪潮，夺取装备，研习三系秘术。",
     );
   }
   get("cheat").disabled = ended;

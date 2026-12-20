@@ -1,0 +1,760 @@
+/* Private room and local training */
+#colosseum {
+  width: min(1010px, 96vw);
+}
+#netState {
+  font: 600 13px system-ui;
+  letter-spacing: 0;
+  color: #a9cec6;
+}
+#arenaLobby {
+  display: grid;
+  grid-template-columns: 52% 48%;
+}
+.chooseSchool,
+.roomSide {
+  min-width: 0;
+}
+.chooseSchool {
+  position: relative;
+  padding: 32px;
+  border-right: 1px solid #584930;
+  background:
+    linear-gradient(#0c101494, #0c1014bc 40%, #0c1014fa 92%),
+    var(--citadel) 69% 50% / cover;
+}
+.lobbyHeading {
+  font: 700 19px var(--display);
+  letter-spacing: 0.1em;
+  color: #f2debc;
+}
+#schools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 11px;
+  margin: 15px 0 24px;
+}
+#schools button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 22px 4px;
+  background: linear-gradient(#15181bce, #0b0e10eb);
+  color: #d1cec7;
+  border-color: #5a5248;
+}
+#schools button:is([aria-pressed="true"], :hover) {
+  background: linear-gradient(color-mix(in srgb, var(--tone) 19%, #0b0e10e6), #111418);
+  border-color: var(--tone);
+  color: var(--tone);
+}
+#schools button[aria-pressed="true"] {
+  box-shadow:
+    inset 0 -2px var(--tone),
+    0 0 16px color-mix(in srgb, var(--tone) 15%, transparent);
+}
+#schools .sigil {
+  width: clamp(48px, 6.4vw, 71px);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px #767373,
+    0 2px 13px #0009;
+}
+#schools b {
+  display: block;
+  letter-spacing: 0.14em;
+  font: 700 19px var(--display);
+}
+#colosseum #schools small {
+  display: block;
+  margin-top: 5px;
+  letter-spacing: 0;
+  font: 500 13px system-ui;
+  color: #c1c2c3;
+}
+#schools em {
+  position: absolute;
+  top: 3px;
+  right: 7px;
+  color: #858687;
+  font: 16px serif;
+}
+#schools [aria-pressed="true"] em {
+  font-size: 0;
+}
+#schools [aria-pressed="true"] em::after {
+  content: "◆";
+  font-size: 14px;
+  color: var(--tone);
+}
+#kitInfo > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 0;
+  border-top: 1px solid #e4cc9d36;
+}
+#kitInfo .sigil {
+  width: 52px;
+}
+#kitInfo b {
+  font: 700 16px var(--display);
+  letter-spacing: 0.1em;
+  color: var(--gilt);
+}
+#kitInfo kbd {
+  margin-right: 6px;
+}
+#colosseum #kitInfo span {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #ccc9c3;
+}
+.roomSide {
+  background: linear-gradient(138deg, #26282b, #15181a 85%);
+  padding: 30px 35px;
+}
+#colosseum .roomSide h3 {
+  font-size: 27px;
+}
+#colosseum :is(.subtle, p) {
+  margin: 7px 0 0;
+  color: #b9bdba;
+  font: 14px/1.6 system-ui;
+}
+#colosseum .roomSide label {
+  display: block;
+  margin: 14px 0 7px;
+  font-size: 14px;
+  color: #e1d7c5;
+}
+#colosseum input {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 42px;
+  font: 500 15px system-ui;
+  color: var(--parchment);
+  padding: 8px 12px;
+  background: #101316;
+  border: 1px solid #55544e;
+  border-radius: 3px;
+}
+#colosseum input::placeholder {
+  color: #979692;
+}
+#hostRoom,
+#fightBot {
+  width: 100%;
+  margin-top: 15px;
+}
+#colosseum #fightBot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #d9d8d1;
+  border-color: #535452;
+  background: #222629;
+}
+#colosseum #fightBot span {
+  color: #a9a9a5;
+  font-size: 12px;
+}
+.joinLine,
+.roomInvite,
+.roomButtons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.joinLine input {
+  flex: 1;
+  letter-spacing: 0.11em;
+}
+#colosseum .joinLine button {
+  min-width: 37%;
+  min-height: 42px;
+}
+#colosseum #hostTip {
+  font-size: 13px;
+  margin-top: 16px;
+}
+#arenaError {
+  margin-top: 10px;
+  color: #ffb094;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#arenaError:empty {
+  display: none;
+}
+#colosseum #inviteCode {
+  color: #e9bf7e;
+  font: 700 clamp(25px, 3vw, 39px) monospace;
+  letter-spacing: 0.17em;
+}
+#colosseum #inviteText {
+  font-size: 13px;
+  margin-top: 8px;
+}
+.roomInvite {
+  justify-content: space-between;
+}
+#roster {
+  margin: 18px 0;
+}
+#roster > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #121518;
+  border: 1px solid #494641;
+  padding: 8px 11px;
+  min-height: 54px;
+  margin-bottom: 7px;
+  color: #ece8df;
+  font-size: 14px;
+}
+#roster .sigil {
+  width: 31px;
+}
+#roster b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#colosseum #roster span {
+  font-size: 12px;
+  color: #a3a6ab;
+  white-space: nowrap;
+}
+#roster em {
+  font: 600 13px system-ui;
+  color: #bdb2a7;
+  margin-left: auto;
+  white-space: nowrap;
+}
+#roster .set em {
+  color: #91d5bd;
+}
+#roster .emptySeat {
+  color: #a8a7a2;
+  justify-content: center;
+  border-style: dashed;
+  background: #15181a80;
+}
+.roomButtons button {
+  flex: 1;
+}
+
+/* Leave vertical room for the controls and timer, including on laptops. */
+#colosseum.inMatch {
+  width: min(1170px, 97vw, max(520px, calc((100dvh - 237px) * 1.77778)));
+  max-height: 98dvh;
+  background: #121518;
+}
+.inMatch .darkTop {
+  padding: 7px 12px 7px 17px;
+}
+.inMatch .darkTop small {
+  display: none;
+}
+.inMatch .darkTop h2 {
+  font-size: 19px;
+}
+#colosseum.inMatch .darkTop button {
+  min-height: 31px;
+  padding-block: 3px;
+}
+#roomHud {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-block: 1px solid #292d2e;
+  background: #181b1e;
+}
+#scoreboard {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 17px;
+}
+#scoreboard > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: center;
+  position: relative;
+  font: 600 14px system-ui;
+  color: var(--seat);
+  padding-bottom: 2px;
+}
+#scoreboard span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#scoreboard b {
+  font: 700 14px monospace;
+  color: #e8e4dc;
+  text-align: right;
+}
+#scoreboard > div::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: #090b0d;
+}
+#scoreboard i {
+  grid-column: 1/-1;
+  display: block;
+  height: 4px;
+  max-width: 100%;
+  background: var(--seat);
+  z-index: 1;
+  transition: width 0.1s;
+}
+#timeLeft {
+  min-width: 3em;
+  font: 700 26px monospace;
+  text-align: center;
+  color: var(--gilt);
+  border-left: 1px solid #49433c;
+  padding-left: 11px;
+}
+#timeLeft.urgent {
+  color: #ff8b66;
+}
+#pvpField {
+  position: relative;
+  aspect-ratio: 16/9;
+  isolation: isolate;
+  background: #191a1b var(--floor-art) center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 1px #d4ab6866;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#pvpCanvas {
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  image-rendering: auto;
+}
+#combatToast,
+#killFeed {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  top: 50%;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 700 clamp(21px, 4vw, 46px) var(--display);
+  text-shadow:
+    0 2px 7px #000,
+    0 0 21px #000;
+  color: #f9deaa;
+}
+#killFeed {
+  top: 7%;
+  font: 600 14px system-ui;
+  background: #0a0b0cb8;
+  padding: 5px 12px;
+  max-width: 90%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#exitConfirm,
+#result {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: #06090bc9;
+  overflow: auto;
+}
+#exitConfirm > div,
+#result > div {
+  width: min(400px, 96%);
+  text-align: center;
+  padding: 24px;
+  background: linear-gradient(125deg, #232527, #131518);
+  border: 1px solid #b3905e;
+  box-shadow: 0 5px 40px #0009;
+}
+#colosseum #outcome {
+  font-size: clamp(25px, 4vw, 38px);
+  margin: 4px 0 10px;
+}
+#ranking > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) repeat(3, 1fr);
+  padding: 7px 0;
+  border-bottom: 1px solid #494640;
+  font-size: 14px;
+  color: #e1e2dd;
+}
+#ranking span:first-child {
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#ranking > div:first-child {
+  font-size: 12px;
+  color: #b4aea2;
+}
+#pvpActions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 14px 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#pvpActions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: #ecdfc8;
+  border-color: #65573f;
+  background: linear-gradient(#292b2c, #1b1e21);
+  padding: 6px 4px;
+  touch-action: none;
+}
+#pvpActions button:active {
+  background: #403324;
+  border-color: #f5d699;
+}
+#pvpActions .sigil {
+  width: 34px;
+}
+#pvpActions button.onCooldown {
+  color: #a69f92;
+  border-color: #393c3e;
+}
+#pvpActions .onCooldown .sigil {
+  filter: saturate(0.36) brightness(0.6);
+}
+#pvpActions .onCooldown kbd {
+  color: #ffbf74;
+}
+.pvpHelp {
+  text-align: center;
+  font-size: 13px;
+  padding: 2px 10px 11px;
+  color: #b8bab9;
+}
+@media (max-width: 900px) {
+  .roomSide,
+  .chooseSchool {
+    padding: 22px;
+  }
+  #schools button {
+    padding: 17px 4px;
+  }
+  #pvpActions {
+    gap: 4px;
+    padding: 7px;
+  }
+  #colosseum #pvpActions button {
+    gap: 5px;
+    font-size: 12px;
+  }
+  #pvpActions .sigil {
+    width: 29px;
+  }
+  #pvpActions kbd {
+    font-size: 11px;
+    min-width: 18px;
+    padding: 3px;
+  }
+}
+@media (max-width: 730px) {
+  #arenaLobby {
+    display: block;
+  }
+  .chooseSchool {
+    padding: 13px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .roomSide {
+    padding: 17px 20px;
+  }
+  .lobbyHeading {
+    font-size: 16px;
+  }
+  #schools {
+    margin: 10px 0 6px;
+    gap: 7px;
+  }
+  #schools button {
+    padding: 9px 3px 6px;
+    gap: 5px;
+  }
+  #schools .sigil {
+    width: 39px;
+  }
+  #schools b {
+    font-size: 15px;
+  }
+  #colosseum #schools small {
+    font-size: 11px;
+    margin-top: 3px;
+  }
+  #kitInfo > div {
+    padding: 8px 0;
+    gap: 8px;
+  }
+  #kitInfo .sigil {
+    width: 32px;
+  }
+  #kitInfo b {
+    font-size: 13px;
+    float: left;
+    margin-right: 7px;
+  }
+  #kitInfo kbd {
+    font-size: 11px;
+    min-width: 18px;
+    padding: 2px;
+  }
+  #colosseum #kitInfo span {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  #colosseum .roomSide h3 {
+    font-size: 21px;
+  }
+  #colosseum :is(.subtle, p) {
+    font-size: 13px;
+    margin-top: 5px;
+  }
+  #colosseum .roomSide label {
+    margin: 8px 0 5px;
+    font-size: 13px;
+  }
+  #colosseum input {
+    font-size: 16px;
+    height: 37px;
+  }
+  #colosseum .joinLine button {
+    min-height: 37px;
+  }
+  #hostRoom,
+  #fightBot,
+  .joinLine,
+  .roomButtons {
+    margin-top: 9px;
+  }
+  #colosseum #hostTip {
+    margin-top: 9px;
+    font-size: 12px;
+  }
+  #roster {
+    margin-block: 10px;
+  }
+  #roster > div {
+    padding: 6px 8px;
+    min-height: 44px;
+  }
+  #netState {
+    font-size: 11px;
+    max-width: 32%;
+    overflow-wrap: anywhere;
+  }
+  #pvpActions {
+    gap: 3px;
+    padding: 6px 4px;
+  }
+  #colosseum #pvpActions button {
+    flex-direction: column;
+    gap: 3px;
+    position: relative;
+    min-height: 65px;
+    padding: 4px 0;
+  }
+  #pvpActions .sigil {
+    width: 34px;
+  }
+  #pvpActions kbd {
+    position: absolute;
+    top: 2px;
+    right: 1px;
+    color: #f3d3a1;
+    background: #080a0dd9;
+  }
+  #pvpActions .onCooldown kbd {
+    top: 19%;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    font-size: 13px;
+  }
+  #roomHud {
+    padding: 7px;
+    gap: 6px;
+  }
+  #timeLeft {
+    font-size: 17px;
+    padding-left: 6px;
+  }
+  #scoreboard {
+    gap: 5px;
+  }
+  #scoreboard > div {
+    gap: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+  #scoreboard span {
+    width: 100%;
+  }
+  #scoreboard b {
+    font-size: 11px;
+  }
+  #scoreboard i {
+    flex: 0 0 auto;
+  }
+  #scoreboard > div::after,
+  #scoreboard i {
+    height: 3px;
+  }
+  #scoreboard > div {
+    display: grid;
+    grid-template-columns: 1fr;
+    min-width: 0;
+  }
+  #scoreboard span {
+    min-width: 0;
+  }
+  #scoreboard b {
+    text-align: left;
+  }
+  #killFeed {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .pvpHelp {
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  #result > div {
+    padding: 6px 13px;
+  }
+  #result small {
+    display: none;
+  }
+  #colosseum #outcome {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  #ranking > div {
+    padding: 3px 0;
+    font-size: 12px;
+  }
+  #ranking > div:first-child {
+    font-size: 11px;
+  }
+}
+@media (orientation: landscape) and (max-height: 555px) {
+  #colosseum.inMatch {
+    width: min(97vw, calc((98dvh - 47px) * 1.77778 + 122px));
+  }
+  .inMatch .darkTop {
+    padding: 3px 8px;
+  }
+  #arenaMatch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 122px;
+  }
+  #pvpField {
+    grid-area: 1/1;
+  }
+  #pvpActions {
+    grid-area: 1/2;
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(5, 1fr);
+    gap: 4px;
+    padding: 5px;
+  }
+  #colosseum #pvpActions button {
+    flex-direction: row;
+    gap: 4px;
+    min-height: 0;
+    padding: 2px;
+    font-size: 12px;
+  }
+  #pvpActions .sigil {
+    width: 25px;
+  }
+  #pvpActions kbd,
+  #pvpActions .onCooldown kbd {
+    position: static;
+    transform: none;
+    font-size: 10px;
+  }
+  #roomHud {
+    position: absolute;
+    bottom: 0;
+    right: 122px;
+    left: 0;
+    z-index: 1;
+    padding: 2px 6px;
+    background: #0a0c0f88;
+    pointer-events: none;
+    border: none;
+  }
+  #scoreboard > div {
+    display: flex;
+    gap: 3px;
+    font-size: 11px;
+    flex-wrap: nowrap;
+  }
+  #scoreboard b {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #scoreboard i,
+  #scoreboard > div::after,
+  .pvpHelp {
+    display: none;
+  }
+  #timeLeft {
+    font-size: 14px;
+  }
+  #arenaMatch:has(#result:not([hidden])) #roomHud {
+    display: none;
+  }
+  #result > div {
+    padding: 9px;
+  }
+  #ranking > div {
+    padding: 4px;
+  }
+  #colosseum #outcome {
+    font-size: 21px;
+  }
+}

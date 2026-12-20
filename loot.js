@@ -94,6 +94,8 @@ const boosters = [
   },
 ];
 function initLoot(r) {
+  r.tree = copyTree();
+  r.sigilFx = [];
   r.gear = gearSlots.map(() => ({ worn: null, spares: [], auto: true }));
   r.loot = [];
   r.buffs = {};
@@ -136,8 +138,16 @@ function deriveStats(r, replacement = null) {
     for (const key in item.mods) s[key] += affix(item, key);
     s.score += gearScore(item);
   });
+  const ranks = r.tree.ranks;
+  s.haste += 6 * ranks[5];
+  s.speed += 6 * ranks[10];
+  s.reach += 8 * ranks[10];
+  s.rate += 10 * ranks[13];
   s.attack = Math.round(
-    s.attack * (r.cheat ? 1.6 : 1) * (r.buffs.rage ? 1.6 : 1),
+    s.attack *
+      (1 + 0.08 * ranks[0]) *
+      (r.cheat ? 1.6 : 1) *
+      (r.buffs.rage ? 1.6 : 1),
   );
   if (r.buffs.wind) {
     s.rate += 45;

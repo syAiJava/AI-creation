@@ -26,7 +26,10 @@ function describeRun(r) {
     count +
     " 件装备 · " +
     r.shards +
-    " 碎晶"
+    " 碎晶" +
+    (r.tree && pointsUsed(r.tree)
+      ? " · 已投入 " + pointsUsed(r.tree) + " 技能点"
+      : "")
   );
 }
 function describeJourney(j) {
@@ -160,6 +163,8 @@ function openArchives() {
   if (
     loading ||
     get("inventory").open ||
+    get("talents").open ||
+    get("colosseum").open ||
     !get("atlas").hidden ||
     get("archives").open
   )

@@ -32,6 +32,7 @@ function state(next) {
   needsRedraw = true;
   mode = next;
   syncAudio();
+  updateTalentBar();
   last = performance.now();
   queued.clear();
   const data = inHorde
@@ -98,6 +99,7 @@ function state(next) {
         (mode === "clear" ? "　已通过" : "");
     if (mode === "clear") showUpgrades();
     keys.clear();
+    resetPointer();
     document
       .querySelectorAll("footer kbd")
       .forEach((k) => k.classList.remove("active"));
@@ -111,6 +113,9 @@ function state(next) {
 }
 function room(n, retry = false) {
   level = n;
+  if (!retry && (n === 1 || practice)) journeyTree = copyTree();
+  journeyTree.cd.fill(0);
+  journeyFx = [];
   keys.clear();
   // Store entry resources, not the rewards earned in an unsuccessful attempt.
   if (!retry)
@@ -179,7 +184,7 @@ get("restart").onclick = () => {
     state("ready");
     return saveArena(true);
   }
-  practice = false;
+  if (practice) return loadJourney(record.doc.journey);
   room(1);
 };
 get("pause").onclick = () => {
@@ -226,6 +231,8 @@ window.addEventListener(
     if (
       !loading &&
       !get("archives").open &&
+      !get("talents").open &&
+      !get("colosseum").open &&
       !e.repeat &&
       !e.ctrlKey &&
       !e.altKey &&
@@ -283,7 +290,7 @@ function press(key, buffered = false) {
     hud();
   }
   if (key === "Space" && hero.cool <= 0) {
-    const [x, y] = direction();
+    const [x, y] = moveDirection();
     hero.dx = x || (!y ? hero.face : 0);
     hero.dy = y;
     if (x) hero.face = Math.sign(x);
@@ -297,8 +304,9 @@ function press(key, buffered = false) {
   if (key === "KeyJ") strike();
 }
 window.onkeydown = (e) => {
-  if (loading || get("archives").open) return;
+  if (loading || get("archives").open || get("colosseum").open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (talentKey(e)) return;
   if (inHorde) return hordeKey(e);
   if (mapKey(e)) return;
   if (mode === "clear") {
@@ -359,7 +367,7 @@ function strike() {
   if (hero.delay > 0) return;
   hero.slash = hero.delay > -0.22 ? -hero.slash : 1;
   hero.swing = 0.29;
-  hero.delay = 0.34;
+  hero.delay = 0.34 / (1 + 0.1 * journeyTree.ranks[13]);
   tone(740, 60, 0.15);
   let nearest = Infinity;
   for (const f of [...foes]) {
@@ -370,8 +378,8 @@ function strike() {
       hero.face = f.x >= hero.x ? 1 : -1;
     }
     const frozen = f.freeze > 0;
-    f.freeze = 0;
     hitFoe(f, frozen ? skillPower(0) : 1, frozen ? "#78faff" : "#efbaff");
+    f.freeze = 0;
     if (!f.boss && !f.fixed && !f.action) {
       f.x += (5 * (f.x - hero.x)) / (d || 1);
       f.y += (5 * (f.y - hero.y)) / (d || 1);
@@ -383,7 +391,12 @@ function strike() {
 }
 function hitFoe(f, amount, color) {
   const oldHp = f.hp;
-  f.hp = Math.max(0, f.hp - amount);
+  const dealt = talentDamage(
+    journeyTree,
+    f,
+    amount * (1 + 0.08 * journeyTree.ranks[0]),
+  );
+  f.hp = Math.max(0, Math.round((f.hp - dealt) * 100) / 100);
   f.hit = 0.12;
   burst(f, color);
   if (f.boss && oldHp > f.max / 2 && f.hp <= f.max / 2 && f.hp > 0)
@@ -409,6 +422,8 @@ function damage(amount) {
 }
 function update(dt) {
   tickSkills(dt);
+  tickTalents(null, dt);
+  if (mode !== "play") return;
   const h = hero;
   h.hit -= dt;
   h.swing -= dt;
@@ -424,7 +439,7 @@ function update(dt) {
     else queued.set(key, remaining - dt);
     if (mode !== "play") return;
   }
-  const [x, y] = direction();
+  const [x, y] = moveDirection();
   const moving = !!(x || y);
   // Ease the pose only. Movement and direction changes take effect immediately.
   h.run += ((moving ? 1 : 0) - h.run) * Math.min(1, dt * 21);
@@ -448,10 +463,11 @@ function update(dt) {
     h.dash -= dashTime;
   }
   if (x && h.dash <= 0) h.face = Math.sign(x);
-  h.x += x * 110 * (dt - dashTime);
-  h.y += y * 110 * (dt - dashTime);
+  const speed = 110 * (1 + journeyTree.ranks[10] * 0.06);
+  h.x += x * speed * (dt - dashTime);
+  h.y += y * speed * (dt - dashTime);
   bound(h);
-  if (keys.has("KeyJ")) strike();
+  if (keys.has("KeyJ") || pointerSlash) strike();
   if (mode !== "play") return;
   tickStage(dt);
   if (mode !== "play") return;
@@ -483,7 +499,6 @@ function shadow(x, y, r) {
   c.fill();
 }
 const crown = ["g...g...g", "gg.gyg.gg", "gyyyyyyyg", "ogggggggo"];
-const torso = knight.slice(0, -2);
 const foot = ["kkkk", "ksbk", "kkkk"];
 const wing = bat.map((row) => row.slice(0, 5));
 const batHead = bat.map((row) => row.slice(5, 14));
@@ -532,121 +547,6 @@ function drawFoe(f) {
     box(x - w / 2, top, Math.ceil((w * f.hp) / f.max), 3, "#f85676");
   }
 }
-function drawSword(h, weapon, clock) {
-  const t = 1 - Math.max(0, h.swing) / 0.29;
-  const progress = 1 - (1 - Math.min(1, t / 0.65)) ** 2;
-  const angle = h.slash * (progress - 0.5) * 2.85;
-  const recover = Math.max(0, (t - 0.65) / 0.35);
-  const blend = recover * recover * (3 - 2 * recover);
-  const reach = Math.sin(progress * Math.PI);
-  c.save();
-  c.translate(
-    12 + 4 * reach + blend,
-    7 * Math.sin(angle) * (1 - blend) + 6 * blend,
-  );
-  c.rotate((angle + Math.PI / 2) * (1 - blend) + 0.41 * blend);
-  if (weapon) weaponPlate(weapon, clock);
-  else sprite(blade, 0, 5, 2);
-  c.restore();
-  if (t >= 0.8) return;
-  c.save();
-  c.scale(1, h.slash);
-  const tip = (progress - 0.5) * 2.85;
-  c.translate(9, 0);
-  c.globalAlpha *= Math.min(1, (0.8 - t) * 4);
-  const tail = Math.min(1.9, progress * 2.85);
-  ring(0, 0, 31, "#1e90ff66", 10, tip - tail, tip);
-  ring(
-    0,
-    0,
-    33,
-    weapon ? rarities[weapon.quality].color : "#59f7ffcc",
-    5,
-    tip - tail * 0.78,
-    tip,
-  );
-  ring(0, 0, 35, "#edffff", 2, tip - tail * 0.6, tip);
-  c.restore();
-}
-function drawHero(h = hero, clock = time, gear = null) {
-  const weapon = gear?.[0].worn,
-    armor = gear?.[1].worn,
-    shoes = gear?.[2].worn,
-    charm = gear?.[3].worn;
-  const { x, y } = h;
-  const dash = h.dash / 0.16;
-  const stride = Math.sin(h.stride) * h.run;
-  const bob =
-    Math.sin(clock * 3) * (1 - h.run) - Math.abs(stride) * 2 + dash * 3;
-  const face = h.swing > 0.08 ? h.attackFace : h.face;
-  shadow(x, y + 15, 18);
-  for (const echo of h.trail) {
-    c.globalAlpha = (0.42 * echo.life) / 0.135;
-    sprite(knight, echo.x, echo.y + 16, 2, echo.face < 0);
-    glow(
-      echo.x,
-      echo.y,
-      24,
-      shoes ? gearLight[shoes.quality] : "40,214,255",
-      0.8,
-    );
-  }
-  c.globalAlpha = 1;
-  if (armor)
-    glow(
-      x,
-      y,
-      40,
-      gearLight[armor.quality],
-      0.44 + Math.sin(clock * 3) * 0.1 + armor.rank * 0.032,
-    );
-  else glow(x, y, 40, "39,207,255", 0.25);
-  if (h.cool > 0)
-    ring(x, y, 24, "#67faff", 2, 0, tau * (1 - h.cool / (h.coolMax || 1.1)));
-  c.save();
-  c.translate(x, y);
-  c.scale(face, 1);
-  if (h.hit > 0 && !dash) c.globalAlpha = 0.8 + 0.19 * Math.cos(h.hit * 34);
-  for (const side of [-1, 1]) {
-    const step = side * stride;
-    const footX = side * 5 + step * 3 - dash * 4,
-      footY = 16 - Math.max(0, step) * 4;
-    if (shoes) drawBoot(shoes, footX, footY, step, clock);
-    else sprite(foot, footX, footY, 2);
-  }
-  c.translate(0, 9 + bob);
-  c.rotate(0.1 * h.lean * face + 0.23 * dash);
-  // Scarf streams behind the shoulder while the boots follow the stride.
-  if (weapon?.variant === 1) {
-    c.save();
-    c.translate(-11, -4);
-    c.rotate(-0.66 + 0.17 * Math.sin(clock * 3));
-    weaponPlate(weapon, clock);
-    c.restore();
-  }
-  if (!armor)
-    for (let i = 0; i < 7; i++) {
-      const offset = 2 * Math.sin(clock * 10 - i * 0.9);
-      box(-8 - 2 * i, -10 + offset - i * dash, 3, 4, "#127da5");
-      box(-8 - 2 * i, -11 + offset - i * dash, 3, 2, "#48e3fa");
-    }
-  if (armor) drawSuit(armor, dash, clock);
-  else sprite(torso, 0, 3, 2);
-  c.translate(0, -6);
-  drawSword(h, weapon, clock);
-  c.restore();
-  if (charm) drawCharm(charm, clock);
-  if (h.castTime > 0) {
-    c.save();
-    c.globalAlpha = h.castTime / 0.28;
-    for (let i = 0; i < 8; i++) {
-      const a = (i * tau) / 8 + time * 4;
-      const r = 20 + (0.28 - h.castTime) * 70;
-      box(x + r * Math.cos(a), y + r * Math.sin(a), 3, 3, h.castColor);
-    }
-    c.restore();
-  }
-}
 function render() {
   if (inHorde) return drawHorde(horde);
   drawArena(level, time);
@@ -673,16 +573,26 @@ function render() {
     c.globalAlpha = 1;
   }
   drawMagic();
+  drawSigils(null);
   for (const s of shots) drawShot(s);
   for (const e of effects) {
     c.globalAlpha = Math.min(1, e.life * 9);
     box(e.x, e.y, 2, 2, e.color);
   }
   c.globalAlpha = 1;
+  if (steerPointer) {
+    c.save();
+    c.translate(240, 135);
+    c.scale(0.75, 0.75);
+    drawStick();
+    c.restore();
+  }
 }
 
 // Split long frames so collision checks and cooldowns stay accurate even on slow displays.
 let last = performance.now();
+setupTalents();
+setupColosseum();
 setupSkills();
 setupAtlas();
 room(1);
@@ -703,13 +613,15 @@ function frame(now) {
     advance(dt);
     if (mode === "play") {
       updateMusic();
+      updateTalentBar();
       if (!inHorde) showCooldowns();
       else {
         autosaveArena();
         if (horde.age >= horde.nextHud) updateBattleUI();
       }
     }
-    needsRedraw = true;
+    // The ready screen covers the entire battlefield. Only its portrait animates.
+    if (!inHorde || mode !== "ready") needsRedraw = true;
   }
   // A key press can also end a fight between frames.
   if (needsRedraw) {

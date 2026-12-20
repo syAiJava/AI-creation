@@ -7,32 +7,60 @@
   <link rel="stylesheet" href="overdrive.css" />
   <link rel="stylesheet" href="inventory.css" />
   <link rel="stylesheet" href="progress.css" />
+  <link rel="stylesheet" href="citadel.css" />
+  <link rel="stylesheet" href="talents.css" />
+  <link rel="stylesheet" href="arena.css" />
   <main class="survival">
     <header>
-      <svg
-        width="44"
-        height="44"
-        viewBox="0 0 22 22"
-        shape-rendering="crispEdges"
-        aria-hidden="true"
-      >
-        <g transform="translate(11 11) rotate(45)">
-          <path fill="#60edff" d="M-2 4V-9L0-13 2-9V4Z" />
-          <path fill="#edffff" d="M-2 4V-9L0-13V4Z" />
-          <path fill="#9c69d9" d="M-1 4h2v8h-2z" />
-          <path fill="#ffc56c" d="M-5 2h2v1h6V2h2v3H-5zM-2 10h4v2h-4z" />
-        </g>
-        <path
-          fill="#70f5ff"
-          d="M5 1v2h2v1H5v2H4V4H2V3h2V1zm13 12h1v3h-1zm-1 1h3v1h-3z"
-        />
-      </svg>
-      <h1>霜火地牢</h1>
-      <small>FROSTFIRE</small>
+      <div id="brand">
+        <svg
+          width="42"
+          height="48"
+          viewBox="0 0 48 54"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M24 2 29 13 24 39 19 13Z" fill="#ffe4ae" />
+          <path d="M24 2V39L29 13Z" fill="#a27e51" />
+          <path
+            fill="#d8b788"
+            d="M1 10 17 20 18 26 9 20 16 32 5 25ZM47 10 31 20 30 26 39 20 32 32 43 25Z"
+          />
+          <path
+            stroke="#d8b788"
+            stroke-width="1.6"
+            d="m6 29 18 13 18-13M9 12 18 7m12 0 9 5M16 39l8 10 8-10"
+          />
+          <path fill="#c17442" d="M24 24 29 31 24 37 19 31Z" />
+        </svg>
+        <div>
+          <h1>霜火地牢</h1>
+          <small>FROSTFIRE</small>
+        </div>
+      </div>
       <nav id="modeSwitch" aria-label="游戏模式">
         <button id="hordeTab" aria-pressed="true">无双割草</button>
         <button id="expeditionTab" aria-pressed="false">七层远征</button>
+        <button id="arenaTab" aria-haspopup="dialog" aria-controls="colosseum">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="m3 3 5 1 12 14-2 2L4 8ZM14 21l7-7m-15 7-3-3 5-5m8-4 5-6-5 1-3 3M3 14l7 7"
+            /></svg
+          >联机对战
+        </button>
       </nav>
+      <button
+        id="treeToggle"
+        aria-haspopup="dialog"
+        aria-controls="talents"
+        title="学习技能和配置招式 (T)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 2 9 5l3 3 3-3Zm0 6v10M4 13l8-4 8 4M4 11l-3 3 3 3 3-3Zm16 0-3 3 3 3 3-3Zm-8 6-3 3 3 3 3-3Z"
+          /></svg
+        ><b>技能树</b><output id="pointBadge"></output>
+      </button>
       <button
         id="gearToggle"
         class="hordeOnly"
@@ -158,12 +186,30 @@
           <kbd>Q</kbd><b>天崩地裂</b><output></output>
           <div class="meter"><div id="charge"></div></div>
         </button>
+        <div id="coverTitle" aria-hidden="true">
+          <div class="chapter"><i></i>无双割草<i></i></div>
+          <div class="coverName">无尽猎场</div>
+          <div class="coverLine"><i></i><span>FROSTFIRE</span><i></i></div>
+        </div>
+        <div class="cinders" aria-hidden="true"></div>
         <div id="launchChoices">
           <button id="launch"><b>开始割草</b><kbd>Enter</kbd></button>
           <button id="newRun" hidden>新开一局</button>
+          <button
+            id="coverPvP"
+            aria-haspopup="dialog"
+            aria-controls="colosseum"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m3 3 5 1 12 14-2 2L4 8ZM14 21l7-7m-15 7-3-3 5-5m8-4 5-6-5 1-3 3M3 14l7 7"
+              /></svg
+            >联机对战
+          </button>
         </div>
         <div id="opening">移动即开战 · 自动攻击 · 捡装备变强</div>
       </div>
+      <div id="loadout" aria-label="已装备招式" hidden></div>
       <div id="modal" hidden>
         <div id="banner"></div>
         <h2></h2>
@@ -215,8 +261,8 @@
       <div id="portraitScene">
         <canvas
           id="portrait"
-          width="152"
-          height="80"
+          width="456"
+          height="240"
           aria-label="当前装备外观"
         ></canvas>
         <b id="heroLevel"></b>
@@ -244,12 +290,153 @@
     </aside>
     <footer>
       <div id="move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</div>
-      <div id="attack"><kbd>J</kbd> 挥剑</div>
-      <div id="dash"><kbd>Space</kbd> 冲刺</div>
-      <div id="heal"><kbd>Q</kbd> 生命药水 <span></span></div>
-      <div id="menu"><kbd>Esc</kbd> 暂停</div>
+      <button id="attack"><kbd>J</kbd> 挥剑</button>
+      <button id="dash"><kbd>Space</kbd> 冲刺</button>
+      <button id="heal"><kbd>Q</kbd> 生命药水 <span></span></button>
+      <button id="menu"><kbd>Esc</kbd> 暂停</button>
     </footer>
   </main>
+  <dialog id="talents" aria-labelledby="treeTitle">
+    <div class="darkTop">
+      <div>
+        <small id="treeMode"></small>
+        <h2 id="treeTitle">技能树</h2>
+      </div>
+      <div id="skillPoints">可用技能点 <strong id="treePoints"></strong></div>
+      <button class="frameBtn" id="treeReset">重置技能</button>
+      <button class="closeBtn" id="treeClose" aria-label="关闭技能树">×</button>
+    </div>
+    <div id="treeMain">
+      <div id="schoolTabs" role="group" aria-label="查看流派"></div>
+      <div id="paths"></div>
+      <aside id="nodeInfo">
+        <div class="nodeHead">
+          <i id="detailIcon"></i>
+          <div>
+            <small id="detailType"></small>
+            <h3 id="detailName"></h3>
+          </div>
+        </div>
+        <div id="detailText"></div>
+        <div id="nodeNext"></div>
+        <div id="nodeMessage" role="status"></div>
+        <button class="goldBtn" id="learn"></button>
+        <div id="equippedInfo">招式配置</div>
+        <div id="assign"></div>
+        <div id="treeGuide"></div>
+      </aside>
+    </div>
+  </dialog>
+  <dialog id="colosseum" aria-labelledby="pvpTitle">
+    <div class="darkTop">
+      <div>
+        <small>FROSTFIRE　 /　PVP</small>
+        <h2 id="pvpTitle">联机对战</h2>
+      </div>
+      <span id="netState" role="status"></span>
+      <button class="frameBtn" id="pvpSound">声音开</button>
+      <button class="closeBtn" id="pvpClose" aria-label="退出竞技场">×</button>
+    </div>
+    <div id="arenaLobby">
+      <div class="chooseSchool">
+        <div class="lobbyHeading">选择流派</div>
+        <div id="schools"></div>
+        <div id="kitInfo"></div>
+      </div>
+      <div class="roomSide">
+        <div id="entrance">
+          <h3>断冠竞技场</h3>
+          <div class="subtle">2–4 人自由对战 · 90 秒 · 率先击杀 3 次获胜</div>
+          <label for="playerName">出战名</label>
+          <input
+            id="playerName"
+            maxlength="12"
+            autocomplete="off"
+            placeholder="输入名字"
+          />
+          <div id="arenaAddressRow" hidden>
+            <label for="arenaAddress">联机服务地址</label>
+            <input
+              id="arenaAddress"
+              autocomplete="off"
+              type="url"
+              placeholder="http://服务器地址:3000"
+            />
+          </div>
+          <button id="hostRoom" class="goldBtn">创建房间</button>
+          <div class="joinLine">
+            <input
+              id="roomCode"
+              autocomplete="off"
+              maxlength="6"
+              placeholder="6 位房间码"
+              aria-label="房间码"
+            /><button class="frameBtn" id="joinRoom">加入房间</button>
+          </div>
+          <button class="frameBtn" id="fightBot">
+            单人练习 <span>对战 AI</span>
+          </button>
+          <p class="subtle" id="hostTip"></p>
+        </div>
+        <div id="seats" hidden>
+          <div class="lobbyHeading">房间码</div>
+          <div class="roomInvite">
+            <strong id="inviteCode"></strong
+            ><button class="frameBtn" id="copyInvite">复制邀请</button>
+          </div>
+          <input id="inviteText" aria-label="邀请链接" readonly hidden />
+          <div id="roster"></div>
+          <div id="readyTip" class="subtle"></div>
+          <div class="roomButtons">
+            <button class="frameBtn" id="leaveRoom">离开房间</button
+            ><button class="goldBtn" id="roomAction">准备</button>
+          </div>
+        </div>
+        <div id="arenaError" role="alert"></div>
+      </div>
+    </div>
+    <div id="arenaMatch" hidden>
+      <div id="roomHud">
+        <div id="scoreboard"></div>
+        <b id="timeLeft"></b>
+      </div>
+      <div id="pvpField">
+        <canvas
+          width="960"
+          height="540"
+          id="pvpCanvas"
+          aria-label="多人战场"
+        ></canvas>
+        <div id="combatToast" hidden></div>
+        <div id="killFeed"></div>
+        <div id="result" hidden>
+          <div>
+            <small>断冠竞技场</small>
+            <h3 id="outcome"></h3>
+            <div id="ranking"></div>
+            <div class="roomButtons">
+              <button class="frameBtn" id="leaveMatch">退出对战</button
+              ><button class="goldBtn" id="again">再战一局</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="pvpActions"></div>
+      <div class="pvpHelp">
+        WASD / 方向键移动 · 按住 J 自动瞄准 · 鼠标按住定向射击 · 触屏拖动移动
+      </div>
+    </div>
+    <div id="exitConfirm" hidden>
+      <div>
+        <h3>离开当前对战？</h3>
+        <p>离开将放弃本局，单人进度不受影响。</p>
+        <div class="roomButtons">
+          <button class="frameBtn" id="quitBattle">确认离开</button
+          ><button class="goldBtn" id="stayBattle">继续对战</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="inventory" aria-labelledby="bagTitle">
     <div class="bagTop">
       <div><b id="bagTitle">装备与属性</b> <b id="bagLevel"></b></div>
@@ -382,5 +569,11 @@
   <script src="checkpoints.js"></script>
   <script src="saves.js"></script>
   <script src="archive.js"></script>
+  <script src="arena-core.js"></script>
+  <script src="knight.js"></script>
+  <script src="talents.js"></script>
+  <script src="grimoire.js"></script>
+  <script src="arena-art.js"></script>
+  <script src="arena.js"></script>
   <script src="game.js"></script>
 </html>

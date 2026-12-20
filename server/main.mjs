@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homedir } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import saveFormat from "../save-format.js";
+import { createArena } from "./arena.mjs";
 
 process.umask(0o077);
 const data =
@@ -51,6 +52,7 @@ function limited(ip, creation = false) {
   counts.set(key, n);
   return n > (creation ? 15 : 240);
 }
+const arena = createArena(json);
 async function handle(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -78,7 +80,8 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  if (path !== "/api/save") return json(res, 404, { error: "not found" });
+  if (path !== "/api/save" && path !== "/api/arena")
+    return json(res, 404, { error: "not found" });
   // file:// documents can opt into this service. No cookies are used.
   if (req.headers.origin === "null") {
     res.setHeader("Access-Control-Allow-Origin", "null");
@@ -93,6 +96,7 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
+  if (path === "/api/arena") return arena.handle(req, res);
   const ip = req.socket.remoteAddress;
   if (limited(ip)) return json(res, 429, { error: "slow down" });
   const auth = req.headers.authorization ?? "";
@@ -159,14 +163,28 @@ const server = createServer(
     });
   },
 );
-server.listen(
-  Number(process.env.PORT ?? 3000),
-  process.env.HOST || "127.0.0.1",
-  () => {
-    console.log("Frostfire listening on port " + server.address().port);
-  },
-);
+// Keep local-only access by default. --lan is an explicit opt-in to sharing.
+const host =
+  process.env.HOST ||
+  (process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1");
+server.listen(Number(process.env.PORT ?? 3000), host, () => {
+  const port = server.address().port;
+  console.log("Frostfire listening on port " + port);
+  if (host === "0.0.0.0") {
+    console.log("同一局域网的玩家请在浏览器打开同一个地址，选择「联机对战」。");
+    for (const nic of Object.values(networkInterfaces()).flat()) {
+      if (nic?.family === "IPv4" && !nic.internal)
+        console.log("  http://" + nic.address + ":" + port + "/");
+    }
+  } else if (host === "127.0.0.1" || host === "localhost") {
+    console.log("本机游戏  http://" + host + ":" + port + "/");
+    console.log(
+      "与同一网络的朋友对战，请在可信局域网用 node server/main.mjs --lan 启动。",
+    );
+  }
+});
 for (const signal of ["SIGTERM", "SIGINT"])
   process.once(signal, () => {
+    arena.close();
     server.close(() => db.close());
   });

@@ -245,8 +245,8 @@
   z-index: 1;
   gap: 20px;
   padding: 15px 22px;
-  background: #111d33;
-  border-bottom: 1px solid #2b405d;
+  background: #1a1c1e;
+  border-bottom: 1px solid #554732;
 }
 #bagTitle {
   font-size: 21px;
@@ -254,7 +254,7 @@
 }
 #bagLevel {
   margin-left: 10px;
-  color: #75f1cb;
+  color: #dec493;
   font: bold 16px monospace;
 }
 #shards {
@@ -264,7 +264,7 @@
   font-variant-numeric: tabular-nums;
 }
 #inventory #backToBattle {
-  color: #82f7ef;
+  color: #efe3cb;
   padding: 7px 14px;
 }
 .bagLayout {
@@ -276,9 +276,9 @@
 .readout,
 .itemCard {
   padding: 16px;
-  background: #080f1f99;
-  border: 1px solid #2d415e;
-  border-radius: 8px;
+  background: #10131699;
+  border: 1px solid #4b463e;
+  border-radius: 3px;
 }
 .sheetTitle {
   font-size: 16px;
@@ -291,8 +291,8 @@
 }
 #statRows > div {
   padding: 8px 0;
-  border-top: 1px solid #2f466055;
-  color: #b9cde4;
+  border-top: 1px solid #44454066;
+  color: #c1c3c4;
   font-size: 14px;
 }
 #statRows b,
@@ -340,9 +340,9 @@
   align-items: center;
   text-align: left;
   padding: 10px;
-  border-color: #33425b;
-  background: #121b2e;
-  color: #b6c6e4;
+  border-color: #464746;
+  background: #181b1f;
+  color: #d2d0c9;
   white-space: nowrap;
 }
 #inventory
@@ -351,14 +351,14 @@
   border-color: var(--item);
   background: linear-gradient(
     110deg,
-    color-mix(in srgb, var(--item) 14%, #0d1c2d),
-    #142038
+    color-mix(in srgb, var(--item) 14%, #242426),
+    #222426
   );
 }
-#inventory canvas {
+#inventory .relic {
   width: 30px;
 }
-#inventory .noItem canvas {
+#inventory .noItem .relic {
   filter: grayscale(1);
   opacity: 0.5;
 }
@@ -385,10 +385,10 @@
   padding: 13px 15px;
   background: linear-gradient(
     125deg,
-    color-mix(in srgb, var(--item) 9%, #101b30),
-    #0b1325 70%
+    color-mix(in srgb, var(--item) 9%, #141619),
+    #101315 70%
   );
-  border-color: color-mix(in srgb, var(--item) 36%, #22334e);
+  border-color: color-mix(in srgb, var(--item) 36%, #373b40);
 }
 .itemTitle {
   display: grid;
@@ -486,7 +486,7 @@
   .itemCard {
     padding: 11px;
   }
-  #inventory canvas {
+  #inventory .relic {
     width: 23px;
   }
   #inventory :is(#parts, #stock) button {
@@ -579,7 +579,7 @@
   #inventory #stock button b {
     font-size: 10px;
   }
-  #inventory canvas {
+  #inventory .relic {
     width: 20px;
   }
   #inventory .loadout {

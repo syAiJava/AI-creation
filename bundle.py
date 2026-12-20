@@ -1,5 +1,6 @@
 """Build the offline game and an optional, self-contained Node server package."""
 from argparse import ArgumentParser
+from base64 import b64encode
 from pathlib import Path
 import re
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -9,10 +10,18 @@ GAME = "Frostfire-Save.html"
 ASSETS = re.compile(r'<link rel="stylesheet" href="([^"]+)"\s*/?>|<script src="([^"]+)"></script>')
 
 
+def embed_art(match):
+    image = (ROOT / match[1]).read_bytes()
+    return "url(data:image/webp;base64," + b64encode(image).decode("ascii") + ")"
+
+
 def inline(match):
     file = match.group(1) or match.group(2)
     tag = "style" if file.endswith(".css") else "script"
-    return f'<{tag}>{(ROOT / file).read_text(encoding="utf-8")}</{tag}>'
+    code = (ROOT / file).read_text(encoding="utf-8")
+    if tag == "style":
+        code = re.sub(r'url\("(assets/[a-z]+\.webp)"\)', embed_art, code)
+    return f"<{tag}>{code}</{tag}>"
 
 
 def build():
@@ -24,7 +33,8 @@ def package(destination, html):
     # Explicit allowlist, constant ZIP metadata. Never walk the working tree
     # or copy local saves, tests, environment files or browser profiles.
     files = {GAME: html}
-    for name in ("save-format.js", "server/main.mjs", "server/schema.sql", "server/README.md"):
+    for name in ("arena-core.js", "save-format.js", "server/arena.mjs", "server/main.mjs",
+                 "server/schema.sql", "server/README.md"):
         files[name] = (ROOT / name).read_bytes()
     with ZipFile(destination, "w") as archive:
         for name, content in files.items():

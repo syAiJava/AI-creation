@@ -30,7 +30,8 @@ def build(root):
     # Run the actual distributable. A missing server file must fail before release.
     with ZipFile(package) as archive:
         assert sorted(archive.namelist()) == [
-            html.name, "save-format.js", "server/README.md", "server/main.mjs", "server/schema.sql"
+            html.name, "arena-core.js", "save-format.js", "server/README.md",
+            "server/arena.mjs", "server/main.mjs", "server/schema.sql"
         ]
         archive.extractall(root)
     assert html.read_bytes() == content
@@ -109,7 +110,7 @@ def synced(page):
 def summary(page):
     return page.evaluate("""() => {
       const r=horde;
-      return {level:r.level, stats:r.stats, gear:r.gear, xp:r.xp, need:r.need,
+      return {level:r.level, stats:r.stats, gear:r.gear, tree:r.tree, xp:r.xp, need:r.need,
         shards:r.shards, hp:r.hero.hp, kills:r.kills, wave:r.wave, age:r.age,
         weapon:r.weapon, boss:r.boss?.hp, mobs:r.mobs.length, cds:r.cds,
         drake:r.drake?.kind, chest:r.nextChest===Infinity, buffs:r.buffs};
@@ -255,6 +256,13 @@ def check_offline(browser, root, html, errors):
     verify_resume(page, expected)
     print("PASS offline reload, JSON export, invalid import rejected, restored backup")
     page.click("#expeditionTab")
+    page.keyboard.press("t")
+    page.click('[data-node="5"]')
+    page.click('#learn')
+    page.click('[data-node="7"]')
+    page.click('#learn')
+    page.keyboard.press("Escape")
+    assert page.evaluate("journeyTree.slots[0]===7 && available(journeyTree)===0")
     page.evaluate("""() => {
       for(const f of foes)hitFoe(f,100,'#ffffff');
       finishHits();
@@ -270,6 +278,7 @@ def check_offline(browser, root, html, errors):
     wait(page, "!loading")
     page.click("#expeditionTab")
     assert page.evaluate("level===2 && ranks[2]===1 && mode==='ready' && hero.gold===40")
+    assert page.evaluate("journeyTree.slots[0]===7 && available(journeyTree)===2")
     page.click("#hordeTab")
     verify_resume(page, expected)
     print("PASS independent expedition entry and pending skill reward")

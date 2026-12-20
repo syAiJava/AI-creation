@@ -1,51 +1,63 @@
 // Original small silhouettes for the crowd. Each pose, shadow and crown is
 // painted once. Rendering a regular monster costs just one bitmap draw.
 const imp = [
-  ".kk......kk.",
-  ".khk....khk.",
-  ".kehkkkkhek.",
-  ".kehhhhheek.",
-  "kheeeeeeeefk",
-  "kefkkefkkefk",
-  "kefgyefygefk",
-  ".kfeekeeefk.",
-  "..kfwwwwfk..",
-  ".kefkkkkfek.",
-  ".kkefeeefkk.",
-  "...kkffkk...",
-  "..kefkkfek..",
-  "..kkk..kkk..",
+  "..k.........k..",
+  ".kAk.......kAk.",
+  ".kEAk.kkk.kAEk.",
+  ".kBAAkBJIkAABk.",
+  "..kCBJIJIIACk..",
+  ".k.kkIIDIICk.k.",
+  "kJkkkkykgykkkJk",
+  "kIJIkAkNkAkIJIk",
+  "kDIIIkAHAkIIIDk",
+  ".kDkkCIkICkkDk.",
+  ".kCk.kJIJk.kCk.",
+  "kIHkkkGFGkkkHIk",
+  "kAk.kICDCIk.kAk",
+  "kk..kDkkkDk..kk",
+  ".k.kICk.kCIk.k.",
+  "...kDCk.kCDk...",
+  "..kCDk...kDCk..",
+  "..kkk.....kkk..",
 ];
 const boneGuard = [
-  "....kkkkk....",
-  "..kkbbssskk..",
-  ".kbbswssgssk.",
-  ".kdbbbbgobbk.",
-  "kdkggggggggdk",
-  ".kssbbbbbbsk.",
-  "..kwwwwwwsk..",
-  "..krrkskrrk..",
-  "..kkkkwkkkk..",
-  "...kswswsk...",
-  ".kgkkkkkkkgk.",
-  ".kkdbggbdkkk.",
-  "...kskkksk...",
-  "...kk...kk...",
+  ".....kkk........",
+  "....kBACk....k..",
+  "...kBEAACk..kEk.",
+  "...kCGHHGk..kAk.",
+  "..kkDkkkDkk.kAk.",
+  ".kBAkzczkABkkBk.",
+  "kBEACAEBCAAkkBk.",
+  "kBCCDkAkDCBkkBk.",
+  ".kBGkCECkGBkGk..",
+  ".kBCkkBk.kHHHk..",
+  "kCAkABGHBkkBk...",
+  "kkBkGACABk.kk...",
+  ".kAkACDCBk......",
+  ".kkkCFkGFk......",
+  "..kFBk.kBCk.....",
+  "..kBCk.kABk.....",
+  ".kDCk...kCDk....",
+  ".kDkk...kkDk....",
 ];
 const eyeFiend = [
-  ".....k.....",
-  "....kck..k.",
-  ".k.kcgk.kk.",
-  ".kckggkczk.",
-  ".kzgyggczk.",
-  "kzcgggggczk",
-  "kzkkkkkkkzk",
-  "kckwgrgwkck",
-  ".kzkwkwkzk.",
-  ".kxckkkcxk.",
-  "..kzccczk..",
-  "...kzxzk...",
-  "....kkk....",
+  "......k...k....",
+  "....kkck.kCk...",
+  "..kkkAckkcCk.k.",
+  ".kCkAcgczRk.kAk",
+  ".kCBcggcRGkABk.",
+  ".kBCRcycgRBCk..",
+  "..kHRCBkBGGk...",
+  ".kHgRkkkkkRHk..",
+  "kRCGkcykyckRCk.",
+  "kCGDkkrrrkkDGk.",
+  ".kCDkBECABkCk..",
+  ".kGkkkARAkkGk..",
+  "..kRkCGGGCGk...",
+  "..kkGRRBRRkk...",
+  "...kkGDkGkGk...",
+  "....kDk.kDkk...",
+  "....kk..kk.....",
 ];
 const tintSprite = (sprite, colors) =>
   sprite.map((row) => Array.from(row, (ch) => colors[ch] || ch).join(""));
@@ -54,21 +66,29 @@ const mobRows = [
   imp,
   bat,
   boneGuard,
-  tintSprite(imp, { h: "w", e: "t", f: "u", g: "p", y: "l" }),
-  tintSprite(slime, { p: "i", v: "n", l: "s", r: "t" }),
+  tintSprite(imp, { I: "P", J: "O", H: "s", g: "t", y: "w", A: "O" }),
+  tintSprite(slime, { M: "i", L: "Q", N: "n", r: "u", c: "s", g: "t", G: "P" }),
   eyeFiend,
-  tintSprite(boneGuard, { b: "x", s: "o", d: "m", g: "c", w: "y", r: "w" }),
+  tintSprite(boneGuard, {
+    A: "H",
+    B: "R",
+    C: "G",
+    E: "j",
+    H: "c",
+    c: "y",
+    z: "g",
+  }),
 ];
 const mobFrames = [];
 function mobFrame(type, elite, pose, lit) {
   const id = type * 16 + (elite ? 8 : 0) + (lit ? 4 : 0) + pose;
   if (mobFrames[id]) return mobFrames[id];
   const rows = mobRows[type];
-  const scale = elite ? 2 : 1.35;
+  const scale = elite ? 1.65 : 1.18;
   const w = Math.round(rows[0].length * scale),
     h = Math.round(rows.length * scale);
   const flap = type === 2;
-  const lift = [0, 2, 3, 1][pose];
+  const lift = (flap ? [0, 2, 3, 1] : [0, 1, 0, 1])[pose];
   const top = 34 - h - lift - (flap ? 3 : 0);
   const image = elite ? surface(50, 50) : surface(32, 32);
   const p = image.getContext("2d");
@@ -111,7 +131,11 @@ function mobFrame(type, elite, pose, lit) {
       h,
     );
   } else {
-    const wobble = pose === 0 ? 1 : 0;
+    // Offset shoulders and feet in opposite directions while advancing.
+    const wobble = (type === 0 || type === 5) && pose === 0 ? 1 : 0;
+    const stride = [0, 1, 0, -1][pose];
+    p.save();
+    p.transform(1, 0, -0.09 * stride, 1, 3 * stride, 0);
     p.drawImage(
       bitmap(rows),
       25 - Math.floor(w / 2) - wobble,
@@ -119,6 +143,7 @@ function mobFrame(type, elite, pose, lit) {
       w + 2 * wobble,
       h - wobble,
     );
+    p.restore();
   }
   if (lit) {
     p.globalCompositeOperation = "source-atop";
@@ -127,7 +152,17 @@ function mobFrame(type, elite, pose, lit) {
   }
   if (elite) {
     p.globalCompositeOperation = "source-over";
-    p.drawImage(bitmap(crown), 16, top - 5, 18, 8);
+    // A smouldering rune identifies elites even in a dense wave.
+    p.fillStyle = "#df672e";
+    p.beginPath();
+    p.moveTo(25, top - 5);
+    p.lineTo(31, top);
+    p.lineTo(25, top + 4);
+    p.lineTo(19, top);
+    p.closePath();
+    p.fill();
+    p.fillStyle = "#ffe79e";
+    p.fillRect(23, top - 2, 4, 4);
   }
   p.globalCompositeOperation = "destination-over";
   p.beginPath();
@@ -139,31 +174,31 @@ function mobFrame(type, elite, pose, lit) {
 const fields = [];
 const fieldColors = [
   [
-    "#132c3a",
-    "#1e3b49",
-    "#213e4a",
-    "#244550",
-    "#26515a",
-    "#226058",
-    "#70ddaf",
-    "56,255,162",
+    "#14191b",
+    "#252b30",
+    "#282f32",
+    "#2c3334",
+    "#394043",
+    "#416258",
+    "#98c8b1",
+    "106,211,164",
   ],
   [
-    "#152548",
-    "#22345a",
-    "#263c66",
-    "#294269",
-    "#30557e",
-    "#4684a1",
-    "#80ecff",
+    "#131c29",
+    "#202d3c",
+    "#243242",
+    "#283747",
+    "#394956",
+    "#53768b",
+    "#a2e7fb",
     "55,193,255",
   ],
   [
-    "#291c35",
-    "#38283e",
-    "#462b41",
-    "#492f42",
-    "#604052",
+    "#1e161c",
+    "#32282a",
+    "#38292b",
+    "#3a2d2e",
+    "#4a3c3a",
     "#a54844",
     "#ffa662",
     "255,89,26",
@@ -280,7 +315,7 @@ function terrain(id) {
           b,
           4 + pick(13),
           2 + pick(6),
-          choose(["#164448", "#1b4b46", "#22594c"]),
+          choose(["#202f2d", "#243831", "#273c33"]),
         );
         flora(a, b);
       }
@@ -602,6 +637,7 @@ function drawHorde(r) {
   }
   for (const e of r.effects) drawBattleEffect(e);
   drawMissiles(r);
+  drawSigils(r);
   if (r.fury > 0) glow(0, 0, 81, "255,172,31", 0.52);
   drawKnives(r);
   if (r.hero.shield > 0) {
@@ -614,11 +650,14 @@ function drawHorde(r) {
   drawHero(r.hero, r.animation, r.gear);
   if (r.flash > 0)
     box(-324, -184, 648, 368, "rgba(255,224,117," + r.flash * 1.28 + ")");
+  drawStick();
+  c.restore();
+}
+function drawStick() {
   if (steerPointer && (steerPointer.x || steerPointer.y)) {
     const p = steerPointer;
-    const [dx, dy] = steerHorde();
+    const [dx, dy] = moveDirection();
     ring(p.baseX, p.baseY, 36, "#ffffff73", 2);
     disc(p.baseX + dx * 28, p.baseY + dy * 28, 11, 11, "#c4f9ffad");
   }
-  c.restore();
 }

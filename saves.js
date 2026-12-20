@@ -109,7 +109,11 @@ function saveArena(immediate = false) {
     !canSave() ||
     !inHorde ||
     !horde ||
-    (!horde.age && !horde.kills && !horde.gearCount)
+    (!horde.age &&
+      !horde.kills &&
+      !horde.gearCount &&
+      !horde.tree.ranks.some(Boolean) &&
+      !record.doc.run)
   )
     return;
   record.doc.run = packRun(horde);

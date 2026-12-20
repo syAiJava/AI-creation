@@ -86,10 +86,15 @@ function showUpgrades() {
 }
 function setupSkills() {
   skills.forEach((s, i) => {
+    const art =
+      '<i class="sigil ' +
+      ["art4", "relic col3 row3", "relic col3 row1"][i] +
+      '"></i>';
     const btn = document.createElement("button");
     btn.style.setProperty("--accent", s.color);
     btn.innerHTML =
-      '<canvas width="13" height="13"></canvas><div><b>' +
+      art +
+      "<div><b>" +
       s.name +
       "</b><em>" +
       s.desc +
@@ -98,9 +103,6 @@ function setupSkills() {
       "</kbd>";
     get("skills").append(btn);
     s.button = btn;
-    c = btn.querySelector("canvas").getContext("2d");
-    sprite(s.icon, 6, 11);
-    c = ctx;
     btn.onclick = () => {
       if (mode === "ready") state("play");
       if (mode === "play") cast(i);
@@ -109,13 +111,7 @@ function setupSkills() {
     const choice = document.createElement("button");
     choice.style.setProperty("--accent", s.color);
     choice.innerHTML =
-      '<canvas width="13" height="13"></canvas><b>' +
-      (i + 1) +
-      " · " +
-      s.name +
-      "</b><output></output>";
-    const icon = choice.querySelector("canvas");
-    icon.getContext("2d").drawImage(btn.querySelector("canvas"), 0, 0);
+      art + "<b>" + (i + 1) + " · " + s.name + "</b><output></output>";
     choice.onclick = () => upgrade(i);
     get("choices").append(choice);
   });
@@ -168,7 +164,7 @@ function cast(i) {
   if (cooldowns[i] > 0) return;
   hero.castTime = 0.28;
   hero.castColor = skills[i].color;
-  cooldowns[i] = skills[i].cd;
+  cooldowns[i] = skills[i].cd * (1 - journeyTree.ranks[5] * 0.06);
   const { x, y } = hero;
   if (i === 0) {
     tone(1500, 180, 0.5);

@@ -45,6 +45,12 @@
     r.hero.hp === r.stats.health && r.stats.health > 100,
     "invincible HP gain",
   );
+  // Persist learned stats and an active cooldown across a real server restart.
+  r.tree.ranks.splice(0, 7, 2, 1, 1, 1, 1, 1, 1);
+  r.tree.slots = [6, 2];
+  r.tree.cd[2] = 2.15;
+  refreshStats(r);
+  check(saveFormat.valid({ ...emptyDoc(), run: packRun(r) }), "talented run");
   // Each variant changes pixels drawn by the actual player renderer.
   const original = c;
   const test = surface(104, 104);

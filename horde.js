@@ -171,7 +171,7 @@ function banner(r, text, color, priority = 0, seconds = 1.45) {
 function waveStep(r, dt) {
   const wanted = Math.min(mobLimit - 24, (r.cheat ? 258 : 150) + r.wave * 12);
   // When running, replenish the leading edge more often than the wake.
-  const [x, y] = steerHorde();
+  const [x, y] = moveDirection();
   const leading = Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 0) : y > 0 ? 2 : 3;
   r.spawn = Math.min(
     16,
@@ -262,7 +262,7 @@ function hurtMob(r, f, damage, color) {
   const hit =
     ((damage * r.stats.attack) / 100) *
     (critical ? r.stats.critPower / 100 : 1);
-  f.hp -= hit;
+  f.hp -= talentDamage(r.tree, f, hit);
   if (critical) {
     r.crits++;
     if (f.boss || f.elite) sparks(r, f.x, f.y, "#fff692", 3);
@@ -483,7 +483,7 @@ function castHorde(r, key) {
     return;
   }
   if (key === "Space") {
-    const [x, y] = steerHorde();
+    const [x, y] = moveDirection();
     h.dx = x || (!y ? h.face : 0);
     h.dy = y;
     h.dash = 0.16;
@@ -693,7 +693,7 @@ function stepShots(r, dt) {
 }
 function moveKnight(r, dt) {
   const h = r.hero;
-  const [dx, dy] = steerHorde();
+  const [dx, dy] = moveDirection();
   const speed = (r.cheat ? 160 : 140) * (1 + r.stats.speed / 100);
   const dash = h.dash > 0;
   const x = dash ? h.dx * 670 : dx * speed,
@@ -717,7 +717,15 @@ function moveKnight(r, dt) {
   }
   const mx = x * dt,
     my = y * dt;
+  shiftBattle(r, mx, my, dt);
+}
+function shiftBattle(r, mx, my, dt) {
+  const h = r.hero;
   r.x += mx;
+  for (const e of r.sigilFx) {
+    e.x -= mx;
+    e.y -= my;
+  }
   r.y += my;
   for (const o of r.loot) {
     o.x -= mx;
@@ -795,6 +803,7 @@ function stepHorde(r, dt) {
     r.nextFury = 400;
   }
   moveKnight(r, dt);
+  tickTalents(r, dt);
   updateLoot(r, dt);
   if (keys.has("KeyJ") || pointerSlash) castHorde(r, "KeyJ");
   waveStep(r, dt);

@@ -1,0 +1,801 @@
+/* Both dialogs share the same header, button hierarchy and type scale. */
+:is(#talents, #colosseum) {
+  --paper: #101316;
+  color: var(--parchment);
+  padding: 0;
+  background: linear-gradient(120deg, #202428, #111416);
+  border: 1px solid #967547;
+  border-radius: 4px;
+  width: min(1140px, 96vw);
+  max-width: none;
+  max-height: 96dvh;
+  box-shadow:
+    0 0 0 3px #101214,
+    0 0 0 4px #796039,
+    0 22px 80px #000a;
+  scrollbar-color: #786147 #131619;
+  overscroll-behavior: contain;
+}
+:is(#talents, #colosseum)::backdrop {
+  background: #030507cc;
+  backdrop-filter: blur(5px);
+}
+:is(#talents, #colosseum) :is(i, strong, span) {
+  font: inherit;
+  color: inherit;
+  position: static;
+  transform: none;
+  text-shadow: none;
+  letter-spacing: inherit;
+}
+:is(#talents, #colosseum) strong::before,
+:is(#talents, #colosseum) strong::after {
+  content: none;
+}
+:is(#talents, #colosseum) small {
+  color: #bea77e;
+  letter-spacing: 0.16em;
+  font: 600 11px/1.4 system-ui;
+}
+:is(#talents, #colosseum) h3 {
+  margin: 0;
+  font: 700 24px/1.25 var(--display);
+  letter-spacing: 0.08em;
+  color: #f3dfba;
+}
+:is(#talents, #colosseum) button {
+  font: 600 14px system-ui;
+  border-radius: 3px;
+  box-shadow: none;
+  touch-action: manipulation;
+}
+:is(#talents, #colosseum) button:is(.goldBtn, .frameBtn, .closeBtn) {
+  padding: 9px 15px;
+  min-height: 40px;
+  color: #f1d8af;
+  background: linear-gradient(#302c25, #221f1c);
+  border: 1px solid #7e6645;
+  white-space: nowrap;
+}
+:is(#talents, #colosseum) button.goldBtn {
+  color: #2c1e0f;
+  background: linear-gradient(105deg, #c39255, #efd29b, #cd9d5d);
+  border-color: #f6d8a3;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  box-shadow:
+    inset 0 0 0 2px #dcb071,
+    inset 0 0 0 3px #8966359c;
+}
+:is(#talents, #colosseum) button.closeBtn {
+  font: 400 27px/1 system-ui;
+  color: #ccb993;
+  background: none;
+  width: 39px;
+  padding: 0;
+  border: 1px solid transparent;
+}
+:is(#talents, #colosseum) button:is(.goldBtn, .frameBtn, .closeBtn):enabled:hover {
+  border-color: #e8c894;
+  filter: brightness(1.18);
+}
+:is(#talents, #colosseum) button:is(.goldBtn, .frameBtn):disabled {
+  cursor: default;
+  color: #949596;
+  background: #25282a;
+  border-color: #404347;
+  box-shadow: none;
+}
+.darkTop {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 13px 19px 14px 26px;
+  border-bottom: 1px solid var(--edge);
+  background: linear-gradient(117deg, #262522, #131618 74%);
+}
+.darkTop > div:first-child {
+  margin-right: auto;
+}
+.darkTop h2 {
+  font: 700 26px/1.35 var(--display);
+  letter-spacing: 0.16em;
+  color: #f2d8ab;
+}
+.darkTop small {
+  display: block;
+  margin-bottom: 2px;
+}
+#skillPoints {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #cecbc3;
+  font-size: 14px;
+}
+#talents #treePoints {
+  font:
+    700 27px Georgia,
+    serif;
+  color: var(--gilt);
+}
+#treeMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(289px, 29%);
+  min-height: 470px;
+}
+#schoolTabs {
+  display: none;
+}
+#paths {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.school {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid #4b4439;
+  background:
+    radial-gradient(ellipse at 50% -30%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 72%),
+    #111519;
+}
+.schoolName {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 16px 8%;
+  font: 700 19px var(--display);
+  letter-spacing: 0.12em;
+  border-bottom: 1px solid #ffffff12;
+  color: var(--tone);
+}
+#talents .schoolName span {
+  margin-left: auto;
+  color: #c5c0b6;
+  font: 600 13px monospace;
+  letter-spacing: 0;
+}
+#talents svg:not(.edges) {
+  width: 23px;
+  height: 23px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.55;
+}
+.twig {
+  position: relative;
+  min-height: clamp(398px, 62dvh, 534px);
+  flex: 1;
+  margin: 6px 0 13px;
+}
+.edges {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+}
+.edges path {
+  stroke: #494945;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+.edges path.linked {
+  stroke: var(--tone);
+  filter: drop-shadow(0 0 3px var(--tone));
+}
+#talents .skillNode {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  left: 50%;
+  top: 12.5%;
+  width: 46%;
+  min-height: 78px;
+  padding: 1px 0;
+  outline-offset: 0;
+  color: #dddad2;
+  background: none;
+  border: 0;
+}
+#talents .node1 {
+  left: 25%;
+  top: 37.5%;
+}
+#talents .node2 {
+  left: 75%;
+  top: 37.5%;
+}
+#talents .node3 {
+  top: 62.5%;
+}
+#talents .node4 {
+  top: 87.5%;
+}
+#talents .nodeMark,
+#talents #detailIcon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: radial-gradient(color-mix(in srgb, var(--tone) 16%, #0d1014), #0b1014);
+  color: var(--tone);
+  border: 1px solid #827461;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #111417,
+    0 0 0 4px #ffffff21;
+  margin-bottom: 5px;
+}
+#talents :is(.node1, .node2) .nodeMark,
+#talents .nodeMark .sigil {
+  border-radius: 4px;
+}
+#talents .nodeMark .sigil,
+#talents #detailIcon .sigil {
+  width: 100%;
+  box-shadow: none;
+}
+#talents .node4 .nodeMark {
+  border-style: double;
+  border-width: 3px;
+  border-color: #938263;
+}
+#talents .skillNode .nodeMark svg {
+  width: 56%;
+  height: 56%;
+}
+.skillNode b,
+.skillNode output {
+  background: #15191c;
+  position: relative;
+  min-width: 50px;
+  padding: 0 5px;
+  font: 600 14px/1.3 system-ui;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.skillNode output {
+  font: 600 12px/1.15 monospace;
+  color: #b3b2aa;
+  min-width: 36px;
+}
+#talents .locked {
+  color: #959699;
+}
+#talents .locked .nodeMark {
+  filter: saturate(0.27) brightness(0.66);
+}
+#talents .possible .nodeMark,
+#talents .learned .nodeMark {
+  border-color: var(--tone);
+  box-shadow:
+    0 0 0 2px #111417,
+    0 0 0 3px color-mix(in srgb, var(--tone) 45%, #131518),
+    0 0 15px color-mix(in srgb, var(--tone) 23%, transparent);
+}
+#talents .learned .nodeMark::after {
+  content: "◆";
+  font: 14px/1 serif;
+  position: absolute;
+  top: 0;
+  margin-left: 43px;
+  color: var(--tone);
+  text-shadow: 0 1px 3px #000;
+}
+#talents .learned output {
+  color: var(--tone);
+}
+#talents .skillNode:is(:hover, [aria-pressed="true"]) .nodeMark {
+  outline: 1px solid #ffe6ab;
+  outline-offset: 4px;
+  box-shadow: 0 0 17px #f0b7605c;
+  filter: none;
+}
+#talents .skillNode:is(:hover, [aria-pressed="true"]) b {
+  color: var(--gilt);
+}
+#nodeInfo {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(#27292a, #181b1d 75%);
+}
+.nodeHead {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 17px;
+}
+#talents #detailIcon {
+  width: 58px;
+  height: 58px;
+  border-radius: 4px;
+  margin: 0;
+  border-color: var(--tone);
+}
+#talents #detailIcon svg {
+  width: 29px;
+  height: 29px;
+}
+#talents #detailType {
+  display: block;
+  color: var(--tone);
+  letter-spacing: 0;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+#detailText,
+#nodeNext,
+#treeGuide {
+  font: 14px/1.7 system-ui;
+  color: #e2e1dc;
+}
+#nodeNext {
+  color: #aeb8c1;
+  font-size: 13px;
+  margin-top: 8px;
+}
+#nodeMessage {
+  font: 13px/1.4 system-ui;
+  color: #e6bc7e;
+  margin: 13px 0 10px;
+  min-height: 1.4em;
+}
+#learn {
+  width: 100%;
+  margin-bottom: 22px;
+}
+#equippedInfo {
+  margin-top: auto;
+  padding: 15px 0 10px;
+  border-top: 1px solid #514a40;
+  font: 700 16px var(--display);
+  letter-spacing: 0.1em;
+}
+#assign {
+  display: grid;
+  gap: 6px;
+}
+#assign button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: #f5ebda;
+  background: #131619;
+  border-color: #79613e;
+  padding: 6px 10px;
+}
+#assign button::after {
+  content: attr(data-tip);
+  margin-left: auto;
+  color: var(--gilt);
+  font-weight: 400;
+  font-size: 12px;
+}
+#assign button:disabled {
+  background: #101316;
+  border-color: #3a3b3d;
+  color: #bab6ae;
+}
+#assign button:enabled:hover {
+  background: #382d20;
+  border-color: var(--gilt);
+}
+#assign button > i {
+  width: 30px;
+  height: 30px;
+  display: block;
+  background: #232629;
+}
+#assign button .sigil {
+  width: 100%;
+}
+#assign kbd,
+#kitInfo kbd,
+#pvpActions kbd {
+  display: inline-grid;
+  min-width: 24px;
+  margin: 0;
+  background: #262625;
+  color: #ebd9bc;
+  border: 1px solid #574e3f;
+  border-radius: 2px;
+  box-shadow: none;
+  font: 700 13px/1 monospace;
+  padding: 4px;
+}
+#treeGuide {
+  margin-top: 13px;
+  font-size: 12px;
+  color: #b1b5b8;
+}
+#loadout {
+  position: absolute;
+  bottom: 1.45cqw;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1.3cqw;
+  z-index: 2;
+}
+#loadout button {
+  position: relative;
+  padding: 0;
+  width: clamp(36px, 5.4cqw, 57px);
+  aspect-ratio: 1;
+  border: 1px solid #f5c584;
+  box-shadow:
+    0 0 0 2px #121315,
+    0 2px 8px #000b;
+  border-radius: 3px;
+  background: #17191c;
+  touch-action: manipulation;
+}
+#loadout button .sigil {
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+}
+#loadout button kbd {
+  position: absolute;
+  bottom: -2px;
+  left: -3px;
+  margin: 0;
+  color: var(--parchment);
+  font: 700 clamp(10px, 1.4cqw, 14px) monospace;
+  padding: 0 0.24em;
+}
+#loadout button output {
+  position: absolute;
+  color: white;
+  font: 700 clamp(12px, 2.2cqw, 20px) monospace;
+  text-shadow: 0 1px 4px #000;
+}
+#loadout button:disabled {
+  border-color: #746853;
+}
+#loadout button:disabled .sigil {
+  filter: brightness(0.4) saturate(0.6);
+}
+@media (max-width: 930px) {
+  #treeMain {
+    grid-template-columns: minmax(0, 1fr) 255px;
+  }
+  #nodeInfo {
+    padding: 17px;
+  }
+  .skillNode b {
+    font-size: 12px;
+  }
+  .schoolName {
+    font-size: 16px;
+  }
+  #talents .nodeMark {
+    width: 42px;
+    height: 42px;
+  }
+}
+@media (max-width: 785px) {
+  #treeMain {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) 49%;
+  }
+  #schoolTabs {
+    display: grid;
+    grid-column: 1/-1;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #schoolTabs button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 0;
+    background: #131619;
+    color: #c2bfb6;
+    border-bottom: 1px solid #524734;
+  }
+  #schoolTabs button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--tone) 11%, #141618);
+    color: var(--tone);
+    box-shadow: inset 0 -2px var(--tone);
+  }
+  #paths {
+    grid-template-columns: 1fr;
+  }
+  .school:not(.selected),
+  .schoolName {
+    display: none;
+  }
+  .twig {
+    min-height: 360px;
+    max-height: 570px;
+  }
+}
+@media (max-width: 600px) {
+  #talents,
+  #colosseum {
+    width: 96vw;
+  }
+  .darkTop {
+    gap: 7px;
+    padding: 10px 8px 10px 13px;
+  }
+  .darkTop h2 {
+    font-size: 20px;
+    letter-spacing: 0.04em;
+  }
+  :is(#talents, #colosseum) .darkTop small {
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+  :is(#talents, #colosseum) button:is(.frameBtn, .goldBtn) {
+    padding: 8px;
+    font-size: 13px;
+    min-height: 36px;
+    letter-spacing: 0;
+  }
+  :is(#talents, #colosseum) button.closeBtn {
+    width: 30px;
+    min-height: 34px;
+  }
+  #skillPoints {
+    font-size: 12px;
+    gap: 4px;
+  }
+  #talents #treePoints {
+    font-size: 20px;
+  }
+  #nodeInfo {
+    padding: 15px 10px;
+    gap: 0;
+  }
+  .nodeHead {
+    gap: 9px;
+    margin-bottom: 11px;
+  }
+  #talents #detailIcon {
+    width: 34px;
+    height: 34px;
+    flex: none;
+  }
+  #talents #detailIcon svg {
+    width: 23px;
+    height: 23px;
+  }
+  #talents h3 {
+    font-size: 18px;
+  }
+  #talents #detailType {
+    font-size: 11px;
+  }
+  #detailText,
+  #nodeNext,
+  #nodeMessage {
+    font-size: 13px;
+  }
+  #nodeMessage {
+    margin: 8px 0;
+    min-height: 1.5em;
+  }
+  #equippedInfo {
+    font-size: 14px;
+    padding: 9px 0;
+  }
+  #assign button {
+    padding: 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  #assign button > i {
+    height: 23px;
+    width: 23px;
+  }
+  #assign button kbd {
+    min-width: 18px;
+    font-size: 11px;
+  }
+  #assign button::after {
+    font-size: 10px;
+  }
+  #treeGuide {
+    margin-top: 9px;
+    line-height: 1.55;
+  }
+  #learn {
+    margin-bottom: 12px;
+  }
+  #talents .nodeMark {
+    width: 40px;
+    height: 40px;
+  }
+  .skillNode b {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 390px) {
+  #treeMode,
+  #assign button > i {
+    display: none;
+  }
+  #skillPoints {
+    font-size: 0;
+  }
+  #talents #treePoints::before {
+    content: "余 ";
+    font: 12px system-ui;
+  }
+}
+@media (max-height: 600px) and (min-width: 786px) {
+  .twig {
+    min-height: 340px;
+  }
+  #nodeInfo {
+    padding: 14px 18px;
+  }
+  .schoolName {
+    padding: 10px 8%;
+  }
+  #talents .nodeMark {
+    width: 37px;
+    height: 37px;
+  }
+  .skillNode b {
+    font-size: 12px;
+  }
+  #treeMain {
+    min-height: 0;
+  }
+  #treeGuide {
+    margin-top: 5px;
+  }
+}
+section:has(#loadout:not([hidden])) #notice {
+  bottom: calc(clamp(36px, 5.4cqw, 57px) + 2.6cqw);
+}
+main:not(.survival) #loadout {
+  left: auto;
+  right: 1.6cqw;
+  bottom: 5cqw;
+  transform: none;
+}
+#talents #treePoints::before {
+  color: var(--gilt);
+}
+@media (orientation: landscape) and (max-height: 555px) {
+  #talents .darkTop {
+    padding: 4px 10px;
+    gap: 10px;
+  }
+  #talents .darkTop > div:first-child {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 12px;
+  }
+  #talents .darkTop h2 {
+    font-size: 19px;
+  }
+  #talents .darkTop button {
+    min-height: 32px;
+    padding-block: 3px;
+  }
+  #treeMain {
+    grid-template-columns: 62px 1fr 48%;
+    min-height: 0;
+    height: calc(96dvh - 46px);
+  }
+  #paths {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    overflow: auto;
+  }
+  .school:not(.selected),
+  .schoolName {
+    display: none;
+  }
+  #schoolTabs {
+    display: grid;
+    grid-column: 1;
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, 1fr);
+  }
+  #schoolTabs button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: 0;
+    color: #c7c6c1;
+    background: #16191c;
+  }
+  #schoolTabs button[aria-pressed="true"] {
+    color: var(--tone);
+    background: #26282a;
+    box-shadow: inset 2px 0 var(--tone);
+  }
+  #nodeInfo {
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+    scrollbar-width: thin;
+  }
+  .twig {
+    min-height: 227px;
+    margin: 3px 0 5px;
+  }
+  #talents .skillNode {
+    gap: 0;
+    min-height: 0;
+    padding: 0;
+  }
+  #talents .skillNode .nodeMark {
+    width: clamp(24px, 8.2dvh, 42px);
+    height: clamp(24px, 8.2dvh, 42px);
+    margin-bottom: 4px;
+  }
+  .skillNode b,
+  .skillNode output {
+    font-size: 11px;
+  }
+  #assign {
+    grid-template-columns: 1fr 1fr;
+  }
+  #assign button {
+    gap: 5px;
+    padding: 6px;
+    font-size: 12px;
+  }
+  #assign button > i {
+    display: none;
+  }
+  #assign button::after {
+    font-size: 10px;
+  }
+  #talents .nodeHead {
+    margin-bottom: 7px;
+  }
+  #talents h3 {
+    font-size: 18px;
+  }
+  #talents #detailIcon {
+    width: 35px;
+    height: 35px;
+  }
+  #talents #detailType {
+    font-size: 12px;
+    margin-bottom: 2px;
+  }
+  #detailText,
+  #nodeNext,
+  #nodeMessage,
+  #treeGuide {
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 2px 0;
+  }
+  #nodeMessage:empty {
+    display: none;
+  }
+  #learn {
+    margin: 6px 0 9px;
+  }
+  #equippedInfo {
+    padding: 5px 0;
+    font-size: 13px;
+  }
+}

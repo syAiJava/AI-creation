@@ -300,7 +300,13 @@ function updateLootUI(r) {
     );
     setLabel(
       levelUp.lastElementChild,
-      "回复 " + r.levelHeal + " 生命 · 基础攻击 +3",
+      "回复 " +
+        r.levelHeal +
+        " 生命 · 基础攻击 +3" +
+        (saveFormat.earned(r.level, false) >
+        saveFormat.earned(r.level - 1, false)
+          ? " · 技能点 +1"
+          : ""),
     );
   }
   const gain = get("itemGain");
@@ -411,12 +417,19 @@ function statString(key, value, showSign = false) {
 function itemName(item) {
   return item.name + (item.rank ? " +" + item.rank : "");
 }
+// Equipment uses the first three columns, utility actions the fourth.
+function gearPortrait(slot, item) {
+  const node = document.createElement("i");
+  node.className = "sigil relic row" + slot + " col" + (item?.variant ?? 0);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
 function itemButton(slot, item, active, click, tab = false) {
   const node = document.createElement("button");
   const color = item ? rarities[item.quality].color : "#879db9";
   node.style.setProperty("--item", color);
   node.setAttribute("aria-pressed", String(active));
-  node.append(smallIcon(item ? iconFor(item) : gearIcons[slot]));
+  node.append(gearPortrait(slot, item));
   if (!item) node.classList.add("noItem");
   const lines = document.createElement("div");
   lines.innerHTML =
@@ -563,6 +576,7 @@ function showInventory(message) {
     .filter((b) => r.buffs[b.key])
     .map((b) => b.short + " " + Math.ceil(r.buffs[b.key]) + "s");
   if (r.cheat) active.unshift("无敌");
+  if (pointsUsed(r.tree)) active.push("技能树 " + pointsUsed(r.tree) + " 点");
   get("livePerks").textContent = active.length
     ? "生效中 · " + active.join(" / ")
     : "挑战模式 · 当前无临时强化";

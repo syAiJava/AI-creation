@@ -138,7 +138,7 @@ function dragonStrike(r, d) {
 function stepCompanions(r, dt) {
   if (r.age >= r.nextChest) {
     r.nextChest = Infinity;
-    const [x, y] = steerHorde();
+    const [x, y] = moveDirection();
     const moving = !!(x || y);
     const a = moving ? Math.atan2(y, x) : r.wave * 2.4 - 0.35;
     r.chest = {

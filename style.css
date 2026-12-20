@@ -232,7 +232,7 @@ p {
   width: var(--charge);
   background: var(--accent);
 }
-#skills canvas {
+#skills .sigil {
   width: 40px;
   filter: drop-shadow(
     0 0 6px color-mix(in srgb, var(--accent) 40%, transparent)
@@ -256,7 +256,7 @@ p {
 #skills .charging output {
   color: white;
 }
-#skills .charging canvas {
+#skills .charging .sigil {
   filter: grayscale(1);
 }
 #skills button:disabled {
@@ -297,7 +297,7 @@ p {
     gap: 5px;
     padding: 8px 5px;
   }
-  #skills canvas {
+  #skills .sigil {
     width: 28px;
   }
   #skills kbd {
@@ -571,7 +571,7 @@ header button:disabled {
   color: #ffe092;
   text-shadow: 0 0 2cqw #ffc03b4f;
 }
-#choices canvas {
+#choices .sigil {
   width: 5cqw;
 }
 #choices button {

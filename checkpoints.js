@@ -18,6 +18,7 @@ function packRun(r) {
     ...pickFields(r, saveFormat.counters),
     ...pickFields(r, saveFormat.scalars),
     at: Date.now(),
+    tree: copyTree(r.tree),
     cheat: r.cheat,
     nextChest: Number.isFinite(r.nextChest) ? r.nextChest : null,
     hero: pickFields(r.hero, ["hp", "face", "hit", "shield", "coolMax"]),
@@ -84,6 +85,7 @@ function unpackRun(s) {
   }));
   r.buffs = { ...s.buffs };
   r.cds = pickFields(s.cds, saveFormat.timers);
+  r.tree = copyTree(s.tree);
   r.stats = deriveStats(r);
   Object.assign(
     r.hero,
@@ -140,6 +142,7 @@ function packJourney(phase) {
     level,
     stage: retry ? "ready" : phase,
     ranks: [...ranks],
+    tree: copyTree(journeyTree, true),
     hp: retry ? 10 : hero.hp,
     gold: retry ? checkpoint.gold : hero.gold,
     potions: retry ? checkpoint.potions : hero.potions,
@@ -150,6 +153,7 @@ function loadJourney(j) {
   if (!j) return room(1);
   checkpoint = { gold: j.gold, potions: j.potions };
   ranks = [...j.ranks];
+  journeyTree = copyTree(j.tree, true);
   room(j.level, true);
   hero.hp = j.hp;
   hud();
