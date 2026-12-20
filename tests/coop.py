@@ -175,9 +175,14 @@ def play(browser, url, errors):
     check_result_layout(guest)
     print("PASS three gates, boss victory, separate rewards, protected gear and solo progress, mobile results")
     host.click("#again")
-    guest.wait_for_selector("#seats:visible")
+    # Each client receives the return-to-lobby snapshot independently.
+    # Until its own lobby is visible, the hidden preview is from the last run.
     for p, saved in zip(pages, after):
-        assert str(saved["doc"]["run"]["level"]) in p.inner_text("#partyLevel")
+        p.wait_for_selector("#seats:visible")
+        label = p.inner_text("#partyLevel")
+        level = saved["doc"]["run"]["level"]
+        assert label.endswith(f"Lv.{level}"), (label, level)
+        assert f"Lv.{level} ·" in p.inner_text("#roster")
     guest.tap("#roomAction")
     host.click("#roomAction")
     guest.wait_for_selector("#pvpCanvas:visible")
