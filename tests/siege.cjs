@@ -4,7 +4,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-for (const file of ["geometry", "level", "skeleton", "weapons", "surge", "combat"]) {
+for (const file of [
+  "geometry",
+  "level",
+  "skeleton",
+  "metalwork",
+  "carbine",
+  "receivers",
+  "weapons",
+  "surge",
+  "combat",
+]) {
   const name = path.join(__dirname, "../siege/", file + ".js");
   vm.runInThisContext(fs.readFileSync(name, "utf8"), { filename: name });
 }
@@ -74,7 +84,7 @@ function target(g, e, head = true) {
   g.reload();
   tick(g, 210);
   assert.equal(p.ammo[0], 36);
-  console.log("PASS MC1 hit, stagger, interrupt reload, retained magazines");
+  console.log("PASS M4A1 hit, stagger, interrupt reload, retained magazines");
 }
 {
   const { g, add, p } = scenario(2);
@@ -391,11 +401,129 @@ for (const [mode, gun, seed] of [
   );
 }
 
+// Check the same colliders and motion loop used in play. Record peak retreat
+// rather than displacement after the target has already resumed running.
+function singleHit(id, type, x = 0, z = -6.2, plate = 0) {
+  const { g, p, add } = scenario(id);
+  const e = add(type, x, z);
+  if (id === 3) p.spool = 1;
+  if (plate) e.plate = plate;
+  target(g, e, !!plate);
+  const dir = unit([x - p.x, 0, z - p.z]);
+  g.fire();
+  assert.equal(g.bullets, 1);
+  assert(e.flinch > 0 && e.glow > 0);
+  assert(e.vx * dir[0] + e.vz * dir[2] > 0);
+  if (plate) assert(e.plate < plate && e.hp === e.max);
+  const timed = [];
+  for (let i = 0; i < 36; i++) {
+    tick(g, 1);
+    timed.push((e.x - x) * dir[0] + (e.z - z) * dir[2]);
+  }
+  assert.deepEqual([p.x, p.z], [0, -12]);
+  return { g, e, peak: Math.max(...timed) };
+}
+{
+  const rifle = singleHit(1, 0);
+  assert(rifle.peak > 0.29 && rifle.peak < 0.5);
+  assert(!rifle.e.dead && rifle.e.z + 6.2 < rifle.peak && !rifle.e.reel);
+  const armor = singleHit(1, 2);
+  assert(armor.peak > 0.07 && armor.peak < rifle.peak * 0.6);
+  assert(singleHit(1, 2, 0, -6.2, 400).peak > 0.06);
+  const boss = singleHit(1, 4);
+  assert(boss.peak < 0.06 && boss.e.z < -6.2);
+  const east = singleHit(1, 0, 4, -12);
+  assert(east.peak > 0.27 && Math.abs(east.e.z + 12) < 0.1);
+  const ak = singleHit(0, 0),
+    sniper = singleHit(2, 0),
+    rotary = singleHit(3, 0);
+  assert(sniper.e.dead && sniper.e.lift > 0 && sniper.peak > ak.peak);
+  assert(ak.peak > rifle.peak && rotary.peak > 0.16 && rotary.peak < rifle.peak);
+  // The van's side starts at x=11.55. A lethal hit still respects the wall.
+  const wall = singleHit(2, 0, 10.8, -12);
+  assert(wall.e.x + wall.e.radius <= 11.551);
+  console.log("PASS directional recoil on enemies, armour, boss resistance and cover");
+}
+{
+  const { g, add } = scenario(1);
+  const e = add(2, 0, -6.2);
+  target(g, e, false);
+  g.fire();
+  const first = e.vz;
+  tick(g, 10);
+  const v = e.vz,
+    brace = e.brace,
+    reel = e.reel;
+  target(g, e, false);
+  g.fire();
+  assert.equal(g.bullets, 2);
+  assert(e.vz > v && e.vz - v < first * 0.45 && e.brace === brace && e.reel === reel);
+  tick(g, 48);
+  assert(!e.brace && !e.reel);
+  console.log("PASS successive rounds cannot extend the stagger indefinitely");
+}
+
+{
+  const { g, p, add } = scenario(1);
+  g.surge = true;
+  const e = add(4, 0, -6.2);
+  add(0, 1.2, -5.8);
+  assert.equal(g.ionCells, 0);
+  p.yaw = Math.PI;
+  g.fire();
+  assert.equal(g.ionCells, 0);
+  for (let i = 1; i <= 6; i++) {
+    p.cd = 0;
+    target(g, e, false);
+    g.fire();
+    assert.equal(g.ionCells, i);
+  }
+  assert(g.arcs.some((arc) => arc.hue === "46e8ff"));
+  g.clock += 0.14;
+  assert.equal(g.ionCells, 0);
+  g.start(1);
+  assert.equal(g.ionCells, 0);
+  console.log("PASS M4A1 lamps count hits, skip misses and signal chain lightning");
+}
+
+// Validate CPU-side mesh data before WebGL converts invalid values to NaN.
+// Shared hands and the three view modes must use the same complete meshes.
+{
+  const seen = new Set(),
+    kinds = new Set();
+  let lenses = 0;
+  newWeapons({
+    mesh(shape, pass = "solid") {
+      if (pass === "lens") lenses++;
+      if (seen.has(shape)) return;
+      seen.add(shape);
+      const vertices = shape.data.length / 12;
+      assert(vertices > 0 && Number.isInteger(vertices) && shape.data.every(Number.isFinite));
+      assert(shape.indices.length > 0 && shape.indices.length % 3 === 0);
+      assert(shape.indices.every((i) => Number.isInteger(i) && i >= 0 && i < vertices));
+      for (let i = 11; i < shape.data.length; i += 12) kinds.add(shape.data[i]);
+    },
+  });
+  assert.equal(lenses, guns.length);
+  for (const k of [
+    mat.phoenix,
+    mat.thunder,
+    mat.lion,
+    mat.eclipse,
+    mat.blued,
+    mat.rubber,
+    mat.weave,
+    mat.stamp,
+    mat.roundLens,
+  ])
+    assert(kinds.has(k));
+  console.log("PASS four weapon meshes, materials, transparent lenses and index bounds");
+}
 // Check the action definitions and the actual recoil used by the camera.
 // None of the guns should move the player, even through sustained fire.
 assert.deepEqual(
   guns.map((g) => g.model),
-  ["AK47", "MC1", "巴雷特", "加特林"],
+  ["AK47", "M4A1", "巴雷特", "加特林"],
 );
 assert.equal(new Set(guns.map((g) => g.skin)).size, 4);
 assert.equal(new Set(guns.map((g) => g.color)).size, 4);

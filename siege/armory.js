@@ -1,18 +1,19 @@
 // The display mount uses the same meshes and animated parts as a live round.
 const fieldNotes = [
   "穿透三人，爆头加速破甲。短点射更稳。",
-  "连续命中六次，电弧跳向附近敌人。",
+  "命中击退，瞄镜下方六格亮满时放电。",
   "重弹贯穿一列敌人，命中引发震爆。",
   "开镜预转六管，按住开火持续扫射。",
 ];
-function showGun(r, weapon, fx, game) {
+function showGun(r, weapon, fx, game, shadows) {
   const w = game.preview,
     id = w.gun,
     item = guns[id],
     portrait = r.aspect < 0.93;
-  const center = (item.barrel - 0.2) / 2;
+  const stock = [0.241, 0.254, 0.241, 0.195][id];
+  const center = (item.barrel - stock) / 2;
   const fov = 0.42;
-  const width = (item.barrel + 0.21) / (portrait ? 0.84 : 0.71);
+  const width = (item.barrel + stock + 0.01) / (portrait ? 0.84 : 0.71);
   const height = Math.max(id === 2 ? 0.878 : 0.825, width / r.aspect) * mix(1, 0.66, w.zoom);
   const depth = height / (2 * Math.tan(fov * 0.5));
   const v = {
@@ -26,7 +27,7 @@ function showGun(r, weapon, fx, game) {
     flash: 0,
   };
   const yaw = w.angle + 0.066 * Math.sin(w.time * 1.08);
-  const roll = w.pitch - 0.08 + 0.04 * Math.sin(w.time * 1.36);
+  const roll = w.pitch - 0.17 + 0.04 * Math.sin(w.time * 1.36);
   const mount = at(
     at(base, 0, 0.008 * Math.sin(w.time * 2), 0, roll, yaw, 0),
     0,
@@ -40,7 +41,7 @@ function showGun(r, weapon, fx, game) {
   weapon(game, v, mount, fx);
   fx.sprite(11, [0, 0, 0.47], 1.7, 0.93, item.color, 0.19);
   fx.sprite(11, [-0.26, 0.1, 0.37], 0.66, 0.28, item.color, 0.2);
-  r.paint(v, false);
+  r.paint(v, shadows);
   return v;
 }
 function selectGun(id) {
@@ -49,7 +50,7 @@ function selectGun(id) {
   if (w.gun !== id) audioFX.cue("swap", id);
   w.gun = id;
   w.pitch = 0;
-  w.angle = w.goal = -1.36;
+  w.angle = w.goal = -1.23;
   w.zoom = 0;
   w.close = false;
   el("armoryRoom").style.setProperty("--tone", "#" + g.color);
@@ -59,7 +60,7 @@ function selectGun(id) {
   const note =
     !config.surge && (id === 1 || id === 2)
       ? id === 1
-        ? "射速快、后坐力小，适合连续跟枪。"
+        ? "射速快、后坐力小，点射可击退敌人。"
         : "高倍率瞄镜与重弹，能贯穿整排敌人。"
       : fieldNotes[id];
   label(el("armHint"), note);

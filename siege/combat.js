@@ -189,6 +189,7 @@ class Outbreak {
   start(gun = 0, endless = false, surge = false) {
     this.surge = surge;
     this.ionHits = 0;
+    this.lastArc = -1;
     this.waveLimit = surge ? surgeTotals.length : waveTotals.length;
     this.arcs.length = this.rings.length = 0;
     this.danger = this.beacon = null;
@@ -353,6 +354,9 @@ class Outbreak {
       speed: base.speed * (0.892 + 0.208 * this.rng()) * (1 + Math.min(0.72, (this.wave - 1) * 0.048)),
       dead: 0,
       flinch: 0,
+      reel: 0,
+      brace: 0,
+      lift: 0,
       strike: 0,
       glow: 0,
       frozen: 0,
@@ -655,8 +659,13 @@ class Outbreak {
     this.marks.push({ pos: depth, normal, size, angle: TAU * this.cosmetic(), t: 14 });
     if (this.marks.length > 92) this.marks.shift();
   }
-  // Gather the whole trigger pull before applying damage. A shotgun can hit
-  // multiple joints, but it only produces one flinch and damage label per victim.
+  // A round can cross several joints. Resolve only its first hit on each enemy.
+  // The six physical lamps on the optic report confirmed hits. Hold the
+  // last lamp just long enough for the discharge to be visible at full auto.
+  get ionCells() {
+    if (!this.surge || !this.ionHits) return 0;
+    return this.clock - this.lastArc < 0.11 ? 6 : this.ionHits % 6;
+  }
   fire() {
     const p = this.player,
       w = guns[p.gun],
@@ -779,7 +788,10 @@ class Outbreak {
         pulseRing(this, e.x, e.z, 3.9, "ffcb54");
         this.splash(e.x, e.z, 3.9, p.gun === 2 ? 142 : 123);
       }
-      if (p.gun === 1 && ++this.ionHits % 6 === 0) discharge(this, first.pos, 3, 5, 89, "46e8ff");
+      if (p.gun === 1 && ++this.ionHits % 6 === 0) {
+        this.lastArc = this.clock;
+        discharge(this, first.pos, 3, 5, 89, "46e8ff");
+      }
     }
     if (barrel?.hp > 0) {
       connected = true;
@@ -821,6 +833,44 @@ class Outbreak {
     const vel = offset(offset(f.x, f.y, 1.06), f.z, -0.41).map((n) => n * 2.36);
     this.shells.push({ age: 0, origin: eject, vel, spin: TAU * this.cosmetic() });
   }
+  // Bullet impacts briefly unload the front foot. Balance is regained while
+  // the gun can keep firing. Repeated hits cannot pin a heavy unit in place.
+  impact(e, zone, where, dir, impulse, side, dead, plated = false) {
+    const bullet = zone !== "blast" && zone !== "pulse";
+    const boss = e.type === 4;
+    const full = !e.brace;
+    e.strike = side || Math.sign(where[0] - e.x) || 1;
+    e.flinch = zone === "head" ? 0.233 : 0.173;
+    e.hitZone = zone;
+    e.hitForce = clamp(impulse / 7, 0.54, 1.67) * (plated ? 0.65 : 1);
+    e.hitSide = dot(rightOf(e.yaw), dir);
+    e.hitFront = dot(forward(e.yaw, 0), dir);
+    e.hitJoint = side;
+    if (!bullet) {
+      const force = impulse * (dead ? 1.41 : boss ? 0.025 : e.heavy ? 0.22 : 0.72);
+      e.vx += dir[0] * force;
+      e.vz += dir[2] * force;
+      return;
+    }
+    // Keep the impulse in the shot direction even when striking a shoulder
+    // from the side. Movement and wall collision stay in the fixed-step loop.
+    const mass = boss ? 0.095 : e.heavy ? 0.48 : 1;
+    const push = guns[this.player.gun].push;
+    const scale = dead ? 1.53 : (full ? 1 : 0.29) * (plated ? 0.84 : 1);
+    const speed = push * mass * scale * (zone === "head" ? 1.13 : 1);
+    const vx = e.vx + dir[0] * speed,
+      vz = e.vz + dir[2] * speed;
+    const limit = mass * (dead ? 19 : 10.8);
+    const k = Math.min(1, limit / (Math.hypot(vx, vz) || 1));
+    e.vx = vx * k;
+    e.vz = vz * k;
+    if (full && !boss && !dead) {
+      e.brace = 0.4;
+      e.reel = e.heavy ? 0.112 : 0.165;
+      e.route = 0;
+    }
+    if (dead) e.lift = mass * Math.min(0.17, 0.009 * speed);
+  }
   wound(e, amount, zone, where, dir, impulse, side = 0) {
     if (e.dead) return false;
     let cracked = false;
@@ -839,6 +889,7 @@ class Outbreak {
         pulseRing(this, e.x, e.z, 1.8, "ffe79a");
       }
       if (!amount) {
+        this.impact(e, zone, where, dir, impulse, side, false, true);
         e.glow = 0.082;
         this.spray(where, dir, "hard", 8);
         if (this.numbers.length < 32)
@@ -848,20 +899,11 @@ class Outbreak {
       }
     }
     e.hp -= amount;
-    e.strike = side || Math.sign(where[0] - e.x) || 1;
-    e.flinch = zone === "head" ? 0.233 : 0.173;
-    e.hitZone = zone;
-    e.hitForce = clamp(impulse / 7, 0.54, 1.67);
-    e.hitSide = dot(rightOf(e.yaw), dir);
-    e.hitFront = dot(forward(e.yaw, 0), dir);
-    e.hitJoint = side;
-    e.glow = 0.09;
-    e.slowed = zone === "leg" ? 1.48 : Math.max(e.slowed, 0.145);
     const dead = e.hp <= 0,
       crit = zone === "head";
-    const actual = impulse * (dead ? 1.41 : e.type === 4 ? 0.025 : e.heavy ? 0.22 : 0.72);
-    e.vx += dir[0] * actual;
-    e.vz += dir[2] * actual;
+    this.impact(e, zone, where, dir, impulse, side, dead);
+    e.glow = 0.09;
+    e.slowed = zone === "leg" ? 1.48 : Math.max(e.slowed, 0.145);
     if (!e.heavy && impulse >= 7) e.wind = 0;
     if (dead || e.frozen || impulse >= 7) {
       e.prime = 0;
@@ -1078,7 +1120,7 @@ class Outbreak {
     const kind = types[e.type],
       boss = e.type === 4;
     if (e.dead) e.dead += dt;
-    for (const name of ["flinch", "glow", "swipe", "slowed", "frozen", "wait", "voice"])
+    for (const name of ["flinch", "glow", "swipe", "slowed", "frozen", "wait", "voice", "reel", "brace"])
       e[name] = Math.max(e[name] - dt, 0);
     e.x += e.vx * dt;
     e.z += e.vz * dt;
@@ -1180,7 +1222,8 @@ class Outbreak {
       }
       const heading = Math.atan2(e.px - e.x, e.pz - e.z);
       const rage = boss && e.hp < e.max * 0.46 ? 1.54 : 1;
-      const speed = e.speed * (e.slowed ? 0.52 : 1) * rage;
+      const stride = 1 - clamp(e.reel / 0.087);
+      const speed = e.speed * (e.slowed ? 0.52 : 1) * rage * stride;
       e.x += Math.sin(heading) * speed * dt;
       e.z += Math.cos(heading) * speed * dt;
       e.step += (speed * 3.17 + 0.69) * dt;

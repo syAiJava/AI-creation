@@ -137,7 +137,7 @@ function sedan(s, m, paint) {
     ],
     0.162,
     paint,
-    steel,
+    mat.weathered,
   );
   shell(
     [
@@ -162,12 +162,12 @@ function sedan(s, m, paint) {
     ],
     0.36,
     paint,
-    steel,
+    mat.weathered,
   );
   const box = (...a) => s.box(m, ...a);
   const tube = (a, b, n, col, k = steel) => s.rod(m, a, b, n, n, col, k, 8);
   for (const i of [-1, 1]) {
-    const panel = (side, points, c, k) => {
+    const panel = (points, c, k) => {
       s.quad(
         m,
         points.map(([z, y]) => [i * (0.938 - (y - 0.865) * 0.276), y, z]),
@@ -178,7 +178,6 @@ function sedan(s, m, paint) {
       );
     };
     panel(
-      i,
       [
         [-0.674, 1.302],
         [0.14, 1.302],
@@ -189,15 +188,14 @@ function sedan(s, m, paint) {
       mat.shattered,
     );
     panel(
-      i,
       [
         [0.22, 1.308],
         [1.083, 1.305],
         [1.484, 0.887],
         [0.232, 0.877],
       ],
-      "262e33",
-      mat.glass,
+      "88847c",
+      mat.shattered,
     );
     tube([i * 0.933, 0.863, -1.38], [i * 0.773, 1.33, -0.728], 0.041, paint);
     tube([i * 0.927, 0.871, 1.69], [i * 0.765, 1.323, 1.17], 0.083, paint);

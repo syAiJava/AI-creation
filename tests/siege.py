@@ -82,7 +82,7 @@ def browser_round(browser, url, touch):
     click("#armory")
     assert state(page)["mode"] == "armory"
     assert page.locator("#loadouts button").count() == 4
-    for slot, model in enumerate(["AK47","MC1","巴雷特","加特林"]):
+    for slot, model in enumerate(["AK47","M4A1","巴雷特","加特林"]):
         click(f'[data-gun="{slot}"]')
         assert step(page, 45)["preview"]["gun"] == model
     click("#loadouts button:first-child")
@@ -137,7 +137,7 @@ def browser_round(browser, url, touch):
         click("#ammoView")
     else:
         page.keyboard.press("2")
-    assert step(page, 320)["player"]["gun"] == "MC1"
+    assert step(page, 320)["player"]["gun"] == "M4A1"
     if touch:
         click("#pause")
     else:

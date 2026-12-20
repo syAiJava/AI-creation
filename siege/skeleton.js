@@ -19,7 +19,8 @@ function poseOf(e) {
     hunter = e.type === 5,
     fast = e.type === 1 || hunter,
     heavy = e.type === 2 || e.type === 4;
-  const gait = clamp(e.gait) * (1 - fall);
+  const unsteady = clamp((e.reel || 0) / 0.14);
+  const gait = clamp(e.gait) * (1 - fall) * (1 - 0.81 * unsteady);
   const charge = e.wind > 0 ? 1 - e.wind / types[e.type].wind : 0;
   const swing = clamp(e.swipe / 0.32),
     hit = e.strike;
@@ -36,7 +37,8 @@ function poseOf(e) {
     0.91 * size -
       fall * size * 0.73 +
       (leap * 0.315 - telegraph * 0.196) * size +
-      Math.sin(fallen * PI) * 0.13 * size +
+      Math.sin(fallen * PI) * (0.13 * size + (e.lift || 0)) -
+      unsteady * 0.029 * size +
       0.028 * gait * size * Math.cos(phase * 2) -
       Math.max(0, e.dead - 1.86) * 0.55,
     e.z,
@@ -98,6 +100,7 @@ function poseOf(e) {
         telegraph * 0.57 +
         leap * (s * 0.93 - 0.4) +
         swingLeg * (fast ? 0.84 : 0.59) +
+        unsteady * s * 0.26 * front +
         fall * (0.29 + s * 0.22),
       s * 0.09,
       s * (0.082 + fall * 0.37),

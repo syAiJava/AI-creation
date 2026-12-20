@@ -46,7 +46,7 @@ function icon(k) {
 function weaponIcon(i) {
   const path = [
     "M1 13h19l5-4h12V6h7v3h26l6 2h7l6-6h2v6h5v-1h7v4h-12v1h-9v-1h-7l-4 3H53q2 5 10 8l-5 5q-10-6-13-12h-8l-3 9h-6l2-11h-8L4 23H1Zm37 3v3h5l-1-3ZM58 11v2h5v-2Zm8 0v2h5v-2Z",
-    "M2 10h8l4 2h11l6-5h12V3h13l4 5h21l2 3h3v-1h16v6H84v-1h-3l-4 4H55l2 8-8 1-3-10h-9l-2 9h-6l2-11H18L5 23H2Zm37 6v3h5l-1-3ZM60 11v3h4v-3Zm7 0v3h4v-3Zm7 0v3h4v-3Z",
+    "M1 10h13l2 1h11l2-3h5V6h-1V2h15v4h-2v2h30v3h3l4-6h2v6h9v-1h9v5h-9v-1H76v2H57l-3 2 3 9-8 2-3-10h-9l-2 8h-6l3-11h-4l-2-2H16L4 23H1Zm4 6v3l6-4v-1H5Zm33 0v2h6v-2Zm21-5v2h3v-2Zm6 0v2h3v-2Zm6 0v2h3v-2Z",
     "M1 13h29v-2h7V8h-8V3h9l1 1h5V2h6v2h8l5-2v7h-8l-4-1h-4v3h22v2h26v-1h8v5h-8v-1H68v2h-6l6 9h-3l-7-9h-7v8h-9v-7h-8l-2 7h-7l2-10h-6L4 24H1Zm35 3v3h4v-3Z",
     "M2 10h18l4-4h12l2 3h5V5h7l3 4h4v1h13V8h4v2h17V8h5v2h6v2H57v1h45v2H57v1h45v2h-6v2h-5v-2H74v2h-4v-2H57l-3 4H42a9 9 0 1 1-17-4h-9l-4 9H7l2-11H2Zm25 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0Zm3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z",
   ][i];
@@ -402,6 +402,7 @@ function updateHUD(g, view) {
   if (g.streakTime > 0) {
     const burst = g.multiTimer > 0,
       milestone = g.combo >= 5 && g.combo % 5 === 0;
+    award.classList.toggle("clearOptic", p.gun === 1 && p.aim > 0.4);
     award.classList.toggle("gold", g.lastHead);
     award.classList.toggle("multi", burst);
     award.style.opacity = clamp(g.streakTime * 5.4);

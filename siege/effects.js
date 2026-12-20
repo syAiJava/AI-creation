@@ -231,7 +231,7 @@ function worldEffects(r) {
   };
 }
 function sceneRenderer(canvas, images) {
-  const r = new Renderer(canvas, [images[0], images[1], placards(), ...images.slice(2)]);
+  const r = new Renderer(canvas, [images[0], images[1], placards(), ...images.slice(2), weaponStamps()]);
   const street = buildDistrict(r),
     agent = operatorRenderer(r),
     mob = infectedModels(r, agent),
@@ -242,7 +242,7 @@ function sceneRenderer(canvas, images) {
   return {
     r,
     draw(game, shadows = true) {
-      if (game.mode === "armory") return showGun(r, gun, fx, game);
+      if (game.mode === "armory") return showGun(r, gun, fx, game, shadows);
       if (game.mode === "wardrobe") return room(game);
       const view = game.camera(r.aspect);
       fx.frame = view;

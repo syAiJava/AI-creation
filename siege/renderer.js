@@ -58,6 +58,7 @@ class Renderer {
         "regaliaMap",
         "mutantMap",
         "skylineMap",
+        "etchMap",
       ].forEach((s, i) => gl.uniform1i(gl.getUniformLocation(p, s), i));
       return u;
     };
@@ -78,7 +79,7 @@ class Renderer {
       texture(i < 3 ? i : i + 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.generateMipmap(gl.TEXTURE_2D);
-      if (anis && (i === 0 || i === 3 || i === 4 || i === 6 || i === 9))
+      if (anis && (i === 0 || i === 3 || i === 4 || i === 6 || i === 9 || i === 11))
         gl.texParameterf(
           gl.TEXTURE_2D,
           anis.TEXTURE_MAX_ANISOTROPY_EXT,
@@ -120,7 +121,7 @@ class Renderer {
     this.draws = 0;
     this.last = null;
   }
-  mesh(shape, pass = "solid", cast = pass === "solid") {
+  mesh(shape, pass = "solid", cast = pass === "solid", shared = null) {
     const gl = this.gl;
     const batch = {
       pass,
@@ -132,13 +133,19 @@ class Renderer {
       length: shape.indices.length,
     };
     gl.bindVertexArray(batch.vao);
-    const upload = (target, arr) => {
-      const b = gl.createBuffer();
-      gl.bindBuffer(target, b);
-      gl.bufferData(target, arr, gl.STATIC_DRAW);
+    // A viewmodel and its world counterpart have separate instance data
+    // and draw passes but only need one copy of their immutable geometry.
+    const geometry = shared?.geometry || {
+      vertices: gl.createBuffer(),
+      indices: gl.createBuffer(),
     };
-    upload(gl.ARRAY_BUFFER, new Float32Array(shape.data));
-    upload(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(shape.indices));
+    batch.geometry = geometry;
+    gl.bindBuffer(gl.ARRAY_BUFFER, geometry.vertices);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geometry.indices);
+    if (!shared) {
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(shape.data), gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(shape.indices), gl.STATIC_DRAW);
+    }
     for (let i = 0; i < 4; i++) {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12);
@@ -216,14 +223,20 @@ class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
-    if (shadows) {
+    // Reuse the depth map once the street is complete. The smaller second
+    // viewport resolves the details on the hands independently of world scale.
+    const depthPass = (hand) => {
+      const size = hand ? this.shadowSize / 2 : this.shadowSize;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-      gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+      gl.viewport(0, 0, size, size);
       gl.useProgram(this.depth.program);
+      gl.uniform1i(this.depth.hand, hand);
+      gl.uniform1i(this.depth.studio, !!frame.studio);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      draw((b) => b.cast);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      draw((b) => (hand ? b.pass === "hand" : b.cast));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+    if (shadows) depthPass(false);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.bindVertexArray(null);
@@ -240,6 +253,11 @@ class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (shadows && this.list.some((b) => b.n && b.pass === "hand")) {
+      depthPass(true);
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.useProgram(this.world.program);
+    }
     gl.uniform1i(this.world.hand, 1);
     // An independent projection prevents geometry clipping through the player's
     // weapon. Its muzzle and optic stay on-screen as the world zooms.

@@ -13,14 +13,15 @@ const guns = [
     spread: 0.0052,
     kick: 0.019,
     impulse: 1.12,
+    push: 6.55,
     zoom: 1.42,
     barrel: 0.723,
     bloom: 0.0068,
     color: "ff5625",
   },
   {
-    name: "MC1",
-    model: "MC1",
+    name: "M4A1",
+    model: "M4A1",
     skin: "霆光苍隼",
     brief: "稳定速射 · 电弧",
     mag: 45,
@@ -31,8 +32,9 @@ const guns = [
     spread: 0.0042,
     kick: 0.0128,
     impulse: 0.82,
+    push: 5.6,
     zoom: 1.51,
-    barrel: 0.659,
+    barrel: 0.723,
     bloom: 0.0042,
     color: "24e3ff",
   },
@@ -49,6 +51,7 @@ const guns = [
     spread: 0.002,
     kick: 0.081,
     impulse: 2.65,
+    push: 12.5,
     zoom: 2.35,
     barrel: 0.929,
     bloom: 0.011,
@@ -67,6 +70,7 @@ const guns = [
     spread: 0.008,
     kick: 0.0115,
     impulse: 0.77,
+    push: 4.3,
     zoom: 1.27,
     barrel: 0.785,
     bloom: 0.0048,
@@ -80,15 +84,14 @@ function newWeapons(r) {
     trim = "606668",
     gold = "e5a645",
     white = "cac5af";
-  const S = mat.graphite,
-    P = mat.metal,
+  const S = mat.blued,
     L = mat.light,
-    C = mat.carbon;
+    C = mat.weave;
   const paint = [
-    { pattern: mat.phoenix, enamel: "961416", rim: "ffb529", lamp: "ff2814", tone: "ffffff" },
-    { pattern: mat.thunder, enamel: "11377f", rim: "ffc458", lamp: "16e1ff", tone: "ffffff" },
-    { pattern: mat.lion, enamel: "54301a", rim: "ffb922", lamp: "ff9d09", tone: "ffffff" },
-    { pattern: mat.brocade, enamel: "461476", rim: "ffbd3c", lamp: "df3dff", tone: "ffffff" },
+    { pattern: mat.phoenix, enamel: "961416", rim: "ffb529", lamp: "ff2814" },
+    { pattern: mat.thunder, enamel: "11377f", rim: "ffc458", lamp: "16e1ff" },
+    { pattern: mat.lion, enamel: "54301a", rim: "ffb922", lamp: "ff9d09" },
+    { pattern: mat.eclipse, enamel: "461476", rim: "ffbd3c", lamp: "df3dff" },
   ];
   function tube(s, m, z1, z2, y, rad, col = dark, x = 0, sides = 14, k = S) {
     s.rod(m, [x, y, z1], [x, y, z2], rad, rad, col, k, sides);
@@ -128,40 +131,7 @@ function newWeapons(r) {
     const m = at(base, 0, 0.096, 0.132),
       skin = paint[id];
     if (id === 2) {
-      const ring = (a, b, r, t, col, n = 28) => {
-        for (let j = 0; j < n; j++) {
-          const p = at(m, 0, 0, 0, 0, 0, (TAU * j) / n);
-          s.box(
-            p,
-            0,
-            r - t * 0.5,
-            (a + b) / 2,
-            2.05 * r * Math.tan(PI / n),
-            t,
-            b - a,
-            col,
-            col === skin.lamp ? mat.pulse : col === skin.rim ? mat.gold : S,
-          );
-        }
-      };
-      ring(-0.056, 0.159, 0.045, 0.008, skin.enamel);
-      ring(-0.062, -0.033, 0.05, 0.009, alloy);
-      ring(-0.063, -0.06, 0.048, 0.002, skin.rim);
-      ring(-0.064, -0.063, 0.044, 0.002, skin.lamp);
-      ring(0.107, 0.121, 0.048, 0.005, skin.rim);
-      for (let i = 0; i < 5; i++)
-        s.box(m, -0.044, 0.011, 0.012 + i * 0.017, 0.006, 0.026, 0.006, skin.rim, mat.gold, 0.38);
-      ring(0.14, 0.179, 0.047, 0.006, alloy);
-      for (let i = 0; i < 30; i++) {
-        const a = (TAU * i) / 30;
-        s.box(m, Math.sin(a) * 0.05, Math.cos(a) * 0.05, -0.047, 0.004, 0.003, 0.024, black, S, 0, 0, -a);
-      }
-      s.rod(m, [0, 0.032, 0.051], [0, 0.065, 0.051], 0.024, 0.023, alloy, S, 16);
-      s.rod(m, [-0.059, 0, 0.051], [-0.036, 0, 0.051], 0.022, 0.022, dark, S, 16);
-      for (const x of [-1, 1]) {
-        s.box(m, 0.024 * x, 0, 0.075, 0.026, 0.00059, 0.001, black);
-        s.box(m, 0, 0.024 * x, 0.075, 0.00059, 0.026, 0.001, black);
-      }
+      precisionScope(s, skin);
       return;
     }
     const col = skin.enamel;
@@ -171,7 +141,7 @@ function newWeapons(r) {
     sleeve(s, m, -0.036, -0.034, 0, 0.0403, 0.0367, 0.012, skin.lamp, 0.98, mat.pulse);
     sleeve(s, m, 0.018, 0.023, 0, 0.047, 0.043, 0.016, skin.rim, 0.98, mat.gold);
     for (const d of [-1, 1]) {
-      s.box(m, d * 0.043, 0.004, -0.004, 0.009, 0.028, 0.055, skin.tone, skin.pattern);
+      s.box(m, d * 0.043, 0.004, -0.004, 0.009, 0.028, 0.055, skin.enamel, mat.lacquer);
       // Fitted sight housing and an illuminated battery strip.
       for (let j = 0; j < 4; j++)
         s.box(
@@ -209,16 +179,16 @@ function newWeapons(r) {
       s.box(m, side * 0.043, -0.023, -0.004, 0.014, 0.042, 0.071, col, S);
       s.box(m, side * 0.046, -0.046, -0.004, 0.02, 0.019, 0.074, dark, S);
       screw(s, m, side * 0.043, -0.023, -0.04, 0.0042);
-      s.box(m, 0.038 * side, -0.002, -0.033, 0.002, 0.007, 0.001, "8d9994", P);
+      s.box(m, 0.038 * side, -0.002, -0.033, 0.002, 0.007, 0.001, "8d9994", S);
     }
-    s.rod(m, [-0.051, -0.014, 0], [-0.061, -0.014, 0], 0.012, 0.012, black, P, 16);
+    s.rod(m, [-0.051, -0.014, 0], [-0.061, -0.014, 0], 0.012, 0.012, black, S, 16);
     s.rod(m, [-0.056, -0.014, 0], [-0.058, -0.014, 0], 0.0126, 0.0126, skin.rim, mat.gold, 16);
     s.rod(m, [-0.061, -0.014, 0], [-0.062, -0.014, 0], 0.008, 0.008, skin.rim, mat.gold, 8);
     s.rod(m, [-0.062, -0.014, 0], [-0.063, -0.014, 0], 0.0045, 0.0045, skin.lamp, mat.pulse, 8);
     s.box(m, 0, -0.047, -0.006, 0.081, 0.024, 0.065, dark, S);
     s.box(m, 0, -0.046, -0.04, 0.054, 0.014, 0.004, black, S);
     for (let i = -1; i <= 1; i++)
-      s.box(m, i * 0.015, -0.046, -0.043, 0.011, 0.007, 0.001, i === 0 ? "c68d37" : "444749", P);
+      s.box(m, i * 0.015, -0.046, -0.043, 0.011, 0.007, 0.001, i === 0 ? "c68d37" : "444749", S);
     s.box(m, 0, -0.046, -0.044, 0.005, 0.001, 0.001, "fff6dc", L);
     for (let i = -1; i <= 1; i += 2) {
       s.box(m, 0.015 * i, -0.046, -0.044, 0.005, 0.001, 0.001, white);
@@ -259,27 +229,38 @@ function newWeapons(r) {
       q = b;
     }
   }
+  function meshPair(shape, cast = true) {
+    const world = r.mesh(shape, "solid", cast);
+    return { world, hand: r.mesh(shape, "hand", false, world) };
+  }
   function magazine(id) {
     const s = new Shape(),
       skin = paint[id];
     if (id === 3) {
       // The drum feeds a short belt of individually modelled rounds.
       const drum = (a, b, r, c, k) => s.rod(base, [a, -0.1, 0], [b, -0.1, 0], r, r, c, k, 28);
+      const { pin, stamp } = metalwork(s);
       drum(-0.105, 0.105, 0.101, black, C);
       for (const d of [-1, 1]) {
         drum(d * 0.095, d * 0.103, 0.105, skin.rim, mat.gold);
         drum(d * 0.104, d * 0.112, 0.093, skin.enamel, mat.lacquer);
         drum(d * 0.112, d * 0.114, 0.074, skin.lamp, mat.aurora);
-        drum(d * 0.114, d * 0.119, 0.068, "393556", S);
+        drum(d * 0.114, d * 0.119, 0.068, "272035", C);
+        drum(d * 0.118, d * 0.123, 0.048, "232333", S);
+        drum(d * 0.123, d * 0.125, 0.04, skin.enamel, mat.lacquer);
         drum(d * 0.119, d * 0.126, 0.029, skin.rim, mat.gold);
         drum(d * 0.126, d * 0.127, 0.017, "ebccff", mat.pulse);
         for (let i = 0; i < 16; i++) {
           const a = (TAU * i) / 16;
           const m = at(base, 0.12 * d, -0.1, 0, a);
-          s.box(m, 0, 0.047, 0, 0.006, 0.038, 0.008, i % 2 ? black : skin.rim, i % 2 ? C : mat.gold, 0.34);
+          s.box(m, 0, 0.055, 0, 0.006, 0.021, 0.008, i % 2 ? black : skin.rim, i % 2 ? C : mat.gold, 0.44);
+          if (i % 2 === 0) pin(d, 121, -100 + 54 * Math.cos(a), 54 * Math.sin(a), 3.8);
+          pin(d, 113, -100 + 85 * Math.cos(a + 0.196), 85 * Math.sin(a + 0.196), 3.2, trim);
           s.box(m, 0, 0.084, 0, 0.006, 0.018, 0.005, "e84cff", mat.aurora);
+          s.box(m, 0, 0.099, 0, 0.019, 0.007, 0.013, "1d152c", S);
         }
       }
+      for (const d of [-1, 1]) stamp(d, 128, -135, 0, 36, 9, 7);
       for (let i = 0; i < 7; i++) {
         const a = (0.98 * i) / 6;
         const x = -0.141 + 0.075 * Math.sin(a),
@@ -315,6 +296,16 @@ function newWeapons(r) {
             dark,
             C,
           );
+          if (j > 3) {
+            s.quad(
+              base,
+              [a(t, 0.013), a(t, -0.013), a(n, -0.013), a(n, 0.013)].map((pt) => [d * 0.0288, pt[1], pt[2]]),
+              "ffffff",
+              skin.pattern,
+              UV.map(([u, v]) => [0.62 + 0.25 * u, 0.08 + 0.13 * (j - 4 + v)]),
+              [d, 0, 0],
+            );
+          }
           for (const k of [-2, -1, 0, 1, 2]) {
             const rim = Math.abs(k) === 2;
             s.rod(
@@ -323,8 +314,8 @@ function newWeapons(r) {
               a(n, k * 0.019),
               rim ? 0.0037 : 0.0028,
               rim ? 0.0037 : 0.0028,
-              rim ? gold : k === 0 ? skin.lamp : black,
-              rim ? mat.gold : k === 0 ? mat.pulse : C,
+              rim ? gold : k === 0 ? skin.lamp : "22252c",
+              rim ? mat.gold : k === 0 ? mat.pulse : S,
               5,
             );
           }
@@ -332,37 +323,40 @@ function newWeapons(r) {
       }
       for (const [t, c, k] of [
         [0.24, black, S],
-        [0.95, gold, mat.gold],
+        [0.327, "681514", mat.lacquer],
+        [0.414, black, S],
+        [0.92, "51262b", S],
+        [0.96, gold, mat.gold],
         [1, black, C],
       ])
         s.box(base, ...joint(t, 0), 0.067, 0.017, 0.103, c, k, -0.664 * t);
-    } else {
-      const heavy = id === 2;
-      const m = at(base, 0, 0, 0, heavy ? 0.08 : -0.12);
-      const h = heavy ? 0.147 : 0.204,
-        w = heavy ? 0.121 : 0.072;
-      s.box(m, 0, -h / 2, 0, 0.062, h, w, skin.enamel, mat.lacquer);
+      const { stamp, pin } = metalwork(s);
       for (const d of [-1, 1]) {
-        for (let i = -1; i < 2; i++)
+        stamp(d, 34, -84, 8, 55, 11, 5);
+        pin(d, 34, -85, 49, 3.8, gold);
+        pin(d, 34, -85, -34, 3.8, gold);
+        for (let j = 0; j < 3; j++) {
+          const [x, y, z] = joint(0.87 - j * 0.079, d * 0.029, 0.029);
           s.box(
-            m,
-            0.031 * d,
-            -h * 0.5,
-            i * w * 0.32,
-            0.007,
-            h * 0.86,
-            0.009,
-            i ? black : skin.lamp,
-            i ? C : mat.pulse,
+            base,
+            x,
+            y,
+            z,
+            0.003,
+            0.005,
+            0.012,
+            j === 2 ? "ff3616" : gold,
+            j === 2 ? mat.pulse : mat.gold,
+            -0.55,
           );
-        s.box(m, 0.034 * d, -h * 0.59, 0, 0.005, h * 0.32, w * 0.92, skin.tone, skin.pattern);
-        for (const j of [-1, 1])
-          s.box(m, 0.034 * d, -h * 0.59 + j * h * 0.16, 0, 0.006, 0.003, w * 0.94, skin.rim, mat.gold);
+        }
       }
-      s.box(m, 0, -h + 0.021, 0, 0.068, 0.011, w + 0.008, gold, mat.gold);
-      s.box(m, 0, -h, 0, 0.069, 0.029, w + 0.015, black, C);
+    } else if (id === 1) {
+      carbineMagazine(s, skin);
+    } else {
+      precisionMagazine(s, skin);
     }
-    return { hand: r.mesh(s, "hand"), world: r.mesh(s) };
+    return meshPair(s);
   }
   function rotaryCluster() {
     const s = new Shape();
@@ -397,187 +391,24 @@ function newWeapons(r) {
         );
       }
     }
-    return { hand: r.mesh(s, "hand"), world: r.mesh(s) };
+    return meshPair(s);
   }
   const mags = guns.map((_, i) => magazine(i)),
     barrels = rotaryCluster();
 
-  const worldBodies = [];
   function body(id) {
     const len = guns[id].barrel;
     const skin = paint[id];
     const color = skin.enamel;
-    // The same side plates and gilded bevels appear in the hands and in
-    // the world. UVs run from muzzle to stock so the motif faces forward.
-    const plate = (side, x, y, z, w, h, tile = skin.pattern, tone = skin.tone) => {
-      const a = z + w * 0.5,
-        b = z - w * 0.5,
-        c = y + h * 0.5,
-        d = y - h * 0.5;
-      const atSide = (height, depth) => [side * x, height, depth];
-      s.quad(m, [atSide(c, a), atSide(c, b), atSide(d, b), atSide(d, a)], tone, tile, UV, [side, 0, 0]);
-    };
     const s = new Shape(),
       m = base;
     const B = (...args) => s.box(m, ...args);
-    // Padded butt, recoil pad, lower comb, sling and inset retaining pins.
-    B(0, -0.028, -0.174, 0.081, 0.131, 0.019, black, C, 0.109);
-    B(0, -0.034, -0.188, 0.076, 0.128, 0.016, dark, C, 0.109);
-    B(0, -0.052, -0.114, 0.062, 0.032, 0.124, dark, C, -0.34);
-    B(0, -0.033, -0.087, 0.058, 0.042, 0.124, color, S);
-    for (let j = 0; j < 7; j++) B(0, -0.081 + 0.017 * j, -0.204 + 0.00186 * j, 0.075, 0.006, 0.009, black, S);
-    for (const d of [-1, 1]) {
-      B(d * 0.034, -0.048, -0.107, 0.003, 0.009, 0.123, skin.rim, mat.gold, -0.29);
-      B(d * 0.036, -0.043, -0.05, 0.008, 0.028, 0.045, dark, C);
-      for (const z of [-0.155, -0.031]) {
-        s.rod(m, [d * 0.037, -0.025, z], [d * 0.045, -0.025, z], 0.006, 0.005, trim, P, 8);
-      }
+    if (id === 1) {
+      carbine(s, skin);
+      carbineOptic(s, skin);
+      return meshPair(s);
     }
-    // Rear buffer, stock comb, receiver and takedown pins.
-    sleeve(s, m, -0.173, 0.009, -0.006, 0.039, 0.039, 0.012, color, 0, mat.lacquer);
-    sleeve(s, m, -0.172, -0.166, -0.006, 0.04, 0.04, 0.012, skin.rim, 0, mat.gold);
-    // Wrap the comb instead of stamping a flat colour on the stock.
-    s.quad(
-      m,
-      [
-        [-0.027, 0.034, -0.011],
-        [0.027, 0.034, -0.011],
-        [0.027, 0.034, -0.166],
-        [-0.027, 0.034, -0.166],
-      ],
-      skin.tone,
-      skin.pattern,
-    );
-    for (const d of [-1, 1]) {
-      plate(
-        d,
-        0.04,
-        -0.006,
-        -0.095,
-        0.146,
-        0.055,
-        id === 3 ? mat.lacquer : mat.brocade,
-        id === 3 ? skin.enamel : "b5804d",
-      );
-      for (let k = 0; k < 3; k++) {
-        B(
-          d * 0.041,
-          0.001,
-          -0.122 + 0.025 * k,
-          0.008,
-          0.056,
-          0.008,
-          k === 2 ? skin.rim : black,
-          k === 2 ? mat.gold : C,
-          0.55,
-        );
-      }
-      B(0.041 * d, 0.021, -0.101, 0.006, 0.005, 0.122, skin.lamp, id === 3 ? mat.aurora : mat.pulse);
-      B(d * 0.029, 0.034, -0.091, 0.004, 0.004, 0.15, skin.rim, mat.gold);
-      B(d * 0.036, 0.026, -0.088, 0.009, 0.003, 0.156, skin.rim, mat.gold, 0, 0, -d * 0.765);
-    }
-    tube(s, m, -0.13, 0.031, 0.004, 0.029, black);
-    for (let j = 0; j < 3; j++) {
-      sleeve(
-        s,
-        m,
-        -0.059 + j * 0.017,
-        -0.055 + j * 0.017,
-        -0.006,
-        0.041,
-        0.041,
-        0.012,
-        j === 1 ? skin.rim : black,
-        0,
-        j === 1 ? mat.gold : S,
-      );
-    }
-    sleeve(s, m, -0.012, 0.278, -0.003, 0.037, 0.047, 0.011, color);
-    sleeve(s, m, -0.022, 0.018, 0.004, 0.038, 0.043, 0.012, color);
-    sleeve(s, m, -0.016, 0, 0.003, 0.039, 0.043, 0.012, black);
-    sleeve(s, m, -0.019, -0.016, 0.003, 0.04, 0.044, 0.012, skin.rim, 0.916, mat.gold);
-    s.card(at(m, 0, 0.005, -0.0221), 0.057, 0.062, skin.tone, skin.pattern);
-    for (const d of [-1, 1]) {
-      B(d * 0.033, 0.003, -0.022, 0.005, 0.058, 0.005, skin.rim, mat.gold);
-      B(d * 0.036, 0.007, -0.024, 0.002, 0.046, 0.003, skin.lamp, mat.pulse);
-    }
-    for (const d of [-1, 1]) {
-      B(d * 0.0345, 0.04, 0.138, 0.006, 0.004, 0.257, skin.rim, mat.gold, 0, 0, -0.71 * d);
-      B(d * 0.038, -0.038, 0.13, 0.006, 0.004, 0.239, skin.rim, mat.gold);
-      B(d * 0.038, 0.004, 0.128, 0.003, 0.064, 0.246, black, mat.carbon);
-      plate(d, 0.0406, 0.006, 0.085, 0.128, 0.058, mat.lacquer, color);
-      plate(d, 0.0397, -0.014, 0.203, 0.123, 0.082, mat.brocade, "bd8859");
-      B(d * 0.041, -0.033, 0.135, 0.003, 0.002, 0.218, skin.lamp, mat.light);
-      for (let j = 0; j < 4; j++)
-        B(d * 0.042, 0.022, 0.186 + j * 0.018, 0.006, 0.027, 0.009, skin.rim, mat.gold, 0.33);
-    }
-    sleeve(s, m, 0.024, 0.25, -0.042, 0.036, 0.027, 0.009, dark);
-    for (let i = 0; i < 3; i++) screw(s, m, (i - 1) * 0.022, 0.003, -0.023, 0.005);
-    B(0, -0.112, 0.036, 0.046, 0.145, 0.059, black, C, 0.28);
-    B(0, -0.176, 0.019, 0.052, 0.017, 0.068, trim, S, 0.28);
-    for (let n = 0; n < 5; n++)
-      B(0, -0.111 - 0.011 * n, 0.046 - 0.003 * n, 0.049, 0.005, 0.055, dark, S, 0.28);
-    B(0, -0.066, 0.124, 0.017, 0.026, 0.035, skin.rim, mat.gold, -0.44);
-    B(0, -0.038, 0.211, 0.059, 0.089, 0.112, alloy, S, -0.044);
-    for (const d of [-1, 1]) {
-      B(0.03 * d, -0.068, 0.208, 0.009, 0.033, 0.084, color, S);
-      B(0.032 * d, -0.081, 0.207, 0.008, 0.005, 0.082, skin.rim, mat.gold);
-    }
-    B(0, -0.105, 0.133, 0.02, 0.009, 0.132, black, S);
-    B(0, -0.073, 0.186, 0.018, 0.043, 0.011, dark, S);
-    for (const k of [-1, 1]) {
-      B(k * 0.036, 0.006, 0.129, 0.009, 0.029, 0.21, shade(color, 0.79), S);
-      B(k * 0.041, 0.006, 0.195, 0.004, 0.018, 0.104, black, S);
-      B(k * 0.043, 0.009, 0.203, 0.003, 0.009, 0.086, trim, P);
-      B(k * 0.042, 0.014, 0.144, 0.024, 0.008, 0.028, alloy, P);
-      B(k * 0.041, -0.026, 0.082, 0.006, 0.004, 0.098, skin.rim, mat.gold);
-      for (let j = 0; j < 3; j++) B(k * 0.041, -0.028, 0.117 + j * 0.03, 0.004, 0.005, 0.019, black);
-    }
-    // Indexed upper rails, characteristic sights and a separate forward
-    // assembly per weapon. Side art is UV-mapped once over each broad plate.
-    const top = [0.248, 0.469, 0.557, 0.257][id];
-    B(0, 0.043, top / 2, 0.047, 0.012, top, black, S);
-    for (const d of [-1, 1]) {
-      B(d * 0.026, 0.05, 0.046, 0.003, 0.004, 0.097, skin.rim, mat.gold);
-      for (let j = 0; j < 3; j++)
-        B(
-          d * 0.022,
-          0.056,
-          0.009 + j * 0.0135,
-          0.007,
-          0.001,
-          0.004,
-          skin.lamp,
-          id === 3 ? mat.aurora : mat.pulse,
-        );
-    }
-    for (let n = 0; n < top - 0.006; n += 0.0135)
-      B(0, 0.051, n, 0.055, 0.009, 0.008, n < 0.1 ? dark : shade(color, 1.12), S);
-    for (const d of [-1, 1]) {
-      B(d * 0.024, 0.045, top * 0.5, 0.005, 0.005, top, skin.rim, mat.gold);
-      B(d * 0.041, 0.038, 0.117, 0.006, 0.005, 0.229, skin.lamp, id === 3 ? mat.aurora : mat.pulse);
-      for (let i = 0; i < 4; i++)
-        B(d * 0.042, 0.027, 0.033 + i * 0.013, 0.005, 0.014, 0.008, skin.rim, mat.gold, 0.36);
-      const rx = d * 0.046;
-      // Embossed receiver medallion bordered with gold retaining studs.
-      plate(d, 0.046, 0.003, 0.118, 0.121, 0.084);
-      for (const edge of [-1, 1]) {
-        B(rx, 0.003, 0.118 + 0.062 * edge, 0.005, 0.088, 0.005, gold, mat.gold);
-        B(rx, 0.003 + 0.043 * edge, 0.118, 0.005, 0.004, 0.128, gold, mat.gold);
-        s.rod(
-          m,
-          [rx, 0.029, 0.222 + 0.023 * edge],
-          [rx + d * 0.009, 0.029, 0.222 + 0.023 * edge],
-          0.007,
-          0.006,
-          skin.rim,
-          mat.gold,
-          8,
-        );
-      }
-    }
-    B(0, 0.057, 0.146, 0.067, 0.016, 0.098, black, S);
-    B(-0.032, 0.054, 0.146, 0.008, 0.012, 0.112, skin.rim, mat.gold);
+    chassis(s, id, skin);
     sight(s, id);
     if (id === 3) {
       // Motor casing stays still while the six tubes and collars turn.
@@ -589,11 +420,57 @@ function newWeapons(r) {
         s.box(axle, 0, 0.083, 0.284, 0.012, 0.009, 0.106, "ffffff", mat.aurora, 0, 0.14);
       }
       for (const d of [-1, 1]) {
-        plate(d, 0.087, -0.026, 0.27, 0.112, 0.1, mat.brocade);
+        const { pin, slab, line } = metalwork(s);
+        slab(
+          [
+            [206, -19],
+            [220, 42],
+            [311, 44],
+            [338, 12],
+            [325, -48],
+            [230, -58],
+          ],
+          86 * d,
+          5,
+          black,
+          S,
+          4,
+          alloy,
+        );
+        slab(
+          [
+            [216, 6],
+            [233, 36],
+            [307, 37],
+            [325, 9],
+            [317, -20],
+            [231, -19],
+          ],
+          91 * d,
+          3,
+          "ffffff",
+          mat.eclipse,
+          2,
+          skin.rim,
+          mat.gold,
+          [0.02, 0.06, 0.96, 0.51],
+        );
+        for (let j = 0; j < 3; j++)
+          line(
+            d,
+            95,
+            [
+              [239 + j * 23, -6],
+              [248 + j * 23, 18],
+            ],
+            2.6,
+            "7deeff",
+            mat.aurora,
+          );
+        pin(d, 92, 17, 313, 5);
+        pin(d, 92, 17, 222, 5);
         B(0.09 * d, -0.03, 0.268, 0.012, 0.02, 0.115, black, C);
         B(0.098 * d, -0.03, 0.268, 0.008, 0.009, 0.101, "f9adff", mat.aurora);
-        crest(s, d, [0.09, 0.0, 0.285], [0.083, 0.09, 0.201], 0.014, color, skin.lamp);
-        crest(s, d, [0.083, 0.009, 0.278], [0.075, 0.033, 0.123], 0.021, color, skin.lamp);
       }
       B(-0.06, -0.117, 0.309, 0.173, 0.023, 0.046, dark, C);
       tube(s, m, 0.245, 0.4, -0.11, 0.024, black, -0.12, 14, C);
@@ -604,20 +481,85 @@ function newWeapons(r) {
       s.rod(m, [0, 0.027, 0.505], [0, -0.005, 0.548], 0.014, 0.019, dark, S, 14);
       sleeve(s, m, 0.263, 0.447, -0.008, 0.039, 0.04, 0.01, color, 0, mat.lacquer);
       for (const d of [-1, 1]) {
-        plate(d, 0.042, -0.009, 0.349, 0.162, 0.074);
-        // Splayed feathers form the phoenix's swept crown.
-        for (let j = 0; j < 4; j++) {
-          crest(
-            s,
+        const { slab, pin, line } = metalwork(s);
+        slab(
+          [
+            [269, -33],
+            [277, 28],
+            [414, 28],
+            [445, 6],
+            [433, -37],
+            [310, -45],
+          ],
+          40 * d,
+          3,
+          black,
+          S,
+          2,
+          trim,
+        );
+        slab(
+          [
+            [283, -32],
+            [285, 9],
+            [427, 12],
+            [427, -32],
+            [395, -39],
+            [312, -39],
+          ],
+          43 * d,
+          1.5,
+          "ffffff",
+          skin.pattern,
+          1.3,
+          skin.rim,
+          mat.gold,
+          [0.46, 0.29, 0.97, 0.82],
+        );
+        // Short swept accents, fitted to the lower edge of the handguard.
+        crest(s, d, [0.047, -0.028, 0.414], [0.05, -0.011, 0.288], 0.006, color, skin.lamp);
+        crest(s, d, [0.046, -0.032, 0.397], [0.048, -0.036, 0.312], 0.004, color, skin.lamp);
+        for (let j = 0; j < 5; j++) {
+          const z = 297 + 24 * j;
+          line(
             d,
-            [0.043, 0.002 - 0.008 * j, 0.428 + 0.008 * j],
-            [0.047 + 0.013 * j, 0.104 - 0.029 * j, 0.271 - 0.032 * j],
-            0.012 + 0.001 * j,
-            j % 2 ? "ad160a" : color,
-            j % 2 ? "ff611b" : "ff2916",
+            44,
+            [
+              [z, 19],
+              [z + 11, 19],
+            ],
+            5,
+            "0d1116",
+            mat.rubber,
+          );
+          line(
+            d,
+            48,
+            [
+              [z, 18],
+              [z + 10, 18],
+            ],
+            1.2,
+            skin.lamp,
+            mat.pulse,
           );
         }
-        for (const z of [0.286, 0.426]) B(d * 0.041, -0.002, z, 0.009, 0.079, 0.009, skin.rim, mat.gold);
+        line(
+          d,
+          43,
+          [
+            [282, 27],
+            [399, 27],
+            [430, 14],
+          ],
+          1.6,
+          skin.rim,
+          mat.gold,
+        );
+        for (const z of [278, 434]) {
+          B(d * 0.043, -0.008, z * 0.001, 0.009, 0.062, 0.009, trim, S);
+          pin(d, 48, -3, z, 4.2, skin.rim);
+        }
         s.rod(m, [d * 0.02, 0.013, 0.447], [d * 0.009, 0.018, 0.55], 0.005, 0.003, skin.lamp, mat.pulse, 8);
       }
       // Vented compensator and triangular front sight.
@@ -630,67 +572,95 @@ function newWeapons(r) {
       tube(s, m, 0.652, len, -0.004, 0.019, black);
       for (let i = 0; i < 3; i++)
         tube(s, m, 0.666 + i * 0.021, 0.674 + i * 0.021, -0.004, 0.022, skin.rim, 0, 14, mat.gold);
-    } else if (id === 1) {
-      sleeve(s, m, 0.241, 0.495, -0.004, 0.042, 0.046, 0.014, "1541a0", 0, mat.lacquer);
-      for (const d of [-1, 1]) {
-        plate(d, 0.044, -0.002, 0.351, 0.164, 0.085);
-        for (const v of [-1, 1]) {
-          B(d * 0.046, 0.028 * v, 0.382, 0.011, 0.013, 0.205, "d4e4eb", P, 0.12 * v);
-          B(d * 0.052, 0.025 * v, 0.382, 0.007, 0.006, 0.2, skin.lamp, mat.pulse, 0.12 * v);
-        }
-        for (let i = 0; i < 3; i++) {
-          B(
-            d * 0.047,
-            0,
-            0.428 + i * 0.022,
-            0.018,
-            0.068,
-            0.011,
-            i === 1 ? gold : dark,
-            i === 1 ? mat.gold : C,
-            -0.54,
-          );
-          crest(
-            s,
-            d,
-            [0.048, 0.012 - i * 0.011, 0.425],
-            [0.067 - i * 0.004, 0.082 - i * 0.039, 0.304 - 0.029 * i],
-            0.011,
-            "1b63d9",
-            "30f6ff",
-          );
-        }
-      }
-      // Suppressor and exposed induction bands.
-      tube(s, m, 0.481, len, 0, 0.027, black, 0, 18, C);
-      for (const z of [0.5, 0.525, 0.601, 0.642]) tube(s, m, z, z + 0.009, 0, 0.029, gold, 0, 18, mat.gold);
-      for (const z of [0.513, 0.582, 0.628]) tube(s, m, z, z + 0.009, 0, 0.028, "43eaff", 0, 18, mat.pulse);
-      for (let n = 0; n < 10; n++)
-        s.box(
-          at(m, 0, 0, 0, 0, 0, (n * TAU) / 10),
-          0,
-          0.027,
-          0.555,
-          0.009,
-          0.007,
-          0.044,
-          color,
-          mat.lacquer,
-          0,
-          0.17,
-        );
     } else {
       // Heavy receiver, barrel fluting, folded bipod and slotted rectangular brake.
       sleeve(s, m, 0.263, 0.562, -0.011, 0.044, 0.05, 0.012, color, 0, mat.lacquer);
       tube(s, m, 0.533, len, 0, 0.021, "4c4944", 0, 18);
       for (const d of [-1, 1]) {
-        plate(d, 0.047, -0.009, 0.348, 0.144, 0.103);
+        const { slab, pin, line } = metalwork(s);
+        slab(
+          [
+            [265, -54],
+            [266, 33],
+            [398, 33],
+            [423, 14],
+            [400, -54],
+          ],
+          45 * d,
+          2,
+          black,
+          S,
+          1.5,
+          skin.rim,
+          mat.gold,
+        );
+        slab(
+          [
+            [271, -50],
+            [272, 27],
+            [396, 27],
+            [416, 13],
+            [396, -50],
+          ],
+          48 * d,
+          1.6,
+          "ffffff",
+          mat.lion,
+          1.25,
+          skin.rim,
+          mat.gold,
+        );
+        pin(d, 48, 23, 276, 4.1);
+        pin(d, 48, -44, 399, 4);
+        line(
+          d,
+          52,
+          [
+            [415, -42],
+            [498, -42],
+            [546, -42],
+          ],
+          1.6,
+          skin.rim,
+          mat.gold,
+        );
         for (let j = 0; j < 5; j++) {
           B(d * 0.046, -0.002, 0.436 + j * 0.025, 0.009, 0.049, 0.014, black, C, -0.32);
           B(d * 0.052, -0.003, 0.437 + j * 0.025, 0.005, 0.036, 0.004, skin.lamp, mat.pulse, -0.32);
         }
         for (const y of [-0.052, 0.039]) B(d * 0.046, y, 0.415, 0.008, 0.01, 0.29, gold, mat.gold);
-        crest(s, d, [0.053, -0.034, 0.423], [0.064, 0.076, 0.247], 0.015, "523219", skin.lamp);
+        for (let j = 0; j < 4; j++) {
+          const z = 620 + j * 43;
+          line(
+            d,
+            21,
+            [
+              [z, 1],
+              [z + 33, 1],
+            ],
+            1.4,
+            "161819",
+            mat.rubber,
+          );
+        }
+        // Folded bipod with its own hinge, collars and ribbed foot.
+        pin(d, 52, -42, 529, 10, skin.rim);
+        pin(d, 58, -42, 529, 6, trim);
+        for (const z of [0.57, 0.582, 0.737, 0.747, 0.761])
+          tube(
+            s,
+            m,
+            z,
+            z + 0.007,
+            -0.042 - (z - 0.544) * 0.077,
+            0.011,
+            trim,
+            d * (0.02 + (z - 0.544) * 0.05),
+            12,
+            S,
+          );
+        for (let i = 0; i < 4; i++)
+          tube(s, m, 0.782 + i * 0.008, 0.788 + i * 0.008, -0.06, 0.016, black, d * 0.034, 12, mat.rubber);
         s.rod(m, [d * 0.02, -0.038, 0.544], [d * 0.034, -0.06, 0.804], 0.009, 0.007, dark, S, 9);
         B(d * 0.034, -0.06, 0.797, 0.022, 0.024, 0.029, gold, mat.gold);
       }
@@ -702,19 +672,12 @@ function newWeapons(r) {
         for (const z of [0.866, 0.902]) B(d * 0.057, 0, z, 0.004, 0.041, 0.023, "262228", S, -0.1);
       B(-0.059, -0.001, 0.072, 0.064, 0.022, 0.023, alloy, S);
       s.oval(m, -0.093, 0.002, 0.071, 0.018, 0.019, 0.019, gold, mat.gold);
-      // Scope shroud with illuminated rails and gold-framed lion inlay.
-      for (const d of [-1, 1]) {
-        plate(d, 0.048, 0.095, 0.188, 0.099, 0.072);
-        for (const h of [0.059, 0.132]) B(d * 0.048, h, 0.187, 0.007, 0.006, 0.106, gold, mat.gold);
-        B(d * 0.052, 0.095, 0.247, 0.005, 0.063, 0.006, "ffcc5c", mat.pulse);
-      }
     }
     if (id !== 3) {
-      tube(s, m, len, len + 0.001, 0, id === 1 ? 0.021 : 0.014, gold, 0, 14, mat.gold);
+      tube(s, m, len, len + 0.001, 0, 0.014, gold, 0, 14, mat.gold);
       tube(s, m, len + 0.001, len + 0.002, 0, 0.011, black, 0, 14, C);
     }
-    worldBodies.push(r.mesh(s));
-    return r.mesh(s, "hand");
+    return meshPair(s);
   }
 
   const bodies = guns.map((_, i) => body(i));
@@ -725,38 +688,55 @@ function newWeapons(r) {
   }
   const lenses = guns.map((w, i) => {
     const sheet = new Shape();
-    if (i === 2) sheet.oval(base, 0, 0.096, 0.084, 0.035, 0.035, 0.002, "ffffff", 48, 24);
-    else sheet.card(at(base, 0, 0.096, 0.12), 0.068, 0.06, "ffffff", 48);
+    if (i === 1 || i === 2)
+      sheet.card(
+        at(base, 0, 0.096, i === 1 ? 0.071 : 0.052),
+        i === 1 ? 0.07 : 0.077,
+        i === 1 ? 0.07 : 0.077,
+        "ffffff",
+        mat.roundLens,
+      );
+    else sheet.card(at(base, 0, 0.096, 0.12), 0.068, 0.06, "ffffff", mat.visor);
     return r.mesh(sheet, "lens");
   });
-  const left = part((s) => {
-    const glove = "212634";
-    s.rod(base, [-0.397, -0.589, -0.404], [-0.201, -0.216, -0.201], 0.076, 0.073, "252435", mat.leather, 16);
-    s.rod(base, [-0.201, -0.216, -0.201], [-0.069, -0.072, -0.033], 0.073, 0.045, "252435", mat.leather, 16);
-    s.rod(base, [-0.16, -0.171, -0.151], [-0.155, -0.165, -0.145], 0.071, 0.071, "8d5431", mat.gold, 16);
-    s.rod(base, [-0.139, -0.148, -0.124], [-0.121, -0.127, -0.092], 0.069, 0.066, "201b23", mat.carbon, 16);
-    s.rod(base, [-0.107, -0.109, -0.076], [-0.067, -0.066, -0.028], 0.063, 0.056, "502534", C, 12);
-    s.rod(base, [-0.085, -0.085, -0.048], [-0.065, -0.065, -0.025], 0.058, 0.052, "d6a566", mat.gold, 12);
-    const band = at(base, -0.125, -0.058, -0.033, 0.225, -0.18, -0.65);
-    s.box(band, 0, -0.017, -0.005, 0.055, 0.046, 0.055, black, C);
-    s.box(band, 0, 0, 0, 0.06, 0.018, 0.064, dark, S);
-    s.box(band, 0, 0.01, 0, 0.047, 0.005, 0.049, black, 14);
-    for (let i = 0; i < 3; i++)
-      s.box(band, 0, 0.013, -0.01 + 0.007 * i, 0.031 - 0.003 * i, 0.002, 0.002, "67dfec", 10);
-    s.oval(base, -0.05, -0.043, 0.005, 0.054, 0.049, 0.067, glove, C, 12);
-    for (let i = 0; i < 4; i++) {
-      const z = -0.02 + i * 0.024;
-      s.rod(base, [-0.057, -0.069, z], [0.019, -0.071, z], 0.017, 0.016, glove, C, 8);
-      s.rod(base, [0.02, -0.071, z], [0.051, -0.038, z], 0.016, 0.015, glove, C, 8);
-      s.rod(base, [0.05, -0.041, z], [0.044, -0.002, z], 0.015, 0.012, black, C, 8);
-      s.oval(base, -0.061, -0.033, z, 0.029, 0.032, 0.014, "232523", C, 7);
-      s.box(base, -0.079, -0.017, z, 0.018, 0.032, 0.018, "74503a", mat.leather, -0.28, 0.02, -0.35);
-    }
-    s.rod(base, [-0.079, -0.036, -0.016], [-0.067, 0.001, 0.029], 0.024, 0.021, glove, C, 9);
-    s.rod(base, [-0.067, 0.001, 0.029], [-0.042, 0.011, 0.067], 0.021, 0.016, glove, C, 9);
-    s.oval(base, -0.044, 0.011, 0.068, 0.017, 0.018, 0.019, black, C, 8);
+  const cell = new Shape();
+  cell.box(base, 0, 0, 0, 0.0062, 0.006, 0.0013, "ffffff", mat.light, 0, 0, -0.17);
+  const lamp = meshPair(cell, false);
+  function chargeLights(anchor, mesh, count) {
+    for (let i = 0; i < count; i++)
+      r.put(mesh, at(anchor, (i - 2.5) * 0.0085, 0.0476, 0.045), count === 6 ? "d5ffff" : "20ebff");
+  }
+  const left = part(supportHand);
+  const bolt = part((s) => {
+    const { slab, pin, line } = metalwork(s);
+    slab(
+      [
+        [-27, -3],
+        [-18, 5],
+        [15, 5],
+        [27, -2],
+        [15, -6],
+        [-20, -6],
+      ],
+      0,
+      5,
+      trim,
+      S,
+      1.35,
+      alloy,
+    );
+    pin(-1, 5.8, 0, -9, 2.8);
+    line(
+      -1,
+      5.5,
+      [
+        [0, 0],
+        [19, 0],
+      ],
+      0.9,
+      "d3d6ce",
+    );
   });
-  const bolt = part((s) => s.box(base, 0, 0, 0, 0.066, 0.012, 0.047, alloy, P));
   const flash = (() => {
     const s = new Shape();
     s.card(base, 1, 1, "ffffff", mat.flare);
@@ -768,14 +748,16 @@ function newWeapons(r) {
     return r.mesh(s, "blast");
   })();
   const casing = part((s) => {
-    tube(s, base, -0.024, 0.022, 0, 0.007, "b9883a", 0, 8, P);
-    tube(s, base, -0.025, -0.022, 0, 0.008, "edc371", 0, 8, P);
+    tube(s, base, -0.024, 0.022, 0, 0.007, "b9883a", 0, 8, S);
+    tube(s, base, -0.025, -0.022, 0, 0.008, "edc371", 0, 8, S);
     tube(s, base, 0.022, 0.025, 0, 0.005, "35250e", 0, 8);
   });
   return (game, frame, mount, fx) => {
     if (mount) {
       const id = frame.studio ? game.preview.gun : game.player.gun;
-      r.put(worldBodies[id], mount);
+      r.put(bodies[id].world, mount);
+      if (id === 1)
+        chargeLights(mount, lamp.world, frame.studio ? Math.floor(frame.time * 4) % 7 : game.ionCells);
       const angle = frame.studio ? frame.time * 1.43 : game.player.rotor;
       if (id === 3) r.put(barrels.world, at(mount, 0, -0.029, 0, 0, 0, angle));
       const grab =
@@ -847,7 +829,8 @@ function newWeapons(r) {
         mix(-0.053, 0.03 - 0.33 * Math.cos(progress * TAU), show),
       );
     }
-    r.put(bodies[id], gun);
+    r.put(bodies[id].hand, gun);
+    if (id === 1) chargeLights(gun, lamp.hand, game.ionCells);
     r.put(lenses[id], gun, null, 0.85);
     const grab = Math.sin(PI * clamp((reload - 0.1) / 0.72));
     r.put(mags[id].hand, at(gun, 0, -0.034 - 0.221 * grab, 0.218 - 0.039 * grab, 0, 0, grab * 0.47));
@@ -880,7 +863,8 @@ function newWeapons(r) {
         -0.38 * grab,
       ),
     );
-    r.put(bolt, at(gun, -0.012, 0.026, 0.065 - 0.045 * clamp(kick), 0, 0, 0));
+    if (id !== 3)
+      r.put(bolt, at(gun, id === 1 ? -0.036 : -0.045, id === 1 ? -0.014 : 0.001, 0.048 - 0.04 * clamp(kick)));
     for (const shell of game.shells) {
       const t = shell.age;
       r.put(

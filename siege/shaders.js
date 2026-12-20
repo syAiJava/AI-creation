@@ -11,7 +11,14 @@ uniform bool hand,studio;
 const vec3 sun=vec3(0.494,0.568,0.658);
 const vec3 lightX=vec3(0.8,0.,-0.6);
 const vec3 lightY=vec3(-0.341,0.824,-0.455);
+const vec3 softKey=normalize(vec3(-.46,.76,-.52));
+const vec3 softX=normalize(cross(vec3(0.,1.,0.),softKey));
+const vec3 softY=cross(softKey,softX);
 vec3 sunlight(vec3 p){
+  if(studio||hand){
+    vec3 q=hand?p-vec3(.08,-.15,.58):p;
+    return vec3(dot(q,softX),dot(q,softY),-dot(q,softKey))/(hand?1.04:.71);
+  }
   return vec3(dot(p,lightX)/33.,dot(p,lightY)/33.,-dot(p,sun)/60.);
 }
 `;
@@ -28,7 +35,8 @@ layout(location=6) in vec3 az;
 layout(location=7) in vec3 origin;
 layout(location=8) in vec4 mul;
 out vec3 p,N,tint;
-out vec2 materialUV;
+out vec3 materialPoint;
+flat out int planeAxis;
 out vec4 variation;
 out vec2 uv;
 flat out int kind;
@@ -52,7 +60,9 @@ void main(){
 #else
   N=normalize(basis*(norm/max(vec3(.00000001),vec3(dot(ax,ax),dot(ay,ay),dot(az,az)))));
   vec3 absN=abs(norm);
-  materialUV=absN.y>max(absN.x,absN.z)?pos.xz:(absN.z>absN.x?pos.xy:pos.zy);
+  // Keep a single projection across a triangle, even on a rolled edge.
+  planeAxis=absN.y>max(absN.x,absN.z)?1:(absN.z>absN.x?2:0);
+  materialPoint=pos;
   tint=color; variation=mul; uv=uvKind.xy; kind=surface;
   vec3 v=p-eye;
   vec3 q=hand?p:vec3(dot(v,camX),dot(v,camY),dot(v,camZ));
@@ -124,26 +134,136 @@ const objectFrag =
   atmosphere +
   `
 in vec3 p,N,tint;
-in vec2 materialUV;
+in vec3 materialPoint;
+flat in int planeAxis;
+vec2 materialUV(){
+  return planeAxis==1?materialPoint.xz:planeAxis==2?materialPoint.xy:materialPoint.zy;
+}
 in vec4 variation;
 in vec2 uv;
 flat in int kind;
 uniform sampler2D materials,actors,signs;
 uniform sampler2D armoryMap,districtMap,strainMap,operatorsMap,atelierMap;
-uniform sampler2D regaliaMap,mutantMap;
+uniform sampler2D regaliaMap,mutantMap,etchMap,skylineMap;
 uniform sampler2DShadow shadow;
 uniform bool shadows;
 uniform vec3 burns[3];
 out vec4 frag;
 float visibility(vec3 xyz,vec3 n) {
-  vec3 proj=sunlight(xyz+n*.024)*.5+.5;
+  bool detail=studio||hand;
+  vec3 proj=sunlight(xyz+n*(hand?.00193:studio?.00073:.024))*.5+.5;
   if(max(abs(proj.x-.5),abs(proj.y-.5))>.498)return 1.;
-  return texture(shadow,proj-vec3(0,0,.00044));
+  if(hand)proj.xy*=.5;
+  return texture(shadow,proj-vec3(0,0,detail?.00029:.00044));
 }
 vec3 atlas(sampler2D sheet,vec2 st,int i) {
   vec2 corner=vec2(float(i%2),float(i/2));
   vec2 addr=(corner+.016+.968*fract(st))*.5;
   return textureGrad(sheet,addr,dFdx(st)*.484,dFdy(st)*.484).rgb;
+}
+vec3 reliefNormal(vec3 n,float relief,float height){
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  vec3 x=cross(dy,n),y=cross(n,dx);
+  float det=dot(dx,x);
+  vec3 grad=sign(det)*(dFdx(relief)*x+dFdy(relief)*y);
+  // Limit slopes when the view crosses a grazing angle.
+  vec3 b=grad*min(height/max(abs(det),.00000001),.38/max(length(grad),.00000001));
+  return normalize(n-b);
+}
+// A shared, prefiltered view of the horizon for wet asphalt and coated metal.
+vec3 reflectedSky(vec3 r,float lod){
+  vec2 uvSky=vec2(.497+.218*atan(r.x,r.z),.954-1.11*asin(clamp(r.y,-1.,1.)));
+  vec3 outside=textureLod(skylineMap,clamp(uvSky,.002,.998),lod).rgb;
+  return mix(outside,vec3(.31,.38,.47),smoothstep(.66,.94,r.y));
+}
+// The inlay and the metal underneath use separate coordinates, so changing a
+// panel's outline does not stretch the brushed finish. A slope from the
+// filtered artwork picks out the fine ridges as the gun turns in the light.
+vec3 weaponSurface(vec3 n,vec3 v,vec3 tintBase,vec2 tex){
+  bool inlay=kind>=51&&kind<=54;
+  bool foil=kind==55;
+  bool varnish=kind==58;
+  bool rubber=kind==65;
+  bool weave=kind==66;
+  float facing=clamp(dot(-v,n),0.,1.);
+  vec2 plane=materialUV();
+  float t=dot(materialPoint,vec3(5.,9.,14.));
+  float sweep=pow(.5+.5*cos(t-clock*3.6),12.);
+  if(kind==56||kind==57){
+    vec3 core=kind==57?.54+.46*cos(vec3(.45,2.6,4.6)+t*.65-clock*2.1):tintBase;
+    float beat=.5+.5*sin(clock*4.85+t);
+    return core*(1.22+.21*beat+.58*sweep)+vec3(.18,.21,.24)*(.31*beat+sweep);
+  }
+  vec2 st=plane*(weave?7.8:rubber?4.2:3.25);
+  vec3 layer=atlas(armoryMap,st+vec2(.437,.392),foil?1:rubber?3:weave?2:0);
+  vec3 art=vec3(1.);
+  if(inlay)art=atlas(regaliaMap,tex,kind-51);
+  float grain=dot(layer,vec3(.25,.63,.12));
+  float metal=foil?1.:weave?.25:rubber?.035:varnish?.5:.82;
+  float gilded=foil?1.:inlay?smoothstep(.035,.27,art.r-art.b)*smoothstep(.18,.6,art.g):0.;
+  float rough=rubber?.77:weave?.49:varnish?.23:foil?.29:inlay?.38:.43;
+  float scoring=clamp((grain-(foil?.71:.23))*(weave?2.:4.),-.37,.63);
+  rough=clamp(rough-.16*scoring,.12,.85);
+  vec3 baseColor=tintBase;
+  if(inlay){
+    baseColor*=art*1.08;
+    metal=.49+.44*gilded;
+  }else if(foil){
+    baseColor=mix(vec3(.91,.554,.18),tintBase,.27);
+  }
+  baseColor*=1.+scoring*(weave?.92:rubber?.67:.4);
+  float relief=dot(art,vec3(.23,.66,.11))*(inlay?.64:0.)+scoring*(rubber?.62:weave?.39:.19);
+  n=reliefNormal(n,relief,.00137);
+  vec3 r=reflect(v,n);
+  if(hand)r=camX*r.x+camY*r.y+camZ*r.z;
+  float horizon=smoothstep(-.25,.32,r.y);
+  float rim=pow(1.-facing,4.);
+  // Large soft lights and a broken horizon. On inspection the warm streak
+  // runs across the bevels, while the recessed faces remain dark.
+  float a=r.y+.31*r.x-.15*r.z+.08*sin(t*1.6);
+  float w=.047+.17*rough;
+  float strip=.85*exp(-abs(a-.45)/w)+.6*exp(-abs(r.y-.19*r.x+.17)/(.83*w));
+  float beam=pow(max(0.,dot(r,normalize(vec3(.45,.21,.87)))),18.-rough*12.);
+  vec3 sky=mix(vec3(.048,.042,.057),vec3(.31,.432,.573),horizon);
+  vec3 softbox=vec3(.88,.948,1.)*strip+.86*vec3(.98,.66,.33)*beam;
+  if(!studio&&!rubber&&!weave){
+    // The coating picks up a soft strip of the actual sunset panorama.
+    // Use existing mip levels, so highlights do not shimmer during recoil.
+    vec3 outside=reflectedSky(r,3.5+rough*4.);
+    sky=mix(sky,outside,.55*horizon*(1.-rough));
+  }
+  vec3 env=sky+softbox*(1.15-.78*rough);
+  float aspect=0.5+0.5*n.y;
+  vec3 key=studio||hand?softKey:sun;
+  float shade=shadows?visibility(p,n):1.;
+  float direct=clamp(dot(n,key),0.,1.)*shade;
+  vec3 light=mix(vec3(.43,.49,.58),vec3(.77,.84,.94),aspect)+vec3(.59,.497,.374)*direct;
+  if(hand)light+=vec3(.045,.045,.056);
+  vec3 F0=mix(vec3(.043),baseColor*baseColor,metal);
+  vec3 fresnel=mix(F0,vec3(1.-.57*rough),rim);
+  vec3 f=mix(vec3(.96),baseColor,.56*metal);
+  vec3 lit=baseColor*light*(1.-.16*metal);
+  lit+=fresnel*env*(.86-.31*rough);
+  lit+=f*(1.-rough)*(.1+.31*metal)*softbox;
+  float extra=pow(max(0.,dot(key,reflect(v,n))),mix(122.,9.,rough*rough));
+  lit+=mix(vec3(.91,.951,1.),vec3(1.,.827,.489),gilded)*(.61*extra*shade+.105*rim)*(1.-rough);
+  lit*=.77+.23*shade;
+  if(foil)lit+=vec3(.29,.16,.037)*(.48*strip+.36*sweep+.28);
+  if(inlay){
+    vec3 glow=kind==51?vec3(1.,.125,.018):kind==52?vec3(1.,.63,.17):kind==53?vec3(.03,.76,1.):vec3(.68,.15,1.);
+    float enamel=kind==51?art.r-art.g*.87:kind==52?art.r*art.g:kind==53?art.b-art.r*.89:art.b-art.g*.45;
+    vec2 spot=tex-(kind==51?vec2(.218,.411):kind==52?vec2(.373,.253):kind==53?vec2(.252,.356):vec2(-.5));
+    float jewel=exp(-dot(spot,spot)*470.);
+    lit+=glow*(.39*smoothstep(.3,.81,enamel)*(.47+sweep)+jewel*(.53+.33*sin(clock*3.4)));
+    lit+=art*(.14+.18*gilded*strip+.08*sweep);
+  }
+  if(varnish)lit+=baseColor*(.085+.1*sweep);
+  if(!rubber&&!weave){
+    float chip=clamp((grain-(foil?.82:.39))*3.,0.,1.);
+    lit+=vec3(.4,.44,.49)*chip*(.26+.53*strip);
+  }
+  float high=max(max(lit.r,lit.g),lit.b);
+  return lit/(1.+.69*max(high-.842,0.));
 }
 void main(){
   vec3 n=normalize(N);
@@ -178,6 +298,11 @@ void main(){
     }
     frag=vec4(c,opacity);return;
   }
+  if(kind==67) {
+    float ink=texture(etchMap,uv).a;
+    if(ink<.38)discard;
+    frag=vec4(c*(.45+.54*ink),1.);return;
+  }
   if(kind==47) {
     vec2 q=uv*2.-1.;
     float r=length(q)*(.82+.41*noiseAt(uv*.53));
@@ -185,30 +310,71 @@ void main(){
     vec3 s=mix(vec3(.028,.024,.027),vec3(.55,.483,.406),rim*max(0.,.65-q.y));
     frag=vec4(s,opacity*(1.-smoothstep(.59,1.,r)));return;
   }
-  if(kind==48){
-    vec2 q=uv*2.-1.;float r=dot(q,q);
-    float tint=.085+r*.13+smoothstep(1.,1.24,q.x+q.y)*.22;
-    frag=vec4(mix(vec3(.1,.334,.41),vec3(.56,.833,.93),smoothstep(.4,1.3,q.y+q.x)),opacity*tint);return;
+  if(kind==48||kind==68){
+    vec2 q=uv*2.-1.;
+    float radius=kind==68?length(q):max(abs(q.y),abs(q.x));
+    if(radius>1.)discard;
+    // The anti-reflective coating is strongest at grazing angles. In ADS,
+    // keep the centre transparent and move the highlights to the perimeter.
+    float angle=1.-abs(dot(v,n));
+    vec3 dir=reflect(v,n);
+    float x=dot(dir,vec3(.71,.47,.22));
+    float band=q.y+.44*q.x+.14*dot(q,q)-.65*x;
+    float edge=smoothstep(.47,1.,radius);
+    float glint=exp(-abs(band-.96)*16.)+.5*exp(-abs(band+.76)*22.);
+    float sheen=clamp(.05+.78*angle+edge*(.17+glint*.46),.0,.83);
+    vec3 coat=mix(vec3(.07,.38,.46),vec3(.33,.16,.69),smoothstep(-.7,.86,band));
+    coat+=mix(vec3(.09,.39,.47),vec3(.48,.74,.88),edge)*glint;
+    coat+=vec3(.18,.36,.44)*smoothstep(.87,1.,radius);
+    frag=vec4(coat,opacity*sheen);return;
+  }
+  if((kind>=51&&kind<=58)||(kind>=64&&kind<=66)){
+    vec3 lit=weaponSurface(n,v,c,clamp(uv,.001,.999));
+    lit+=max(vec3(0.),variation.rgb-1.);
+    lit+=vec3(1.,.57,.26)*flash*(hand?(.07+.58*smoothstep(.36,.92,p.z)):.47/(1.+.3*depth*depth));
+    if(!hand&&!studio)lit=mix(lit,mist(v),1.-exp(-max(depth-3.,0.)*.009));
+    frag=vec4(max(vec3(0.),lit),opacity);
+    return;
   }
   vec3 a=abs(n);
-  vec2 plane=materialUV;
+  vec2 plane=materialUV();
   vec3 shine=vec3(0.);
   float reflectance=.025;
-  float grit=0.;
-  if(kind>=1&&kind<=4||kind==20){
-    int tile=kind==20?2:kind-1;
+  if((kind>=1&&kind<=4)||kind==20||kind==69){
+    int tile=(kind==20||kind==69)?2:kind-1;
     float scale=tile==0?.176:(tile==1?.23:(tile==2?.64:1.8));
     vec2 st=plane*scale*(hand?2.5:1.);
     vec3 m=atlas(materials,st,tile);
     float grain=dot(m,vec3(.3,.5,.2));
-    grit=grain;
     if(tile==0){
-      float puddle=smoothstep(.55,.69,noiseAt(plane*.039)+grain*.085);
-      c*=mix(m*1.6,vec3(.159,.211,.228)+m*.32,puddle);
-      reflectance=.07+puddle*.41;
+      float wet=noiseAt(plane*.039);
+      float grit=noiseAt(plane*vec2(.27,.64));
+      float puddle=smoothstep(.552,.684,wet+.112*grain+(grit-.5)*.086);
+      c*=mix(m*1.68,vec3(.141,.17,.2)+m*.32,puddle);
+      n=reliefNormal(n,grain+.15*grit,mix(.019,.0018,puddle));
       vec3 refl=reflect(v,n);
-      shine=(mist(refl)*.29+sunset*1.37*pow(max(0.,dot(refl,lightDir)),89.))*puddle*(1.-abs(v.y));
-    }else if(tile==1)c*=m*1.65;
+      reflectance=.063+puddle*.28;
+      vec3 env=mist(refl)*.21;
+      if(shadows){
+        vec3 sunsetSky=reflectedSky(refl,2.6+1.4*(1.-puddle));
+        env=env*.48+sunsetSky*.32;
+      }
+      float streak=pow(max(0.,dot(refl,lightDir)),119.);
+      shine=(env+sunset*1.04*streak)*puddle*(1.-abs(v.y));
+    }else if(tile==1){
+      c*=m*1.65;
+      if(shadows)n=reliefNormal(n,grain,.009);
+    }else if(kind==69){
+      // Heat darkening along the sill and chipped paint expose bare steel.
+      float scab=noiseAt(plane*.65)+grain*.61;
+      float rust=smoothstep(.63,.782,scab);
+      float soot=smoothstep(.19,.98,p.y+grain*.2);
+      c=mix(c*(.64+m*2.31),m*vec3(1.31,.84,.49),rust)*(.54+.46*soot);
+      n=reliefNormal(n,grain,.005);
+      reflectance=.34-.2*rust;
+      vec3 refl=reflect(v,n);
+      shine=reflectedSky(refl,4.4)*reflectance*(.17+pow(1.-abs(dot(v,n)),3.));
+    }
     else if(tile==2){
       c*=.44+m*2.14;
       reflectance=kind==20?.61:.24;
@@ -228,47 +394,14 @@ void main(){
   }else if(kind==14){
     c*=vec3(.65,.87,.99)+noiseAt(plane*.15)*.37;
     reflectance=.85;
-    shine=mix(vec3(.08,.128,.149),mist(reflect(v,n))*.48,smoothstep(0.,1.,abs(v.y)));
+    vec3 ray=reflect(v,n);
+    shine=mix(vec3(.039,.069,.093),mist(ray)*.33,smoothstep(0.,1.,abs(v.y)));
+    if(shadows)shine+=reflectedSky(ray,3.55)*(.081+.201*max(0.,ray.y));
   }
   vec2 tex=clamp(uv,.001,.999);
   float facing=max(0.,dot(-v,n));
   float edge=pow(1.-facing,2.8);
-  if(kind>=51&&kind<=58){
-    // Contrast stripes simulate the reflected sky and floor on polished
-    // facets. The light sweep is evaluated in model space and follows recoil.
-    vec3 refl=reflect(v,n);
-    float h=refl.y+.23*refl.x;
-    float stripe=exp(-abs(h-.18)*14.)+.67*exp(-abs(h+.61)*22.);
-    float sweep=pow(.5+.5*sin(plane.x*13.+plane.y*12.-clock*3.8),11.);
-    vec3 warm=vec3(1.,.7,.235);
-    if(kind<=54){
-      vec3 art=atlas(regaliaMap,tex,kind-51);
-      float foil=smoothstep(.45,.88,art.r)*smoothstep(.19,.76,art.g);
-      c*=art*.98;
-      shine+=art*(.18+.13*edge+.15*sweep)+warm*foil*(stripe*.39+.25*sweep);
-      if(kind==53)shine+=vec3(.02,.45,1.)*smoothstep(.64,.99,art.b-art.r*.59)*(.58+.53*sweep);
-      if(kind==51)shine+=vec3(1.,.075,.015)*smoothstep(.47,.97,art.r-art.g*.71)*(.4+.39*sweep);
-      reflectance=.19+foil*.33;
-    }else if(kind==55){
-      vec3 gold=atlas(regaliaMap,plane*4.31,3);
-      float b=h+.17*sin(plane.x*43.+plane.y*27.)+.114*(gold.g-.57);
-      float band=smoothstep(-.28,.04,b)*.66+.41*exp(-abs(b+.48)*9.);
-      float sheen=exp(-abs(b-.163)*18.)+.76*exp(-abs(b+.423)*22.);
-      c*=mix(vec3(.461,.298,.134),vec3(1.03,.89,.68),band)*(.89+.26*gold.g);
-      shine+=warm*(.08+.18*edge+.13*sweep)+vec3(1.,.884,.53)*(.64*sheen+.316*stripe+.147*max(0.,b));
-      reflectance=.58;
-    }else if(kind==58){
-      c*=.66+.29*noiseAt(plane*6.)+.21*noiseAt(plane*vec2(10.,87.));
-      shine+=c*(.154+.27*sweep)+vec3(.61,.78,.98)*(.261*stripe+.136*edge);
-      reflectance=.56;
-    }else{
-      float beat=.57+.43*sin(clock*5.2+plane.x*21.);
-      vec3 light=c;
-      if(kind==57)light=.54+.46*cos(vec3(0.,2.1,4.2)+plane.x*10.-clock*2.7);
-      c=light*.5;
-      shine=light*(.97+.26*beat+.45*sweep)+vec3(.19,.23,.31)*sweep;
-    }
-  }else if(kind>=60&&kind<=63){
+  if(kind>=60&&kind<=63){
     vec3 hide=atlas(mutantMap,kind==63?plane*2.32:tex,kind-60);
     c*=hide*(kind==63?1.29:1.43);
     vec3 fire=kind==61?vec3(.52,1.,.034):vec3(1.,.227,.041);
@@ -280,20 +413,12 @@ void main(){
       float eyeLight=exp(-dot(q,q)*200.);
       shine+=fire*eyeLight*(.82+.18*sin(clock*5.));
     }
-  }else if(kind>=21&&kind<=24){
-    vec2 st=(kind==21||kind==23)?plane*vec2(5.3,6.):tex;
-    vec3 enamel=atlas(armoryMap,st,kind-21);
-    if(kind==21||kind==23)c*=.32+enamel*1.93;
-    else c*=enamel*1.11;
+  }else if(kind==21||kind==23){
+    vec3 enamel=atlas(armoryMap,plane*vec2(5.3,6.),kind-21);
+    c*=.32+enamel*1.93;
     reflectance=kind==23?.13:.42;
-    if(kind==24&&tint.g<.8){
-      float luma=dot(enamel,vec3(.25,.6,.15));
-      enamel=mix(vec3(.23,.071,.022),vec3(1.,.72,.29),luma);
-      c=enamel;
-    }
     vec3 rv=reflect(v,n);
     shine=vec3(.31,.4,.54)*smoothstep(.08,.65,rv.y)*.23+edge*vec3(.11,.15,.19);
-    if(kind==22||kind==24) shine+=enamel*vec3(.21,.18,.16);
   }else if(kind>=25&&kind<=28){
     c*=atlas(districtMap,tex,kind-25)*(kind==27?1.56:1.27);
     reflectance=kind==26?.32:.06;
@@ -385,10 +510,6 @@ void main(){
     vec3 bx=burns[i]-p;
     float intensity=1./(1.+dot(bx,bx)*.37);
     col+=(c+.14)*intensity*vec3(1.31,.39,.052)*(.96+.14*sin(clock*19.+float(i)*13.));
-  }
-  if(studio&&kind>=51&&kind<=58){
-    float peak=max(col.r,max(col.g,col.b));
-    col/=1.+.56*max(peak-.84,0.);
   }
   col+=max(vec3(0.),variation.rgb-1.);
   col+=vec3(1.,.55,.175)*flash*(hand?(.16+.60*smoothstep(.3,.87,p.z)):(.15+.8*max(dot(-v,n),0.))*2.5/(1.+.48*depth*depth));
