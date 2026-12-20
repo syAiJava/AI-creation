@@ -317,6 +317,38 @@ function paintBolt(g, x, y, tx, ty, color, width, pieces) {
     g.stroke();
   }
 }
+// A warm crescent travels along the hit line. Its origin remains in world
+// space if the player starts walking before the trail fades out.
+function paintBladeWave(g, x, y, dx, dy, progress) {
+  const reach = Math.hypot(dx, dy);
+  const t = Math.min(1, progress * 1.9);
+  const head = reach * (1 - (1 - t) ** 2);
+  const radius = 40 * (0.6 + 0.4 * Math.sin(Math.PI * Math.min(progress, 0.5)));
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.atan2(dy, dx));
+  g.globalCompositeOperation = "lighter";
+  const tail = Math.max(0, head - reach * (1 - progress));
+  const streak = g.createLinearGradient(tail, 0, head + 1, 0);
+  streak.addColorStop(0, "#ee411000");
+  streak.addColorStop(1, "#ff672ca8");
+  g.fillStyle = streak;
+  g.beginPath();
+  g.moveTo(tail, 0);
+  g.lineTo(head - 5, -12);
+  g.lineTo(head - 5, 12);
+  g.fill();
+  g.translate(head, 0);
+  for (const [width, color] of [[23, "#fc391060"], [13, "#fe692eaf"], [5, "#fff0ad"]]) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(-26, -radius);
+    g.quadraticCurveTo(26, 0, -26, radius);
+    g.quadraticCurveTo(26 - 2 * width, 0, -26, -radius);
+    g.fill();
+  }
+  g.restore();
+}
 function paintSeal(g, r, color, progress) {
   g.save();
   const size = r * (0.34 + 0.66 * Math.sqrt(progress));

@@ -126,9 +126,11 @@ const press = (m, p, key) => {
     a.build.slots[0] = id;
     a.build.ranks[id] = 1;
     a.times[5] = 5;
+    const { x, y } = a;
     press(m, a, 5);
     step(m, 36);
     assert(a.damage > 0 && a.cd[5] > 0, "skill " + id);
+    assert.deepEqual([a.x, a.y, a.dash], [x, y, 0], "E moved the caster " + id);
     assert.equal(b.hp, b.max);
   }
   const m = createRaid(seats);
@@ -137,6 +139,36 @@ const press = (m, p, key) => {
   step(m, 1);
   assert(!m.players[3].cd[5] && !m.players[3].damage);
   console.log("PASS all six learned spells, no friendly fire, legacy empty slots");
+}
+{
+  // C uses the same technique after a slot swap. The slash can pierce two
+  // foes, but must not carry the caster to the far end or heal twice.
+  const m = createRaid(structuredClone(seats));
+  step(m, 181);
+  const [p] = m.players;
+  const { x, y } = p;
+  p.build.slots = [-1, 1];
+  p.build.ranks[1] = 1;
+  p.hp = 10;
+  p.times[6] = 4;
+  for (const [i, enemy] of m.foes.entries())
+    Object.assign(enemy, { x: x + 60 + i * 90, y, hp: 2000, max: 2000, ice: 10, radius: 19 });
+  press(m, p, 6);
+  step(m, 1);
+  const cut = raidView(m).events.find((e) => e.kind === "cut");
+  assert.deepEqual([cut.x, cut.y, cut.x2, cut.y2], [x, y, x + 99, y]);
+  assert.deepEqual([p.x, p.y, p.dash], [x, y, 0]);
+  assert.equal(p.hp, 10 + Math.ceil(p.max * 0.06));
+  assert(m.foes[0].hp < 2000 && m.foes[1].hp < 2000 && m.foes[2].hp === 2000);
+  const dealt = p.damage;
+  press(m, p, 6);
+  step(m, 20);
+  assert.equal(p.damage, dealt);
+  assert.deepEqual([p.x, p.y], [x, y]);
+  press(m, p, 4);
+  step(m, 8);
+  assert(p.x > x + 80 && p.dash > 0, "Space still dodges");
+  console.log("PASS stationary co-op cut on C, true endpoints, piercing, drain, cooldown and dodge");
 }
 {
   const m = createRaid(seats, true);

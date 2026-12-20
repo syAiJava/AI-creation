@@ -14,7 +14,7 @@ const talentNodes = [
   [
     "断罪斩",
     (n) =>
-      "向目标突进，斩穿沿途敌人，造成 " +
+      "原地挥出剑气，穿透沿途敌人，造成 " +
       (inHorde ? 24 + 12 * n : 4 + 2 * n) +
       " 点基础伤害。命中时恢复" +
       (inHorde ? " 6% 最大生命。" : " 1 点生命。"),
@@ -183,15 +183,9 @@ function castTalent(slot) {
         sigilHit(r, f, r ? 24 + 12 * rank : 4 + 2 * rank, color);
       }
     }
-    const end = { x: x + length * dx, y: y + length * dy };
-    if (r) shiftBattle(r, end.x, end.y, 0);
-    else {
-      bound(end);
-      Object.assign(h, end);
-    }
-    const startX = h.x - end.x + x,
-      startY = h.y - end.y + y;
-    add(0.4, { x: startX, y: startY, dx: end.x - x, dy: end.y - y });
+    // The cut travels from the cast point. Only movement and Space may
+    // change the hero's position or scroll the endless battlefield.
+    add(0.4, { dx: length * dx, dy: length * dy });
     if (hits) {
       h.hp = Math.min(r ? r.stats.health : 10, h.hp + (r ? Math.ceil(r.stats.health * 0.06) : 1));
       if (!r) hud();
@@ -274,8 +268,10 @@ function drawSigils(r) {
     c.save();
     c.translate(e.x, e.y);
     c.globalAlpha = Math.min(1, (1 - q) * 3);
-    if (e.id === 1 || e.id === 11) {
-      paintBolt(c, 0, 0, e.dx, e.dy, e.color, e.id === 1 ? 13 : 4, e.id === 11 ? 7 : 1);
+    if (e.id === 1) {
+      paintBladeWave(c, 0, 0, e.dx, e.dy, q);
+    } else if (e.id === 11) {
+      paintBolt(c, 0, 0, e.dx, e.dy, e.color, 4, 7);
     } else if (e.id === 6) {
       c.rotate(e.a);
       const x = e.reach * Math.min(1, q * 2.4);

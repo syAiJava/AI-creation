@@ -307,27 +307,25 @@ function cast(m, p, i) {
     for (const target of targets) zone(m, p, target, 89, 35, 0.43);
   } else {
     if (id === 1) {
-      const start = { x: p.x, y: p.y };
       const length = Math.min(305, dist(p, f) + 39);
-      p.x += Math.cos(a) * length;
-      p.y += Math.sin(a) * length;
-      bound(p);
-      const dx = p.x - start.x,
-        dy = p.y - start.y;
+      // Clip the blade to the room, without moving the caster. Damage
+      // and the cut event use the same segment for both equipped slots.
+      const end = { x: p.x + Math.cos(a) * length, y: p.y + Math.sin(a) * length };
+      bound(end);
+      const dx = end.x - p.x,
+        dy = end.y - p.y;
       let hit = false;
       for (const enemy of m.foes) {
-        if (!alive(enemy)) continue;
-        const u = clamp(
-          ((enemy.x - start.x) * dx + (enemy.y - start.y) * dy) / (dx * dx + dy * dy || 1),
-          0,
-          1,
-        );
-        if (Math.hypot(enemy.x - start.x - dx * u, enemy.y - start.y - dy * u) <= enemy.radius + 44) {
+        if (!alive(enemy) || enemy.veil) continue;
+        const x = enemy.x - p.x,
+          y = enemy.y - p.y;
+        const u = clamp((x * dx + y * dy) / (dx * dx + dy * dy || 1), 0, 1);
+        if (Math.hypot(x - dx * u, y - dy * u) <= enemy.radius + 44) {
           strike(m, p, enemy, 32 + rank * 21);
           hit = true;
         }
       }
-      event(m, "cut", start, { from: p.id, x2: Math.round(p.x), y2: Math.round(p.y) });
+      event(m, "cut", p, { from: p.id, x2: round(end.x), y2: round(end.y) });
       if (hit) p.hp = Math.min(p.max, p.hp + Math.ceil(p.max * 0.06));
       p.spawn = Math.max(0.28, p.spawn);
     } else if (id === 2) zone(m, p, f, 133, 57 + 31 * rank, 0.39);

@@ -82,6 +82,8 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
           e.kind === "fire" ? 24 : 8,
           e.kind === "fire" ? 1 : 10,
         );
+    } else if (view.coop && e.kind === "cut") {
+      paintBladeWave(g, e.x, e.y, e.x2 - e.x, e.y2 - e.y, f);
     } else if (e.kind === "arc" || e.kind === "cut") {
       const cut = e.kind === "cut";
       paintBolt(g, e.x, e.y, e.x2, e.y2, cut ? "#ff794d" : "#c094ff", cut ? 16 : 5, cut ? 1 : 12);

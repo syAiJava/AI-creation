@@ -80,6 +80,7 @@ def check_tree(page):
     page.keyboard.press("c")
     page.keyboard.press("t")
     assert page.evaluate("horde.tree.cd[0] > 0 && mode==='pause'")
+    assert page.evaluate("horde.x===0 && horde.y===0 && !horde.hero.dash")
     page.click("#treeReset")
     page.click("#treeReset")
     assert page.evaluate("pointsUsed(horde.tree)===0 && horde.tree.cd[0]>0 && horde.stats.attack===160")
@@ -123,6 +124,31 @@ def check_tree(page):
     print("PASS expedition pointer movement, attack, release and dash on a narrow screen")
 
 
+def check_blade(page):
+    page.context.set_offline(True)
+    page.set_content(bundle())
+    for tab in ("hordeTab", "expeditionTab"):
+        page.click("#" + tab)
+        page.keyboard.press("t")
+        for node in (0, 1):
+            page.click(f'[data-node="{node}"]')
+            page.click("#learn")
+        assert page.evaluate("currentTree().slots[0]===1")
+        page.keyboard.press("Escape")
+        at = "inHorde ? [horde.x,horde.y] : [hero.x,hero.y]"
+        start = page.evaluate(at)
+        page.keyboard.press("e")
+        assert page.evaluate("currentTree().cd[0]>0 && mode==='play'")
+        assert page.evaluate(at) == start
+        page.wait_for_timeout(160)
+        assert page.evaluate(at) == start
+        page.keyboard.press("Space")
+        page.wait_for_function("inHorde ? horde.cds.Space>0 : hero.cool>0")
+        page.wait_for_function("s => (inHorde ? horde.x : hero.x) !== s[0]", arg=start)
+        page.keyboard.press("Escape")
+    print("PASS E cuts in place in both campaigns and Space still moves")
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -131,5 +157,6 @@ if __name__ == "__main__":
         try:
             check(browser.new_page(viewport={"width": 1280, "height": 768}))
             check_tree(browser.new_page(viewport={"width": 1366, "height": 768}))
+            check_blade(browser.new_page(viewport={"width": 1280, "height": 768}))
         finally:
             browser.close()

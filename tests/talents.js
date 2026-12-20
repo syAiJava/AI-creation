@@ -50,6 +50,8 @@
       second = r.mobs[1];
     target.max = target.hp = second.max = second.hp = 500;
     r.hero.hp = 50;
+    r.x = 76;
+    r.y = -19;
     if (id === 7) r.bolts.push({ x: 22, y: 9, vx: 0, vy: 0, life: 1 });
     castTalent(0);
     const after = target.hp;
@@ -63,11 +65,15 @@
     );
     castTalent(0);
     check(after === target.hp, "duplicate cast");
-    if (id === 1)
+    check(r.x === 76 && r.y === -19 && !r.hero.dash, "skill moved the world " + id);
+    if (id === 1) {
+      const wave = r.sigilFx[0];
       check(
-        r.hero.hp > 50 && r.x === 142 && target.x === -99,
-        "lunge and drain",
+        r.hero.hp === 56 && second.hp < 500 && target.x === 43 && target.y === 0 &&
+          wave.x === 0 && wave.y === 0 && wave.dx === 142 && wave.dy === 0,
+        "stationary piercing cut and single heal",
       );
+    }
     if (id === 11) check(second.hp < 500, "chain did not jump");
     if (id === 6 || id === 7)
       check(target.freeze > 1 && !r.bolts.length, "freeze");
@@ -127,7 +133,11 @@
     target.x = hero.x + 21;
     target.y = hero.y;
     target.hp = target.max = 100;
+    const { x, y } = hero;
+    hero.hp = 8;
     castTalent(1);
+    check(hero.x === x && hero.y === y && !hero.dash, "expedition displacement " + id);
+    if (id === 1) check(hero.hp === 9, "expedition cut should heal once");
     check(
       target.hp < 100 && journeyTree.cd[spellIndex(id)] > 0,
       "missing expedition hit " + id,
