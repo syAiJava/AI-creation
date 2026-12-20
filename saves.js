@@ -39,6 +39,7 @@ let record = newRecord(),
   damaged = false,
   loading = true,
   applying = false;
+let partySession = null;
 let syncing = false,
   offline = false,
   pendingChoice = null,
@@ -225,7 +226,7 @@ function compareRemote(remote) {
   }
 }
 async function syncProgress(readFirst = false) {
-  if (!record.url || pendingChoice) return;
+  if (!record.url || pendingChoice || partySession) return;
   if (readFirst) needsRead = true;
   if (syncing) return;
   clearTimeout(retryTimer);

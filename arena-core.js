@@ -113,7 +113,7 @@ const arenaCore = (() => {
       !(v.a === null || (Number.isFinite(v.a) && Math.abs(v.a) <= Math.PI)) ||
       typeof v.fire !== "boolean" ||
       !Array.isArray(v.taps) ||
-      v.taps.length !== 5 ||
+      v.taps.length !== p.taps.length ||
       !v.taps.every((n) => Number.isSafeInteger(n) && n >= 0)
     )
       return false;
@@ -122,7 +122,7 @@ const arenaCore = (() => {
     p.input = { x: v.x / length, y: v.y / length, a: v.a, fire: v.fire };
     p.seq = v.n;
     p.lastInput = m.seconds;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < p.taps.length; i++) {
       if (v.taps[i] > p.taps[i] && m.phase === "play" && p.hp > 0)
         p.queue[i] = 0.18;
       p.taps[i] = Math.max(p.taps[i], v.taps[i]);
@@ -427,6 +427,7 @@ const arenaCore = (() => {
   return {
     make,
     command,
+    event,
     advance,
     view,
     end,

@@ -138,7 +138,7 @@ function deriveStats(r, replacement = null) {
     for (const key in item.mods) s[key] += affix(item, key);
     s.score += gearScore(item);
   });
-  const ranks = r.tree.ranks;
+  const ranks = r.tree?.ranks ?? Array(15).fill(0);
   s.haste += 6 * ranks[5];
   s.speed += 6 * ranks[10];
   s.reach += 8 * ranks[10];
@@ -173,6 +173,21 @@ function refreshStats(r, levelUp = false) {
     );
   else if (old.health !== r.stats.health)
     r.hero.hp *= r.stats.health / old.health;
+}
+// Personal XP, equipment and healing follow the same rules in a solo run
+// and in a server settlement. Screen effects belong to the solo callback.
+function awardExperience(r, n, onLevel) {
+  r.xp += n;
+  while (r.xp >= r.need) {
+    r.xp -= r.need;
+    r.level++;
+    r.need = Math.min(1250, r.need + 62);
+    const oldHealth = r.stats.health,
+      hp = Math.ceil(r.hero.hp);
+    refreshStats(r, true);
+    r.charge = Math.min(100, r.charge + 8);
+    onLevel?.(oldHealth, Math.ceil(r.hero.hp) - hp);
+  }
 }
 function rollGear(r, boss = false) {
   const serial = r.gearCount++;
@@ -215,12 +230,15 @@ function rollGear(r, boss = false) {
 }
 const enhanceCost = (item) => 2 + item.rank * 2;
 const recycleValue = (item) => 1 + item.quality + item.rank * (item.rank + 1);
-function stashItem(r, item) {
+function stashItem(r, item, keepEnhanced = false) {
   const stash = r.gear[item.slot].spares;
   stash.push(item);
   stash.sort((a, b) => gearScore(b) - gearScore(a));
   if (stash.length > 4) {
-    const overflow = stash.pop();
+    // Raids settle before the inventory can be opened. Keep upgraded
+    // equipment even when its score falls behind higher-level drops.
+    const index = keepEnhanced ? stash.findLastIndex((g) => !g.rank) : -1;
+    const overflow = stash.splice(index, 1)[0];
     r.shards += recycleValue(overflow);
     return overflow;
   }
@@ -230,16 +248,24 @@ function gainMessage(r, text, color) {
   r.gainText = text;
   r.gainColor = color;
 }
-function equipDrop(r, item) {
+function equipDrop(r, item, keepEnhanced = false) {
   const slot = r.gear[item.slot];
   const change =
-    !slot.worn || (slot.auto && gearScore(item) > gearScore(slot.worn));
+    !slot.worn ||
+    (slot.auto &&
+      gearScore(item) > gearScore(slot.worn) &&
+      !(
+        keepEnhanced &&
+        slot.worn.rank &&
+        slot.spares.length === 4 &&
+        slot.spares.every((g) => g.rank)
+      ));
   let overflow;
   if (change) {
-    if (slot.worn) overflow = stashItem(r, slot.worn);
+    if (slot.worn) overflow = stashItem(r, slot.worn, keepEnhanced);
     slot.worn = item;
     refreshStats(r);
-  } else overflow = stashItem(r, item);
+  } else overflow = stashItem(r, item, keepEnhanced);
   r.lastSlot = item.slot;
   const text =
     (change ? "已穿戴" : overflow === item ? "已分解" : "已入包") +
@@ -256,6 +282,7 @@ function equipDrop(r, item) {
     .slice(0, 2)
     .map((k) => attributes[k][0] + " +" + affix(item, k) + attributes[k][2])
     .join("  ");
+  return change ? "worn" : overflow === item ? "recycled" : "bag";
 }
 function wearSpare(r, item) {
   const slot = r.gear[item.slot];
@@ -367,3 +394,5 @@ function updateLoot(r, dt) {
   }
   r.loot.length = left;
 }
+if (typeof module !== "undefined" && module.exports)
+  module.exports = { deriveStats, awardExperience, rollGear, equipDrop };

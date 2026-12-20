@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import saveFormat from "../save-format.js";
 import { createArena } from "./arena.mjs";
+import { createRaidSaves } from "./raid-saves.mjs";
 
 process.umask(0o077);
 const data =
@@ -52,7 +53,8 @@ function limited(ip, creation = false) {
   counts.set(key, n);
   return n > (creation ? 15 : 240);
 }
-const arena = createArena(json);
+const raidSaves = createRaidSaves(db, current, replace);
+const arena = createArena(json, raidSaves);
 async function handle(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -80,7 +82,7 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  if (path !== "/api/save" && path !== "/api/arena")
+  if (!["/api/save", "/api/save/raid", "/api/arena"].includes(path))
     return json(res, 404, { error: "not found" });
   // file:// documents can opt into this service. No cookies are used.
   if (req.headers.origin === "null") {
@@ -103,6 +105,7 @@ async function handle(req, res) {
   if (!/^Bearer FF(-[A-HJ-NP-Z2-9]{6}){5}$/.test(auth))
     return json(res, 401, { error: "missing or invalid save code" });
   const owner = createHash("sha256").update(auth.slice(7)).digest("hex");
+  if (path === "/api/save/raid") return arena.handle(req, res, owner);
   if (req.method === "GET") return json(res, 200, current(owner));
   if (req.method !== "POST") return json(res, 405, { error: "method" });
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
@@ -140,6 +143,13 @@ async function handle(req, res) {
   // The version comparison and write are one SQL statement, including the
   // first upload. Retrying a successful write after a lost response is safe.
   const at = Date.now();
+  // A co-op character has a single writer until it leaves its room.
+  // Delayed uploads from another tab must never replace the party rewards.
+  if (raidSaves.locked(owner)) {
+    const latest = current(owner);
+    if (latest.rev !== base) return json(res, 409, latest);
+    return json(res, 423, { error: "in party" });
+  }
   const result =
     base === 0
       ? initial.run(owner, id, at, payload)
@@ -171,7 +181,9 @@ server.listen(Number(process.env.PORT ?? 3000), host, () => {
   const port = server.address().port;
   console.log("Frostfire listening on port " + port);
   if (host === "0.0.0.0") {
-    console.log("同一局域网的玩家请在浏览器打开同一个地址，选择「联机对战」。");
+    console.log(
+      "同一局域网的玩家请在浏览器打开同一个地址，选择「组队地牢」或「联机对战」。",
+    );
     for (const nic of Object.values(networkInterfaces()).flat()) {
       if (nic?.family === "IPv4" && !nic.internal)
         console.log("  http://" + nic.address + ":" + port + "/");
@@ -179,7 +191,7 @@ server.listen(Number(process.env.PORT ?? 3000), host, () => {
   } else if (host === "127.0.0.1" || host === "localhost") {
     console.log("本机游戏  http://" + host + ":" + port + "/");
     console.log(
-      "与同一网络的朋友对战，请在可信局域网用 node server/main.mjs --lan 启动。",
+      "和朋友组队或对战，请在可信局域网用 node server/main.mjs --lan 启动。",
     );
   }
 });

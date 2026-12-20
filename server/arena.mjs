@@ -1,8 +1,9 @@
 // Private, ephemeral rooms. A room code is an invitation, never proof that
-// the caller owns a seat. Save credentials and databases stay out of matches.
+// the caller owns a seat. Co-op seats are linked through the save service.
 import { randomBytes, randomInt } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import core from "../arena-core.js";
+import { createRaid, advanceRaid, finishStage, raidView } from "./raid.mjs";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const active = (m) => m && m.phase !== "ended";
@@ -11,7 +12,7 @@ const validName = (s) =>
   /^[\p{L}\p{N}_\-· ]{1,12}$/u.test(s) &&
   s.trim().length > 0;
 
-export function createArena(json) {
+export function createArena(json, raidSaves) {
   const rooms = new Map(),
     seats = new Map(),
     rates = new Map();
@@ -25,32 +26,52 @@ export function createArena(json) {
     } while (rooms.has(code));
     return code;
   }
-  function send(room, only = null) {
-    const roster = room.members.map(({ id, name, style, ready, stream }) => ({
-      id,
-      name,
-      style,
-      ready,
-      online: !!stream,
-    }));
-    const line =
-      JSON.stringify({
-        code: room.code,
-        owner: room.members[0].id,
-        round: room.round,
-        roster,
-        game: room.match ? core.view(room.match) : null,
-      }) + "\n";
+  function send(room) {
+    const roster = room.members.map(
+      ({ id, name, style, ready, stream, account }) => ({
+        id,
+        name,
+        style,
+        ready,
+        online: !!stream,
+        ...(account && {
+          level: account.build.level,
+          weapon: account.build.weapon,
+          score: account.build.stats.score,
+        }),
+      }),
+    );
+    const state = {
+      code: room.code,
+      owner: room.members[0].id,
+      round: room.round,
+      coop: room.coop,
+      abyss: room.abyss,
+      roster,
+      game: !room.match
+        ? null
+        : room.coop
+          ? raidView(room.match)
+          : core.view(room.match),
+    };
+    const line = JSON.stringify(state) + "\n";
     for (const member of room.members) {
-      if (only && member !== only) continue;
       const out = member.stream;
       // A slow viewer can skip frames. Never queue an unbounded replay.
-      if (out && !out.destroyed && !out.writableNeedDrain) out.write(line);
+      if (!out || out.destroyed || out.writableNeedDrain) continue;
+      // A private receipt contains only this character's progression. Repeat
+      // it on reconnection. The shared broadcast never contains any inventory.
+      const receipt = member.account?.receipt;
+      if (receipt && receipt.rev !== member.sentRev) {
+        out.write(JSON.stringify({ ...state, receipt }) + "\n");
+        member.sentRev = receipt.rev;
+      } else out.write(line);
     }
   }
   function remove(member) {
     const room = member.room;
     seats.delete(member.token);
+    if (member.account) raidSaves.release(member.account);
     member.stream?.end();
     member.stream = null;
     room.members = room.members.filter((p) => p !== member);
@@ -61,7 +82,8 @@ export function createArena(json) {
     room.members[0].ready = true;
     const m = room.match;
     if (active(m)) {
-      if (room.members.length === 1) core.end(m, room.members[0].id);
+      if (!room.coop && room.members.length === 1)
+        core.end(m, room.members[0].id);
       else {
         m.players = m.players.filter((p) => p.id !== member.id);
         m.shots = m.shots.filter((s) => s.owner !== member.id);
@@ -70,20 +92,27 @@ export function createArena(json) {
     }
     send(room);
   }
-  function add(room, data, res) {
-    if (!validName(data.name) || !core.validStyle(data.style))
+  function add(room, data, res, owner) {
+    if (room.coop !== !!owner)
+      return json(res, 409, { error: room.coop ? "coopOnly" : "duelOnly" });
+    if (!validName(data.name) || (!room.coop && !core.validStyle(data.style)))
       return json(res, 400, { error: "profile" });
     if (room.match) return json(res, 409, { error: "started" });
     if (room.members.length >= 4) return json(res, 409, { error: "full" });
     const name = data.name.trim();
     if (room.members.some((s) => s.name === name))
       return json(res, 409, { error: "duplicate" });
+    const account = room.coop
+      ? raidSaves.open(owner, data.rev, data.source)
+      : null;
+    if (account?.error) return json(res, 409, { error: account.error });
     const id = ++room.serial;
     const member = {
       id,
       room,
       name,
-      style: data.style,
+      style: room.coop ? 0 : data.style,
+      account,
       ready: room.members.length === 0,
       stream: null,
       token: randomBytes(24).toString("hex"),
@@ -98,7 +127,7 @@ export function createArena(json) {
     send(room);
   }
 
-  async function handle(req, res) {
+  async function handle(req, res, owner = null) {
     if (req.method !== "POST") return json(res, 405, { error: "method" });
     if (req.headers["content-type"]?.split(";")[0] !== "application/json")
       return json(res, 415, { error: "json" });
@@ -148,15 +177,24 @@ export function createArena(json) {
     if (op === "host") {
       if (rooms.size >= 64) return json(res, 503, { error: "capacity" });
       return add(
-        { code: roomCode(), members: [], serial: 0, round: 0, match: null },
+        {
+          code: roomCode(),
+          members: [],
+          serial: 0,
+          round: 0,
+          match: null,
+          coop: !!owner,
+          abyss: !!owner && body.abyss === true,
+        },
         body,
         res,
+        owner,
       );
     }
     if (op === "join") {
       const room = rooms.get(body.code);
       if (!room) return json(res, 404, { error: "room" });
-      return add(room, body, res);
+      return add(room, body, res, owner);
     }
     if (!member || !seats.has(member.token))
       return json(res, 401, { error: "expired" });
@@ -166,6 +204,7 @@ export function createArena(json) {
       // Long-lived fetch stream, with credentials in a header, not in a URL.
       member.stream?.end();
       member.stream = res;
+      member.sentRev = null;
       res.writeHead(200, {
         "Content-Type": "application/x-ndjson; charset=utf-8",
         "X-Accel-Buffering": "no",
@@ -209,7 +248,12 @@ export function createArena(json) {
       typeof body.ready === "boolean"
     ) {
       member.ready = body.ready;
-    } else if (op === "style" && !room.match && core.validStyle(body.style)) {
+    } else if (
+      op === "style" &&
+      !room.coop &&
+      !room.match &&
+      core.validStyle(body.style)
+    ) {
       member.style = body.style;
       member.ready = host;
     } else if (op === "start" && host && !room.match) {
@@ -218,7 +262,10 @@ export function createArena(json) {
         room.members.some((p) => !p.stream || !p.ready)
       )
         return json(res, 409, { error: "unready" });
-      room.match = core.make(room.members);
+      if (room.coop) {
+        for (const seat of room.members) seat.account.drops = [];
+        room.match = createRaid(room.members, room.abyss);
+      } else room.match = core.make(room.members);
       room.round++;
       room.last = performance.now();
       room.debt = 0;
@@ -239,9 +286,29 @@ export function createArena(json) {
       if (!active(m)) continue;
       room.debt += Math.min(0.15, (now - room.last) / 1000);
       room.last = now;
+      if (room.coop) {
+        for (const p of m.players)
+          p.connected = !!room.members.find((s) => s.id === p.id)?.stream;
+        if (!m.players.some((p) => p.connected)) {
+          room.debt = 0;
+          continue;
+        }
+      }
       const last = Math.floor(m.tick / 3);
       while (room.debt >= core.step && active(m)) {
-        core.advance(m);
+        if (room.coop) {
+          advanceRaid(m);
+          if (m.phase === "clear") {
+            try {
+              raidSaves.settle(room);
+              finishStage(m, room.members);
+            } catch {
+              m.phase = "ended";
+              m.outcome = "save";
+              m.cleared = m.paid;
+            }
+          }
+        } else core.advance(m);
         room.debt -= core.step;
       }
       if (m.phase === "ended" || Math.floor(m.tick / 3) !== last) send(room);
@@ -260,6 +327,7 @@ export function createArena(json) {
     clearInterval(sweep);
     clearInterval(tick);
     for (const s of seats.values()) {
+      if (s.account) raidSaves.release(s.account);
       s.stream?.end();
       s.stream = null;
     }

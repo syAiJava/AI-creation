@@ -43,6 +43,10 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
     if (!old || Math.hypot(o.x - old.x, o.y - old.y) > 100) return [o.x, o.y];
     return [old.x + (o.x - old.x) * fraction, old.y + (o.y - old.y) * fraction];
   }
+  if (view.coop) {
+    raidAir(g, view.stage, seconds);
+    for (const trap of view.traps) raidArea(g, trap, Math.max(0, 1 - trap.left / trap.duration));
+  }
   for (const z of view.zones) {
     const color = z.fire ? "#ff784a" : "#c7a2ff";
     const fill = 1 - z.left / (z.fire ? 0.65 : 0.46);
@@ -60,6 +64,10 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
     const color = e.kind === "fire" ? "#ff712b" : e.kind === "nova" ? "#96edff" : "#c19cfa";
     g.save();
     g.globalAlpha = 1 - f;
+    if (view.coop && raidEvent(g, e, f, circle)) {
+      g.restore();
+      continue;
+    }
     if (e.r) {
       g.translate(e.x, e.y);
       paintSeal(g, e.r, color, f);
@@ -91,19 +99,28 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
     }
     g.restore();
   }
+  if (view.coop) paintRaidFoes(g, view, prior, seconds, position, circle, label);
   for (const s of view.shots) {
     const [x, y] = position(
       s,
       prior?.shots.find((p) => p.id === s.id),
     );
-    const color = s.ice ? "#85eeff" : s.owner === playerId ? "#f9ce79" : "#ff715a";
+    const color = s.ice
+      ? "#85eeff"
+      : s.owner === playerId
+        ? "#f9ce79"
+        : view.coop && s.owner
+          ? "#a6e5f5"
+          : "#ff715a";
     g.save();
     g.translate(x, y);
     g.rotate(Math.atan2(s.vy, s.vx));
     g.shadowBlur = 14;
     g.shadowColor = color;
     paintBolt(g, -23, 0, 1, 0, color, s.ice ? 6 : 5, 1);
-    if (s.ice) {
+    if (view.coop && !s.owner)
+      circle(0, 0, 8, s.ice ? "#9cddff" : "#ff391c", s.ice ? "#ff7064" : "#ffce9b", 2);
+    else if (s.ice) {
       g.fillStyle = "#dfffff";
       g.beginPath();
       g.moveTo(14, 0);
@@ -119,13 +136,27 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
     const old = prior?.players.find((q) => p.id === q.id);
     const [x, y] = position(p, old);
     if (!p.hp) {
+      if (view.coop) {
+        paintRescue(
+          g,
+          p,
+          view.players.find((q) => q.id === playerId),
+          seconds,
+          circle,
+          label,
+        );
+        continue;
+      }
       circle(p.x, p.y, 25, "#100e13b8", "#9f5642");
       label(Math.ceil(p.respawn), p.x, p.y + 6, "#f6d5aa", 19);
       continue;
     }
     const moving = old && Math.hypot(old.x - p.x, old.y - p.y) > 0.4;
     const last = view.events.findLast(
-      (e) => e.from === p.id && ["bolt", "fan", "cut", "arc"].includes(e.kind),
+      (e) =>
+        e.from === p.id &&
+        (["bolt", "fan", "cut", "arc"].includes(e.kind) ||
+          (view.coop && ["fire", "shock", "nova"].includes(e.kind))),
     );
     const swing = last ? Math.max(0, 0.29 - Math.max(t - last.t, 0)) : 0;
     const face = Math.cos(p.face) >= 0 ? 1 : -1;
@@ -157,7 +188,7 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
       {
         x: 0,
         y: 0,
-        uniform: duelUniforms[p.style],
+        uniform: view.coop ? null : duelUniforms[p.style],
         stride: seconds * 15,
         run: moving ? 1 : 0,
         dash: p.dash,
@@ -169,26 +200,41 @@ function paintDuel(view, prior, received, playerId, now, stick, local) {
         hit: p.flash,
       },
       seconds,
-      null,
+      p.outfit?.map((item) => ({ worn: item && { variant: item[0], quality: item[1], rank: item[2] } })),
       color,
     );
+    if (p.outfit?.[3]) paintRaidCharm(g, p.outfit[3], face, seconds);
     g.restore();
-    const nameY = y < 91 ? y + 54 : y - 65;
+    const nameY = y < (view.coop ? 129 : 91) ? y + 54 : y - 65;
     const tag = mine ? "◆ " + p.name : p.name;
     const nameX = Math.max(85, Math.min(875, x));
     label(tag, nameX, nameY, mine ? "#ffe1a2" : color, 15);
     g.fillStyle = "#0a0a0c";
     g.fillRect(x - 37, nameY + 5, 74, 8);
-    g.fillStyle = mine ? "#e4b974" : "#d05247";
-    g.fillRect(x - 36, nameY + 6, (72 * p.hp) / arenaCore.maxHP, 6);
-    if (p.guard || p.ice || p.spawn)
-      label(p.ice ? "冻结" : p.guard ? "格挡" : "保护", x, y + 43, p.ice ? "#9cf1ff" : "#f5dbaa", 13);
+    g.fillStyle = mine ? "#e4b974" : view.coop ? color : "#d05247";
+    g.fillRect(x - 36, nameY + 6, (72 * p.hp) / (p.max || arenaCore.maxHP), 6);
+    if (p.guard || p.ice || p.spawn || (view.coop && p.slow))
+      label(
+        p.ice ? "冻结" : p.guard ? "格挡" : p.slow ? "减速" : "保护",
+        x,
+        y + 43,
+        p.ice || p.slow ? "#9cf1ff" : "#f5dbaa",
+        13,
+      );
   }
   for (const e of view.events)
     if (e.kind === "hit") {
       const f = Math.max(0, (t - e.t) / 0.65);
+      if (f >= 1) continue;
       g.globalAlpha = Math.min(1, 2 * (1 - f));
-      label("−" + e.power, e.x + 30, e.y - 13 - f * 45, e.to === playerId ? "#ff9576" : "#fff0c7", 18);
+      const offset = view.coop ? ((e.id % 3) - 1) * 20 : 0;
+      label(
+        "−" + e.power,
+        e.x + 30 + offset,
+        e.y - 13 - f * 45,
+        e.to === playerId ? "#ff9576" : e.crit ? "#ffcc60" : "#fff0c7",
+        e.crit ? 22 : 18,
+      );
       g.globalAlpha = 1;
     }
   if (stick) {

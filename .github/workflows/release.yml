@@ -38,6 +38,8 @@ jobs:
         run: python tests/saves.py --file-url
       - name: Test multiplayer rooms, matches and offline training
         run: python tests/multiplayer.py
+      - name: Test co-op combat, reconnect and personal rewards after restart
+        run: python tests/coop.py
       - name: Package verified commit
         run: |
           mkdir -p dist
@@ -103,7 +105,8 @@ jobs:
               echo '- 离线版下载 Frostfire-Save.html 后用浏览器打开。'
               echo '- 服务器版解压 Frostfire-Server.zip 后使用 Node.js 24 运行 `node server/main.mjs`。'
               echo
-              echo '- 与朋友在同一可信局域网对战时，房主用 `node server/main.mjs --lan` 启动，所有玩家打开终端显示的同一地址。'
+              echo '- 同一可信局域网内组队或对战，房主用 `node server/main.mjs --lan` 启动，所有人打开终端显示的同一地址。'
+              echo '- 「组队地牢」支持 2–4 人。各自读取或导入角色，房主建房并分享 6 位房间码。每层奖励分别保存，请勿分享个人存档码。'
               echo
               echo '#### SHA-256'
               echo '```'

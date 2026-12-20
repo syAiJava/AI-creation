@@ -31,8 +31,9 @@ def build(root):
     # Run the actual distributable. A missing server file must fail before release.
     with ZipFile(package) as archive:
         assert sorted(archive.namelist()) == [
-            html.name, "arena-core.js", "save-format.js", "server/README.md",
-            "server/arena.mjs", "server/main.mjs", "server/schema.sql"
+            html.name, "arena-core.js", "loot.js", "raid-rules.js", "save-format.js",
+            "server/README.md", "server/arena.mjs", "server/main.mjs",
+            "server/raid-saves.mjs", "server/raid.mjs", "server/schema.sql"
         ]
         archive.extractall(root)
     assert html.read_bytes() == content

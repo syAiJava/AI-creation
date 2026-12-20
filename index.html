@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="citadel.css" />
   <link rel="stylesheet" href="talents.css" />
   <link rel="stylesheet" href="arena.css" />
+  <link rel="stylesheet" href="raid.css" />
   <main class="survival">
     <header>
       <div id="brand">
@@ -41,6 +42,11 @@
       <nav id="modeSwitch" aria-label="游戏模式">
         <button id="hordeTab" aria-pressed="true">无双割草</button>
         <button id="expeditionTab" aria-pressed="false">七层远征</button>
+        <button id="coopTab" aria-haspopup="dialog" aria-controls="colosseum">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12 2 9 4-1 9-8 7-8-7-1-9zM8 11h8m-4-4v8" /></svg
+          >组队地牢
+        </button>
         <button id="arenaTab" aria-haspopup="dialog" aria-controls="colosseum">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -330,7 +336,7 @@
   <dialog id="colosseum" aria-labelledby="pvpTitle">
     <div class="darkTop">
       <div>
-        <small>FROSTFIRE　 /　PVP</small>
+        <small id="lobbyMode">FROSTFIRE　 /　PVP</small>
         <h2 id="pvpTitle">联机对战</h2>
       </div>
       <span id="netState" role="status"></span>
@@ -343,10 +349,39 @@
         <div id="schools"></div>
         <div id="kitInfo"></div>
       </div>
+      <div id="raidBuild" hidden>
+        <div class="raidPoster">
+          <small id="raidTier">三层挑战　/　2–4 人</small>
+          <h3>烬王圣堂</h3>
+          <span>击败守卫，攻破余烬王座</span>
+        </div>
+        <div class="partySheet">
+          <div class="partyLine">
+            <b id="partyLevel"></b><span id="partyStats"></span>
+          </div>
+          <div id="partyGear"></div>
+          <div class="partyLine">
+            <b>带入技能</b>
+            <div id="partySource" role="group" aria-label="带入哪一棵技能树">
+              <button data-source="run" aria-pressed="true">无双割草</button>
+              <button data-source="journey" aria-pressed="false">
+                七层远征
+              </button>
+            </div>
+          </div>
+          <div id="partySkills"></div>
+          <p id="partyHint"></p>
+        </div>
+      </div>
       <div class="roomSide">
         <div id="entrance">
-          <h3>断冠竞技场</h3>
-          <div class="subtle">2–4 人自由对战 · 90 秒 · 率先击杀 3 次获胜</div>
+          <div class="roomTitle">
+            <h3 id="lobbyName">断冠竞技场</h3>
+            <button id="manageRaid" hidden>读取或导入角色</button>
+          </div>
+          <div class="subtle" id="lobbyRules">
+            2–4 人自由对战 · 90 秒 · 率先击杀 3 次获胜
+          </div>
           <label for="playerName">出战名</label>
           <input
             id="playerName"
@@ -363,6 +398,20 @@
               placeholder="http://服务器地址:3000"
             />
           </div>
+          <div id="raidDifficulty" hidden>
+            <div class="partyLine">
+              <b>开房难度</b>
+              <div
+                id="partyTier"
+                role="group"
+                aria-label="创建房间时使用的难度"
+              >
+                <button aria-pressed="true">普通</button>
+                <button aria-pressed="false">深渊</button>
+              </div>
+            </div>
+            <p id="tierHint"></p>
+          </div>
           <button id="hostRoom" class="goldBtn">创建房间</button>
           <div class="joinLine">
             <input
@@ -376,6 +425,7 @@
           <button class="frameBtn" id="fightBot">
             单人练习 <span>对战 AI</span>
           </button>
+          <button class="goldBtn" id="partyLink" hidden>连接角色存档</button>
           <p class="subtle" id="hostTip"></p>
         </div>
         <div id="seats" hidden>
@@ -407,13 +457,19 @@
           id="pvpCanvas"
           aria-label="多人战场"
         ></canvas>
+        <div id="raidObjective" hidden>
+          <strong id="raidGoal"></strong>
+          <div id="raidBossTrack" hidden><i></i></div>
+        </div>
+        <div id="raidPrize" hidden></div>
         <div id="combatToast" hidden></div>
         <div id="killFeed"></div>
         <div id="result" hidden>
           <div>
-            <small>断冠竞技场</small>
+            <small id="resultRoom">断冠竞技场</small>
             <h3 id="outcome"></h3>
             <div id="ranking"></div>
+            <div id="raidRewards" hidden></div>
             <div class="roomButtons">
               <button class="frameBtn" id="leaveMatch">退出对战</button
               ><button class="goldBtn" id="again">再战一局</button>
@@ -422,14 +478,14 @@
         </div>
       </div>
       <div id="pvpActions"></div>
-      <div class="pvpHelp">
+      <div class="pvpHelp" id="battleHelp">
         WASD / 方向键移动 · 按住 J 自动瞄准 · 鼠标按住定向射击 · 触屏拖动移动
       </div>
     </div>
     <div id="exitConfirm" hidden>
       <div>
-        <h3>离开当前对战？</h3>
-        <p>离开将放弃本局，单人进度不受影响。</p>
+        <h3 id="exitTitle">离开当前对战？</h3>
+        <p id="exitNote">离开将放弃本局，单人进度不受影响。</p>
         <div class="roomButtons">
           <button class="frameBtn" id="quitBattle">确认离开</button
           ><button class="goldBtn" id="stayBattle">继续对战</button>
@@ -570,9 +626,12 @@
   <script src="saves.js"></script>
   <script src="archive.js"></script>
   <script src="arena-core.js"></script>
+  <script src="raid-rules.js"></script>
   <script src="knight.js"></script>
   <script src="talents.js"></script>
   <script src="grimoire.js"></script>
+  <script src="raid-art.js"></script>
+  <script src="raid.js"></script>
   <script src="arena-art.js"></script>
   <script src="arena.js"></script>
   <script src="game.js"></script>

@@ -1,12 +1,12 @@
-// Network mode submits controls only. No player stats, gear, solo cheats or
-// save codes are sent to a room. Practice runs the same simulation locally.
+// In combat the client submits controls only. For co-op, authenticate the
+// character with its existing save service once before using a room token.
 function setupColosseum() {
   const dialog = get("colosseum"),
     board = get("pvpCanvas"),
     rules = arenaCore;
   const isOpen = () => dialog.open;
-  const actions = ["KeyJ", "KeyK", "KeyL", "KeyR", "Space"];
-  const actionNames = ["J", "K", "L", "R", "空格"];
+  const actions = ["KeyJ", "KeyK", "KeyL", "KeyR", "Space", "KeyE", "KeyC"];
+  const actionNames = ["J", "K", "L", "R", "空格", "E", "C"];
   const directions = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
   const pressed = new Set(),
     buttons = [],
@@ -23,7 +23,13 @@ function setupColosseum() {
     rate: "操作太快，请稍候",
     state: "房间状态已改变",
     address: "请填写完整的游戏服务地址",
-    offline: "未连接到游戏服务，请检查地址或选择单人练习",
+    offline: "无法连接，请检查网络与游戏服务版本",
+    coopOnly: "这是组队房间，请从「组队地牢」加入。",
+    duelOnly: "这是对战房间，请从「联机对战」加入。",
+    sync: "请先在「存档」检查网络、同步状态或解决存档冲突。",
+    link: "请先连接自己的服务器存档。",
+    loadout: "这棵技能树还没有存档，请先学习技能。",
+    busy: "同一角色已在小队中。请使用各自的存档，掉线后请等待原席位释放。",
   };
   let style = 0,
     session = null,
@@ -150,11 +156,15 @@ function setupColosseum() {
   }
   async function post(s, op, extra = {}, controller = null) {
     const headers = { "Content-Type": "application/json" };
-    if (s.token) headers.Authorization = "Bearer " + s.token;
+    const joining = s.coop && (op === "host" || op === "join");
+    if (joining) {
+      if (s.record !== record || s.url !== record.url || !record.code) throw Error("link");
+      headers.Authorization = "Bearer " + record.code;
+    } else if (s.token) headers.Authorization = "Bearer " + s.token;
     const timeout = controller || new AbortController();
     const timer = controller ? null : setTimeout(() => timeout.abort(), 4500);
     try {
-      const res = await fetch(s.url + "/api/arena", {
+      const res = await fetch(s.url + (joining ? "/api/save/raid" : "/api/arena"), {
         method: "POST",
         headers,
         body: JSON.stringify({ op, ...extra }),
@@ -216,6 +226,12 @@ function setupColosseum() {
       } catch (error) {
         if (s !== session) return;
         s.controller.abort();
+        if (error.message === "sync") {
+          s.lost = performance.now();
+          leave();
+          message(problems.sync);
+          return;
+        }
         if (!s.lost) s.lost = performance.now();
         resetControls();
         if (error.message === "expired" || performance.now() - s.lost > 15000) {
@@ -232,7 +248,16 @@ function setupColosseum() {
     if (session || pending) return;
     const token = Symbol();
     pending = token;
-    const s = { id: 0, local: false, seq: 0, pending: 0, last: performance.now(), sent: 0, lost: 0 };
+    const s = {
+      id: 0,
+      local: false,
+      coop: dialog.classList.contains("coop"),
+      seq: 0,
+      pending: 0,
+      last: performance.now(),
+      sent: 0,
+      lost: 0,
+    };
     try {
       const player = profile();
       const code = get("roomCode").value.trim().toUpperCase();
@@ -241,19 +266,32 @@ function setupColosseum() {
         return;
       }
       try {
-        s.url = serverOrigin(httpGame ? location.origin : get("arenaAddress").value);
+        s.url = serverOrigin(s.coop ? record.url : httpGame ? location.origin : get("arenaAddress").value);
       } catch {
         throw Error("address");
       }
-      for (const id of ["hostRoom", "joinRoom", "fightBot"]) get(id).disabled = true;
+      for (const id of ["hostRoom", "joinRoom", "fightBot", "manageRaid"]) get(id).disabled = true;
       message();
-      announce("正在连接…");
-      Object.assign(s, await post(s, op, { ...player, code }));
+      announce(s.coop ? "同步角色…" : "正在连接…");
+      if (s.coop) showPartyBuild(true);
+      const sync = s.coop ? await prepareRaid(s) : {};
+      if (!isOpen() || pending !== token) return;
+      const joined = await post(s, op, { ...player, code, ...sync });
+      if (
+        !Number.isSafeInteger(joined.id) ||
+        !/^[A-HJ-NP-Z2-9]{6}$/.test(joined.code) ||
+        !/^[a-f0-9]{48}$/.test(joined.token)
+      )
+        throw Error("offline");
+      s.id = joined.id;
+      s.code = joined.code;
+      s.token = joined.token;
       if (!isOpen() || pending !== token || session) {
         post(s, "leave").catch(() => {});
         return;
       }
       session = s;
+      if (s.coop) partySession = s;
       announce("已连接");
       connect(s);
       s.heartbeat = setInterval(() => {
@@ -278,7 +316,8 @@ function setupColosseum() {
     } finally {
       if (pending === token) {
         pending = 0;
-        for (const id of ["hostRoom", "joinRoom", "fightBot"]) get(id).disabled = false;
+        if (!session && s.coop) showPartyBuild();
+        for (const id of ["hostRoom", "joinRoom", "fightBot", "manageRaid"]) get(id).disabled = false;
       }
     }
   }
@@ -303,7 +342,10 @@ function setupColosseum() {
     if (state === lastRoster) return;
     lastRoster = state;
     const me = roster.find((p) => p.id === session.id);
-    setStyle(me.style);
+    if (session.coop) {
+      selectTier(data.abyss);
+      showPartyBuild(true);
+    } else setStyle(me.style);
     setLabel(get("inviteCode"), code);
     const list = get("roster");
     list.replaceChildren();
@@ -317,9 +359,11 @@ function setupColosseum() {
         continue;
       }
       row.innerHTML = '<i class="sigil"></i><b></b><span></span><em></em>';
-      row.firstElementChild.classList.add("art" + seat.style);
+      row.firstElementChild.classList.add("art" + (session.coop ? 6 + seat.weapon : seat.style));
       row.querySelector("b").textContent = seat.name + (seat === me ? " · 你" : "");
-      row.querySelector("span").textContent = rules.styles[seat.style].name;
+      row.querySelector("span").textContent = session.coop
+        ? "Lv." + seat.level + " · 装备 " + seat.score
+        : rules.styles[seat.style].name;
       row.querySelector("em").textContent = !seat.online
         ? "重连中"
         : seat.id === owner
@@ -334,21 +378,36 @@ function setupColosseum() {
     setLabel(get("copyInvite"), loopback(session.url) ? "复制房间码" : "复制邀请");
     const unready = roster.length < 2 || roster.some((p) => !p.online || !p.ready);
     get("roomAction").disabled = host && unready;
-    setLabel(get("roomAction"), host ? "开始对战" : me.ready ? "取消准备" : "准备");
+    setLabel(
+      get("roomAction"),
+      host ? (session.coop ? "进入地牢" : "开始对战") : me.ready ? "取消准备" : "准备",
+    );
     setLabel(
       get("readyTip"),
       host
         ? roster.length === 1
           ? loopback(session.url)
             ? "其他设备需要打开服务终端显示的局域网地址，再输入房间码。"
-            : "分享邀请链接，等待对手加入。"
+            : session.coop
+              ? "分享邀请链接，等待队友加入。"
+              : "分享邀请链接，等待对手加入。"
           : unready
             ? "等待全员准备…"
             : "所有玩家已就位。"
-        : "更换流派后需要重新准备。",
+        : session.coop
+          ? "准备后等待房主出发，奖励分别存档。"
+          : "更换流派后需要重新准备。",
     );
   }
   function showKit(me) {
+    if (session.coop) {
+      const id = "raid" + me.weapon + "/" + me.slots.join();
+      if (lastKit !== id) {
+        lastKit = id;
+        partyKit(buttons, me);
+      }
+      return;
+    }
     if (lastKit === String(me.style)) return;
     lastKit = String(me.style);
     const names = ["灵弹", ...rules.styles[me.style].spells, "格挡", "闪避"];
@@ -359,6 +418,9 @@ function setupColosseum() {
       "向移动方向快速闪避，短暂无敌",
     ];
     buttons.forEach((btn, i) => {
+      btn.disabled = false;
+      btn.hidden = i >= 5;
+      if (btn.hidden) return;
       btn.querySelector("b").textContent = names[i];
       btn.title = tips[i] + " · " + rules.cds[me.style][i] + " 秒";
       btn.firstElementChild.className =
@@ -370,10 +432,11 @@ function setupColosseum() {
   }
   function results(s, m) {
     get("result").hidden = false;
-    setLabel(get("outcome"), m.winner === null ? "势均力敌" : m.winner === s.id ? "胜利" : "战败");
+    if (s.coop) partyResults(s, m);
+    else setLabel(get("outcome"), m.winner === null ? "势均力敌" : m.winner === s.id ? "胜利" : "战败");
     const table = get("ranking");
     table.replaceChildren();
-    const names = ["战士", "击杀", "阵亡", "伤害"];
+    const names = ["战士", "击杀", s.coop ? "救援" : "阵亡", "伤害"];
     for (const values of [
       names,
       ...[...m.players]
@@ -383,7 +446,12 @@ function setupColosseum() {
             b.kills - a.kills ||
             b.damage - a.damage,
         )
-        .map((p) => [p.name + (p.id === s.id ? " · 你" : ""), p.kills, p.deaths, p.damage]),
+        .map((p) => [
+          p.name + (p.id === s.id ? " · 你" : ""),
+          p.kills,
+          s.coop ? p.rescues : p.deaths,
+          p.damage,
+        ]),
     ]) {
       const row = document.createElement("div");
       for (const v of values) {
@@ -399,11 +467,16 @@ function setupColosseum() {
       old = info?.game;
     const newRound = info?.round !== data.round;
     const transition = newRound || m?.phase !== old?.phase;
+    if (s.coop) {
+      if (newRound) s.drops = [];
+      takeReceipt(s, data);
+      if (m) showRaidGoal(m, s.drops);
+    }
     prior = newRound ? null : old;
     info = data;
     received = performance.now();
     if (transition) {
-      if (newRound || m?.phase !== "play") resetControls();
+      if (newRound || (m?.phase !== "play" && m?.phase !== "rest")) resetControls();
       message();
       get("entrance").hidden = true;
       get("seats").hidden = false;
@@ -416,7 +489,8 @@ function setupColosseum() {
         lastKit = "";
         lastScore = "";
         lastRoster = "";
-        taps = [0, 0, 0, 0, 0];
+        taps = Array(s.coop ? 7 : 5).fill(0);
+        feedUntil = 0;
         setLabel(get("killFeed"), "");
       }
       if (s.local) announce("单人练习 · AI");
@@ -440,9 +514,13 @@ function setupColosseum() {
     const me = m.players.find((p) => p.id === s.id);
     showKit(me);
     const tense =
-      m.phase === "play" && (m.left <= 20 || me.hp <= 35 || m.players.some((p) => p.kills >= 2));
+      m.phase === "play" &&
+      (m.left <= 20 ||
+        (s.coop
+          ? m.stage === 2 || me.hp < me.max * 0.29
+          : me.hp <= 35 || m.players.some((p) => p.kills >= 2)));
     audio(tense ? "eclipse" : "rush");
-    const score = m.players.map((p) => p.id + "/" + p.kills + "/" + p.hp).join(";");
+    const score = m.players.map((p) => [p.id, p.kills, p.hp, p.max, p.connected].join("/")).join(";");
     if (score !== lastScore) {
       lastScore = score;
       const bar = get("scoreboard");
@@ -453,14 +531,23 @@ function setupColosseum() {
           row.style.setProperty("--seat", seatColors[p.slot]);
           row.innerHTML = "<span></span><b></b><i></i>";
           row.firstChild.textContent = (p.id === s.id ? "◆ " : "") + p.name;
-          row.title = p.name + " · " + rules.styles[p.style].name;
+          row.title = p.name + " · " + (s.coop ? raidRules.traits[p.weapon] : rules.styles[p.style].name);
           bar.append(row);
         }
       }
       m.players.forEach((p, i) => {
         const row = bar.children[i];
-        setLabel(row.children[1], p.kills + " / " + rules.goal);
-        row.lastChild.style.width = (100 * p.hp) / rules.maxHP + "%";
+        setLabel(
+          row.children[1],
+          s.coop
+            ? !p.connected
+              ? "掉线"
+              : p.hp
+                ? p.hp + "/" + p.max
+                : "待救援"
+            : p.kills + " / " + rules.goal,
+        );
+        row.lastChild.style.width = (100 * p.hp) / (p.max || rules.maxHP) + "%";
       });
     }
     for (const e of m.events) {
@@ -471,6 +558,20 @@ function setupColosseum() {
       if (e.kind === "nova" || e.kind === "fire" || e.kind === "shock") tone(285, 45, 0.32, 0.11);
       if (e.kind === "arc" || e.kind === "cut" || e.kind === "fan") tone(783, 92, 0.21, 0.09);
       if (e.kind === "guard" || e.kind === "dash") tone(230, 655, 0.12, 0.076);
+      if (s.coop && ["down", "spawn", "rage", "break"].includes(e.kind)) {
+        const name = m.players.find((p) => p.id === (e.to ?? e.from))?.name || "队友";
+        feedUntil = received + 1850;
+        setLabel(
+          get("killFeed"),
+          {
+            down: name + " 倒地，靠近金环救援",
+            spawn: name + " 已获救",
+            rage: "烬王召唤了守卫",
+            break: "护盾已破 · 集火首领",
+          }[e.kind],
+        );
+        tone(260, e.kind === "spawn" ? 860 : 95, 0.31);
+      }
       if (e.kind === "kill") {
         const name = (id) => m.players.find((p) => p.id === id)?.name || "离场玩家";
         feedUntil = received + 2000;
@@ -491,22 +592,25 @@ function setupColosseum() {
         me = m.players.find((p) => p.id === s.id);
       if (me) {
         paintDuel(m, prior, received, s.id, now, stick, s.local);
-        const left = m.phase === "countdown" ? rules.duration : Math.ceil(m.left);
+        const left = !s.coop && m.phase === "countdown" ? rules.duration : Math.ceil(m.left);
         setLabel(get("timeLeft"), Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"));
         get("timeLeft").classList.toggle("urgent", left <= 20);
         const notice = s.lost
           ? "正在重连…"
           : m.phase === "ended"
             ? ""
-            : m.phase === "countdown"
-              ? String(Math.max(1, Math.ceil(m.left)))
-              : me.respawn > 0
-                ? "复活　" + Math.ceil(me.respawn)
-                : "";
+            : s.coop && (m.phase === "rest" || m.phase === "countdown")
+              ? raidRules.chambers[m.stage] + "　" + Math.max(1, Math.ceil(m.delay))
+              : m.phase === "countdown"
+                ? String(Math.max(1, Math.ceil(m.left)))
+                : me.respawn > 0
+                  ? "复活　" + Math.ceil(me.respawn)
+                  : "";
         get("combatToast").hidden = !notice;
         if (notice) setLabel(get("combatToast"), notice);
         get("killFeed").hidden = now > feedUntil;
         buttons.forEach((btn, i) => {
+          if (btn.hidden) return;
           const cd = me.cd[i];
           btn.classList.toggle("onCooldown", cd > 0.01);
           setLabel(btn.lastElementChild, cd > 0.01 ? cd.toFixed(1) + "s" : actionNames[i]);
@@ -526,17 +630,22 @@ function setupColosseum() {
       s.controller?.abort();
       if (send) post(s, "leave").catch(() => {});
     }
+    if (s?.coop) {
+      partySession = null;
+      showPartyBuild();
+      if (s.lost) syncProgress(true);
+    }
     resetControls();
     message();
     announce("");
-    for (const id of ["hostRoom", "joinRoom", "fightBot"]) get(id).disabled = false;
+    for (const id of ["hostRoom", "joinRoom", "fightBot", "manageRaid"]) get(id).disabled = false;
     get("arenaLobby").hidden = false;
     get("entrance").hidden = false;
     for (const id of ["seats", "arenaMatch", "exitConfirm", "inviteText"]) get(id).hidden = true;
     dialog.classList.remove("inMatch");
     audio("trail");
   }
-  function open() {
+  function open(coop = false) {
     if (
       isOpen() ||
       loading ||
@@ -560,6 +669,7 @@ function setupColosseum() {
         ? "双方打开同一服务，输入房间码即可。对战不继承装备、等级或作弊加成。"
         : "可离线练习。联机需启动服务器版，两人打开同一服务地址或在上方填写地址。",
     );
+    configureRoom(coop);
     dialog.showModal();
     setStyle(style);
     audio("trail");
@@ -615,7 +725,7 @@ function setupColosseum() {
     if (!session || !info?.game || info.game.phase === "ended" || !get("exitConfirm").hidden) return;
     const key = e.code,
       idx = actions.indexOf(key);
-    if (idx < 0 && !directions.includes(key)) return;
+    if ((idx >= 5 && !session.coop) || (idx < 0 && !directions.includes(key))) return;
     e.preventDefault();
     if (e.type === "keydown") {
       if (e.repeat) return;
@@ -711,7 +821,36 @@ function setupColosseum() {
     schools.push(btn);
     get("schools").append(btn);
   });
-  get("arenaTab").onclick = get("coverPvP").onclick = open;
+  get("arenaTab").onclick = get("coverPvP").onclick = () => open(false);
+  get("coopTab").onclick = () => open(true);
+  get("manageRaid").onclick = get("partyLink").onclick = () => {
+    if (session || pending) return;
+    const tier = partyAbyss;
+    close();
+    openArchives();
+    get("archives").addEventListener(
+      "close",
+      () => {
+        open(true);
+        selectTier(tier);
+      },
+      { once: true },
+    );
+    if (!record.url && !httpGame) {
+      get("onlineSettings").open = true;
+      get("serverInput").focus();
+    }
+  };
+  for (const [i, btn] of [...get("partyTier").children].entries())
+    btn.onclick = () => {
+      if (!pending && !session) selectTier(!!i);
+    };
+  for (const btn of get("partySource").children)
+    btn.onclick = () => {
+      if (pending || session) return;
+      partySource = btn.dataset.source;
+      showPartyBuild();
+    };
   get("pvpSound").onclick = () => {
     get("audio").click();
     setLabel(get("pvpSound"), sound ? "声音开" : "声音关");
@@ -732,7 +871,7 @@ function setupColosseum() {
   get("copyInvite").onclick = async () => {
     if (!session) return;
     const local = loopback(session.url);
-    const url = local ? session.code : session.url + "/#room=" + session.code;
+    const url = local ? session.code : session.url + (session.coop ? "/#coop=" : "/#room=") + session.code;
     get("inviteText").value = url;
     try {
       await navigator.clipboard.writeText(url);
@@ -755,14 +894,14 @@ function setupColosseum() {
     get("exitConfirm").hidden = true;
   };
   function invitation() {
-    const code = /^#room=([A-HJ-NP-Z2-9]{6})$/i.exec(location.hash)?.[1];
+    const code = /^#(?:room|coop)=([A-HJ-NP-Z2-9]{6})$/i.exec(location.hash)?.[1];
     if (!code) return;
     if (loading) {
       setTimeout(invitation, 150);
       return;
     }
     if (session) return;
-    open();
+    open(/^#coop=/i.test(location.hash));
     get("roomCode").value = code.toUpperCase();
     if (isOpen()) get("joinRoom").focus();
   }

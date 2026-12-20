@@ -302,15 +302,9 @@ function hurtMob(r, f, damage, color) {
   }
 }
 function collect(r, n) {
-  r.xp += n;
-  while (r.xp >= r.need) {
-    r.xp -= r.need;
-    r.level++;
-    r.need = Math.min(1250, r.need + 62);
-    r.previousHealth = r.stats.health;
-    const hp = Math.ceil(r.hero.hp);
-    refreshStats(r, true);
-    r.levelHeal = Math.ceil(r.hero.hp) - hp;
+  awardExperience(r, n, (oldHealth, healing) => {
+    r.previousHealth = oldHealth;
+    r.levelHeal = healing;
     r.statTime = 2.35;
     const perk =
       r.level <= 11 && r.level % 4 === 3
@@ -318,11 +312,10 @@ function collect(r, n) {
         : r.level <= 16 && r.level % 4 === 0
           ? "武器进阶"
           : "";
-    r.charge = Math.min(100, r.charge + 8);
     if (perk) banner(r, "Lv." + r.level + "  " + perk, "#8dffcb", 0, 1.12);
     novaEffect(r, 0, 0, 51, "#b2ffbc", "level", 0.46);
     tone(690, 1060, 0.14, 0.091);
-  }
+  });
 }
 function heroDamage(r, amount) {
   const h = r.hero;

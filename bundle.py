@@ -33,7 +33,8 @@ def package(destination, html):
     # Explicit allowlist, constant ZIP metadata. Never walk the working tree
     # or copy local saves, tests, environment files or browser profiles.
     files = {GAME: html}
-    for name in ("arena-core.js", "save-format.js", "server/arena.mjs", "server/main.mjs",
+    for name in ("arena-core.js", "save-format.js", "loot.js", "raid-rules.js",
+                 "server/arena.mjs", "server/raid.mjs", "server/raid-saves.mjs", "server/main.mjs",
                  "server/schema.sql", "server/README.md"):
         files[name] = (ROOT / name).read_bytes()
     with ZipFile(destination, "w") as archive:
