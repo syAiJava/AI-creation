@@ -257,24 +257,74 @@ function drawPack(g) {
     label(state, !b ? "击破" : b.wind > 0 ? "重击" : Math.ceil(health * 100) + "%");
   }
 }
+// The crowd and health drops share one small 2D surface. Cache the glows
+// once, so an entire wave costs no per-dot style or layout updates. Keep
+// the few priority markers in the original layer above the swarm.
+function radarBlips(canvas) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const cells = { "": 0, close: 1, hunter: 2, heal: 3 };
+  const atlas = document.createElement("canvas"),
+    cell = 52;
+  atlas.width = 4 * cell;
+  atlas.height = cell;
+  const brush = atlas.getContext("2d");
+  if (!brush) return null;
+  const colors = ["#ff613b", "#ff3624", "#f852ed", "#70ffb3"];
+  for (let i = 0; i < colors.length; i++) {
+    brush.fillStyle = colors[i];
+    brush.shadowColor = ["#ff351b", "#ff351b", "#ff318f", "#1bff8e"][i];
+    brush.shadowBlur = i === 2 ? 12 : 10;
+    brush.beginPath();
+    brush.arc(cell * (i + 0.5), cell / 2, [5, 7, 6, 5][i], 0, TAU);
+    brush.fill();
+  }
+  let width = 0,
+    viewWidth = 0,
+    viewHeight = 0;
+  return {
+    clear() {
+      if (!width || viewWidth !== innerWidth || viewHeight !== innerHeight) {
+        viewWidth = innerWidth;
+        viewHeight = innerHeight;
+        const span = canvas.clientWidth;
+        if (span && span !== width) {
+          width = span;
+          canvas.width = canvas.height = width * 2;
+        }
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    },
+    put(kind, u, v) {
+      const index = cells[kind];
+      if (index === undefined || !width) return false;
+      const x = Math.round(u * canvas.width) - cell / 2;
+      const y = Math.round(v * canvas.height) - cell / 2;
+      ctx.drawImage(atlas, index * cell, 0, cell, cell, x, y, cell, cell);
+      return true;
+    },
+  };
+}
+let swarmRadar;
 function drawRadar(g, frame) {
   const p = g.player,
     cy = Math.cos(frame.yaw),
     sy = Math.sin(frame.yaw),
     box = el("dots");
-  sizePool(
-    box,
-    g.enemies.length + g.pickups.length + (g.allies?.length || 0) + (g.beacon?.active ? 1 : 0),
-    "i",
-  );
+  if (swarmRadar === undefined) swarmRadar = radarBlips(el("blips"));
+  swarmRadar?.clear();
   let i = 0;
   function dotAt(x, z, kind) {
-    const d = Math.max(17, Math.hypot(x, z));
+    const scale = 0.45 / Math.max(17, Math.hypot(x, z));
+    const u = 0.5 + scale * (x * cy - z * sy),
+      v = 0.5 - scale * (x * sy + z * cy);
+    if (swarmRadar?.put(kind, u, v)) return;
+    if (i >= box.childElementCount) box.append(document.createElement("i"));
     const s = box.children[i++];
-    s.hidden = false;
-    s.className = kind;
-    s.style.left = 50 + (45 * (x * cy - z * sy)) / d + "%";
-    s.style.top = 50 - (45 * (x * sy + z * cy)) / d + "%";
+    if (s.hidden) s.hidden = false;
+    if (s.className !== kind) s.className = kind;
+    s.style.left = 100 * u + "%";
+    s.style.top = 100 * v + "%";
   }
   for (const e of g.enemies)
     if (!e.dead)
@@ -314,11 +364,19 @@ function drawLabels(g, frame) {
     const a = sub(n.p, frame.eye),
       z = dot(a, frame.z),
       node = box.children[i];
-    node.hidden = z < 0.28;
-    if (node.hidden) continue;
+    if (z < 0.28) {
+      if (!node.hidden) node.hidden = true;
+      continue;
+    }
     const x =
       innerWidth * 0.5 + (lens * dot(a, frame.x)) / z + Math.sign(n.bias) * (22 + n.age * 51) + n.bias * 23;
     const anchor = innerHeight * 0.5 - (lens * dot(a, frame.y)) / z - 22 - 66 * n.age;
+    // A close hit can project several viewports away after a lock turns.
+    // Leave room for the whole glyph and its upward collision adjustment.
+    if (x < -100 || x > innerWidth + 100 || anchor < -50 || anchor > innerHeight + 150) {
+      if (!node.hidden) node.hidden = true;
+      continue;
+    }
     let y = anchor;
     for (let j = 0; j < 4; j++) {
       const conflict = occupied.find((value) => Math.abs(x - value.x) < 52 && Math.abs(y - value.y) < 28);
@@ -330,9 +388,10 @@ function drawLabels(g, frame) {
       y < anchor - 100 ||
       occupied.some((value) => Math.abs(x - value.x) < 52 && Math.abs(y - value.y) < 28)
     ) {
-      node.hidden = true;
+      if (!node.hidden) node.hidden = true;
       continue;
     }
+    if (node.hidden) node.hidden = false;
     occupied.push({ x, y });
     node.style.transform =
       "translate(" +
@@ -342,7 +401,8 @@ function drawLabels(g, frame) {
       "px) translate(-50%,-50%) scale(" +
       (1 + 0.4 * Math.exp(-n.age * 11)) +
       ")";
-    node.className = n.plate ? "plate" : n.crit ? "crit" : "";
+    const kind = n.plate ? "plate" : n.crit ? "crit" : "";
+    if (node.className !== kind) node.className = kind;
     node.style.opacity = clamp((0.64 - n.age) * 3.1);
     label(node, n.plate ? "甲 " + n.amount : n.amount);
   }

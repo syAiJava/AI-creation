@@ -724,6 +724,12 @@ kbd {
   transform: translate(-50%, -50%);
   clip-path: polygon(50% 1%, 99% 100%, 50% 76%, 0 100%);
 }
+#blips {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 #dots i {
   position: absolute;
   background: #ff613b;

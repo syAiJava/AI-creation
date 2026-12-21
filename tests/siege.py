@@ -109,6 +109,52 @@ def browser_round(browser, url, touch):
         return [gl.getError(), reds.size, scene.r.draws];
     }""")
     assert pixels[0] == 0 and pixels[1] > 50 and pixels[2] > 0, (pixels, errors)
+    # Rotate a mixed crowd past a real radar, checking the pixels and the
+    # priority markers separately. Offscreen labels can reappear on a turn.
+    ui = page.evaluate("""() => {
+      const g = {
+        player: {x: 0, z: 0}, bossCount: 3, beacon: {active: true, x: 3, z: 4},
+        enemies: Array.from({length: 104}, () => ({type: 0, x: 8, z: 0})),
+        pickups: [{x: -8, z: 0}], allies: [{id: 2, p: {hp: 10, x: 1, z: 4}}],
+      };
+      g.enemies.push({type: 5, x: 0, z: -8}, ...[0,1,2].map(bossSlot =>
+        ({type: 4, x: -3 + bossSlot, z: 5, bossSlot})));
+      const c = el('blips'), d = el('dots'), ctx = c.getContext('2d');
+      const color = (x,z) => {
+        const u = Math.round((.5 + .45 * x / 17) * c.width);
+        const v = Math.round((.5 - .45 * z / 17) * c.height);
+        return Array.from(ctx.getImageData(u,v,1,1).data);
+      };
+      const o = config.digits;
+      try {
+        drawRadar(g, {yaw:0});
+        const count = d.querySelectorAll('i:not([hidden])').length;
+        const boss = d.querySelectorAll('.elite:not([hidden])').length;
+        const a = color(8,0), b = color(-8,0), h = color(0,-8);
+        drawRadar(g, {yaw:Math.PI/2});
+        const moved = color(0,8);
+        config.digits = true;
+        const v = {eye:[0,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1],fov:1};
+        const value = {p:[90,0,1], bias:0, age:0, amount:123, crit:true};
+        drawLabels({numbers:[value]},v);
+        const label = el('labels').firstChild, hidden = label.hidden;
+        value.p[0] = 0;
+        drawLabels({numbers:[value]},v);
+        const visible = crewView(v,1,false);
+        return [c.width === 2*c.clientWidth, count, boss,
+          d.querySelectorAll('.friend2:not([hidden]),.kitDot:not([hidden])').length,
+          a[0]>210 && a[1]<145, b[1]>205 && b[0]<165, h[2]>195 && h[0]>200,
+          moved[0]>210 && moved[1]<145, hidden && !label.hidden && label.textContent==='123',
+          visible(3.5,1,6,1.39), !visible(7,1,1,1.39), !visible(0,1,-6,1.39),
+          crewView(v,1,true)(2.25,1,1,1.39)];
+      } finally {
+        config.digits=o;
+        lastRadar=-1;
+        renderFrame();
+      }
+    }""")
+    assert ui == [True, 5, 3, 2] + [True] * 9, ui
+    print("PASS batched crowd radar, special markers, label reentry and camera edge shadows")
     # Force a second palette allocation, mix live/dead actors and keep the
     # very last actor in high detail even when every earlier one is closer.
     if not touch:

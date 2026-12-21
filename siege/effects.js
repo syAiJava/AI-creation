@@ -230,6 +230,26 @@ function worldEffects(r) {
     }
   };
 }
+
+// A teammate and their gun have different extents. Test each one in its
+// own pose so a muzzle entering the edge of the view never disappears.
+// Include the entire swept volume of its sun shadow down to street level.
+function crewView(frame, aspect, shadows) {
+  const { eye, x, z } = frame;
+  const slope = aspect * Math.tan(frame.fov / 2);
+  const side = (sign) => unit(offset([z[0] * slope, z[1] * slope, z[2] * slope], x, sign));
+  const planes = [z, side(-1), side(1)].map((n) => {
+    // Project along the sun direction in shaders.js from the highest
+    // weapon tip to the ground, retaining casters just outside the view.
+    const shadow = shadows ? Math.max(0, (-2.8 / 0.568) * (n[0] * 0.494 + n[1] * 0.568 + n[2] * 0.658)) : 0;
+    return [n[0], n[1], n[2], dot(eye, n) - shadow];
+  });
+  return (px, py, pz, radius) => {
+    for (const n of planes) if (px * n[0] + py * n[1] + pz * n[2] + radius < n[3]) return false;
+    return true;
+  };
+}
+
 function sceneRenderer(canvas, images) {
   const r = new Renderer(canvas, [images[0], images[1], placards(), ...images.slice(2), weaponStamps()]);
   const street = buildDistrict(r),
@@ -248,6 +268,7 @@ function sceneRenderer(canvas, images) {
       fx.frame = view;
       street(game, view, fx);
       mob(game, view, fx);
+      const inView = game.allies?.length && crewView(view, r.aspect, shadows && r.hasDepth);
       for (const mate of game.allies || []) {
         const p = mate.p;
         const dist = Math.hypot(p.x - view.eye[0], p.z - view.eye[2]);
@@ -257,10 +278,13 @@ function sceneRenderer(canvas, images) {
           ? at(base, p.x, 0, p.z, 0, p.yaw + PI)
           : at(base, p.x, 0.26, p.z, PI * 0.48, p.yaw + PI, 0.06);
         const pose = agentPose(root, game.time, p);
-        agent(mate.hero, pose, mate.outfit, game.time, null, p.walk);
+        if (inView(p.x, p.hp ? 1 : 0.35, p.z, p.hp ? 1.39 : 2.1))
+          agent(mate.hero, pose, mate.outfit, game.time, null, p.walk);
         contactShade(fx, pose, p.x, p.z, p.yaw, 1, dist < 12, !p.hp);
-        if (p.hp) gun({ player: p, ionCells: mate.ion % 6 }, view, pose.gun, fx);
-        else fx.ground(13, p.x, p.z, 3.1, 3.1, "ff6421", 0.54);
+        if (p.hp) {
+          const c = point(pose.gun, 0, 0, 0.42);
+          if (inView(c[0], c[1], c[2], 1.2)) gun({ player: p, ionCells: mate.ion % 6 }, view, pose.gun, fx);
+        } else fx.ground(13, p.x, p.z, 3.1, 3.1, "ff6421", 0.54);
       }
       if (view.third) {
         const p = game.player,
