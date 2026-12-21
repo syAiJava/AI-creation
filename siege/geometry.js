@@ -292,8 +292,9 @@ class Shape {
     );
   }
   oval(m, x, y, z, w, h, d, c, k = 0, n = 10) {
+    if(this.distant)n=4;
     const L = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 7; i += this.distant ? 2 : 1) {
       const a = (i / 6 - 0.5) * PI,
         f = Math.max(0.015, Math.cos(a));
       L.push([h * Math.sin(a), w * f, d * f]);
@@ -305,6 +306,11 @@ class Shape {
 // Indexed patches share both vertices and normals. The last column has its
 // own UVs so wrapping a texture never stretches a triangle across the seam.
 function patchMesh(s, nx, ny, sample, c, kind, wrap = false, flip = false) {
+  // Keep rings closed but skip intermediate samples on distant hunters.
+  if(s.distant){
+    nx=Math.min(nx,Math.max(wrap?4:2,Math.round(nx*.49)));
+    ny=Math.min(ny,Math.max(2,Math.round(ny*.43)));
+  }
   const start = s.data.length / 12;
   const rows = Array.from({ length: ny + 1 }, (_, j) =>
     Array.from({ length: nx + 1 }, (_, i) => sample(i / nx, j / ny)),

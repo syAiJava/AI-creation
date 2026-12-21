@@ -234,7 +234,7 @@ function sceneRenderer(canvas, images) {
   const r = new Renderer(canvas, [images[0], images[1], placards(), ...images.slice(2), weaponStamps()]);
   const street = buildDistrict(r),
     agent = operatorRenderer(r),
-    mob = infectedModels(r, agent),
+    mob = infectedModels(r),
     fx = spriteFactory(r),
     effects = worldEffects(r),
     gun = newWeapons(r),

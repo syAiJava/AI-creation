@@ -1,9 +1,37 @@
 // Soft body occlusion is separate from boot contact. These are all
 // instances in the existing ground pass, including with shadows disabled.
 function contactShade(fx, pose, x, z, yaw, size, near, lying, air = 0) {
+  if (lying) {
+    const shade = (joint, y, w, density) => {
+      const q = point(joint, 0, y, 0),
+        gap = Math.max(0, q[1] / size - 0.14);
+      if (gap < 0.5)
+        fx.ground(
+          13,
+          q[0],
+          q[2],
+          size * w,
+          size * w,
+          "12121a",
+          density * (1 - smoothMotion(gap / 0.5)),
+          0.021,
+        );
+    };
+    shade(pose.hips, 0, near ? 1.3 : 1.72, 0.68);
+    shade(pose.torso, 0.414, near ? 1.25 : 1.72, 0.78);
+    if (near) {
+      shade(pose.head, 0, 0.7, 0.75);
+      for (let i = 0; i < 2; i++) {
+        shade(pose.legs[i].knee, -0.05, 0.86, 0.65);
+        shade(pose.legs[i].foot, 0, 0.63, 0.61);
+        shade(pose.arms[i].elbow, -0.134, 0.65, 0.69);
+      }
+    }
+    return;
+  }
   const opacity = (near ? 0.38 : 0.55) * (1 - 0.82 * air);
-  fx.ground(13, x, z, size * 1.38, size * (lying ? 2.38 : 1.03), "181723", opacity, 0.022, yaw);
-  if (!near || lying) return;
+  fx.ground(13, x, z, size * 1.38, size * 1.03, "181723", opacity, 0.022, yaw);
+  if (!near) return;
   for (const { foot } of pose.legs) {
     const sole = point(foot, 0, -0.085, -0.055);
     const gap = Math.max(0, sole[1] / size);
@@ -23,7 +51,7 @@ function contactShade(fx, pose, x, z, yaw, size, near, lying, air = 0) {
 }
 
 // Each part is authored once in joint space and instanced for the entire horde.
-function infectedModels(r, agent) {
+function infectedModels(r) {
   function make(build, cast = true) {
     const s = new Shape();
     build(s);
@@ -38,79 +66,72 @@ function infectedModels(r, agent) {
   }
   const visor = make((s) => infectedHead(s, 2, false, true));
   const farVisor = make((s) => infectedHead(s, 2, true, true));
-  const bodies = (far) => Array.from({ length: 5 }, (_, k) => make((s) => infectedTrunk(s, k, far)));
-  const chest = bodies(false),
-    distantChest = bodies(true);
-  for (const v of [1, 2]) {
-    chest.push(make((s) => infectedTrunk(s, 0, false, v)));
-    distantChest.push(make((s) => infectedTrunk(s, 0, true, v)));
-  }
-  const each = (fn) => Array.from({ length: 5 }, (_, i) => make((s) => fn(s, i)));
-  const upper = each(infectedArm),
-    lower = each(infectedElbow);
-  const palm = [false, true].map((long) => make((s) => infectedFingers(s, long), false));
-  const legs = Array.from({ length: 3 }, (_, k) =>
-    Array.from({ length: 4 }, (_, i) => make((s) => infectedLeg(s, i, k))),
-  );
+  const bodies = (far) =>
+    Array.from({ length: 7 }, (_, model) =>
+      r.mesh(skinnedBody(model < 5 ? model : 0, model < 5 ? 0 : model - 4, null, far)),
+    );
+  const skins = bodies(false),
+    crowd = bodies(true);
+  const huntMeshes = [true, false].map((far) => {
+    const hunter = operatorParts({ mesh: (s) => s }, 2, true, far);
+    return { body: r.mesh(skinnedBody(5, 0, hunter, far)), head: r.mesh(hunter.head) };
+  });
   const crests = [3, 4].map((i) => make((s) => infectedCrest(s, i)));
   const crown = make(tyrantCrown);
   const guard = make(appendGuard);
-  const binding = make(elbowBinding);
   const mantles = [crests[1], make((s) => chiefMantle(s, false)), make((s) => chiefMantle(s, true))];
   const talons = make(chiefTalons);
   const signals = bossProfiles.map((b) => b.glow);
-  const crowd = Array.from({ length: 3 }, (_, family) =>
-    Array.from({ length: 6 }, (_, k) => make((s) => crowdJoint(s, k, family))),
-  );
-  const distantHand = make((s) => crowdJoint(s, 6, 0), false);
-  const sleeveTone = ["eee6dd", "ff8433", "858c9c", "459e9d", "814552", "7793c4", "a09b7f"];
-  const armTone = ["f1e4d8", "dc866e", "838590", "63958f", "8e5963", "acbfdc", "b3a59f"];
-  const altDye = ["ffffff", "7185a8", "a1a283"];
   const clothes = ["fff8f0", "b0cbd2", "c4b39f", "d8bfc6", "e1dbd2"];
-  const pants = ["98a1ac", "ad7053", "9ca8c0", "518e8c", "906b72"];
-  const gloves = ["dbc3bb", "ca7761", "897c73", "59988b", "835660"];
-  const weight = [1, 1, 1.09, 1.04, 1.26],
-    grip = [1, 1.06, 1.18, 1.16, 1.81];
-  const wing = make((s) => {
-    for (let i = 0; i < 3; i++) {
-      const path = [
-        [0.116, 0.48, 0.072, 0.36],
-        [0.298, 0.567 - 0.051 * i, 0.129, 1.12],
-        [0.443 + 0.049 * i, 0.757 - 0.146 * i, 0.144, 0.74],
-        [0.413 + 0.069 * i, 0.949 - 0.216 * i, 0.183, 0.024],
-      ];
-      strand(s, path, 0.049, "cf98e2", mat.chitin, 0.43, 6, 9, [0, 0, 1]);
-      strand(
-        s,
-        path.map(([x, y, z, w]) => [x - 0.006, y, z - 0.033, w]),
-        0.009,
-        "ff27c4",
-        mat.pulse,
-        0.8,
-        5,
-        8,
-      );
-    }
-  }, false);
+  const wing = make(hunterWing, false);
 
+  // Depth of field and aim determine where geometry helps. Pick from
+  // visible actors before queuing any draws so spawn order cannot evict
+  // the player’s target. Reuse the ranking records across frames.
+  const visible = [],
+    candidates = [],
+    history = new WeakMap();
+  const rank = (a, b) => a.score - b.score || a.e.id - b.e.id;
   return (game, frame, fx) => {
     const slope = Math.tan(frame.fov * 0.5);
-    const range = Math.min(18, 3.7 / slope);
-    const horizontal = slope * r.aspect;
+    const range = Math.min(18, 3.7 / slope),
+      horizontal = slope * r.aspect;
+    visible.length = candidates.length = 0;
     for (const e of game.enemies) {
       const dx = e.x - frame.eye[0],
         dz = e.z - frame.eye[2],
-        d = Math.hypot(dx, dz);
-      if (d > 4) {
-        const dy = e.size - frame.eye[1];
-        const ahead = dx * frame.z[0] + dy * frame.z[1] + dz * frame.z[2];
-        const across = dx * frame.x[0] + dy * frame.x[1] + dz * frame.x[2];
-        // Leave room for long weapons, wings and sunset shadows.
-        if (ahead < -2 * e.size || Math.abs(across) > Math.max(0, ahead) * horizontal + 3.8 * e.size) continue;
+        dy = e.size - frame.eye[1];
+      const d = Math.hypot(dx, dz),
+        ahead = dx * frame.z[0] + dy * frame.z[1] + dz * frame.z[2];
+      const across = Math.abs(dx * frame.x[0] + dy * frame.x[1] + dz * frame.x[2]);
+      if (d > 4 && (ahead < -2 * e.size || across > Math.max(0, ahead) * horizontal + 3.8 * e.size)) continue;
+      let v = history.get(e);
+      if (!v) {
+        v = { e, near: false, d: 0, score: 0 };
+        history.set(e, v);
       }
+      v.d = d;
+      visible.push(v);
+      const focus = game.target?.e === e;
+      if (focus || e.type === 4 || d < range * e.size * (v.near ? 1.06 : 1)) {
+        const angle = across / Math.max(0.65, ahead * horizontal);
+        const distance = d / e.size;
+        v.score =
+          focus || e.type === 4
+            ? -10
+            : (distance + angle * 1.65 + (ahead < 0 ? 15 : 0)) *
+              (v.near ? 0.87 : 1) *
+              (e.dead > 0.38 ? 1.18 : 1);
+        candidates.push(v);
+      }
+      v.near = false;
+    }
+    const budget = r.viewportWidth < 760 ? 10 : 18;
+    if (candidates.length > budget) candidates.sort(rank);
+    for (let i = 0; i < Math.min(budget, candidates.length); i++) candidates[i].near = true;
+    for (const { e, d, near } of visible) {
       const b = e.pose || poseOf(e),
         id = e.type;
-      const near = d < range * e.size;
       const strength = clamp(e.glow / 0.088);
       const tint =
         e.frozen > 0 ? [0.56, 0.92, 1.49] : [1 + strength * 0.46, 1 + strength * 0.132, 1 + strength * 0.053];
@@ -120,12 +141,31 @@ function infectedModels(r, agent) {
         tint[1] *= slot === 1 ? 0.84 : 1.12;
         tint[2] *= slot === 1 ? 1.57 : 1.72;
       }
-      contactShade(fx, b, e.x, e.z, e.yaw, e.size, d < 12 * e.size, e.dead > 0.23, e.air);
+      contactShade(fx, b, e.x, e.z, e.yaw, e.size, near || (!e.dead && d < 9 * e.size), e.dead > 0.23, e.air);
+      if ((near || id === 4) && b.landing >= 0 && b.landing < 0.24) {
+        const t = b.landing / 0.24,
+          radius = e.size * (0.46 + 0.93 * Math.sqrt(t));
+        const center = point(b.torso, 0.0, 0.24, 0);
+        const strength = (1 - t) ** 2 * (id === 4 ? 0.86 : 0.51);
+        for (const side of [-1, 1]) {
+          const q = [
+            center[0] + side * radius * 0.27,
+            e.size * (0.04 + 0.083 * t),
+            center[2] + side * radius * 0.16,
+          ];
+          fx.sprite(12, q, radius, 0.42 * radius, "a99986", strength, e.id + side * t);
+        }
+      }
       if (e.type === 5) {
-        agent(2, b, 0, game.time + e.id, tint, e.gait);
+        const hunt = huntMeshes[near ? 1 : 0];
+        r.skin(hunt.body, b, tint);
+        r.put(hunt.head, b.head, tint);
         if (d < 13 * e.size || e.prime || e.lunge) {
-          const spread = 0.19 * Math.sin(game.time * 3 + e.id) + (e.lunge ? 0.63 : e.prime ? 0.4 : 0);
-          for (const side of [-1, 1]) r.put(wing, at(b.torso, 0, 0, 0, 0, -spread * side, 0, side, 1, 1), tint);
+          const still = smoothMotion((e.dead - 0.066) / 0.42);
+          const sweep = 0.106 * Math.sin(game.time * 3 + e.id) + 0.112 * Math.sin(e.step - 0.755) * e.gait;
+          const spread = mix(sweep + (e.lunge ? 0.63 : e.prime ? 0.4 : 0) + 0.177 * strength, 0.64, still);
+          for (const side of [-1, 1])
+            r.put(wing, at(b.torso, 0, 0, 0, 0, -spread * side, 0, side, 1, 1), tint);
         }
         if (!e.dead) {
           for (const d of [-1, 1]) {
@@ -158,11 +198,6 @@ function infectedModels(r, agent) {
       }
       const variant = id === 0 ? e.id % 3 : 0,
         model = variant ? 4 + variant : id;
-      const dyed = (dye) =>
-        !e.frozen && !strength
-          ? dye
-          : rgb(dye).map((k, i) => k * Math.min(tint[i], 1) + Math.max(0, tint[i] - 1));
-      const cloth = dyed(pants[id]);
       const detail = near || id === 4;
       const phase = attackPhase(e);
       const effort = e.frozen || e.dead ? 0 : 0.5 + 0.5 * Math.sin(e.step * 0.642 + e.id);
@@ -171,12 +206,8 @@ function infectedModels(r, agent) {
         : e.dead
           ? 0.39
           : clamp(0.22 * effort + Math.sin((phase * PI) / 2) ** 2 + strength * 0.53);
-      r.put(
-        (detail ? chest : distantChest)[model],
-        b.torso,
-        id === 0 ? dyed(clothes[e.id % clothes.length]) : tint,
-        1 - effort,
-      );
+      const jacket = id === 0 ? clothes[e.id % clothes.length] : null;
+      r.skin((detail ? skins : crowd)[model], b, tint, effort, jacket);
       r.put(
         id === 2 && e.plate > 0 ? (detail ? visor : farVisor) : (detail ? heads : distantHeads)[model],
         b.head,
@@ -185,27 +216,12 @@ function infectedModels(r, agent) {
       );
       if (id === 4 && e.plate > 0) r.put(crown, b.head, tint);
       if (id === 3) r.put(crests[0], b.torso, tint);
-      if (id === 4) r.put(mantles[slot], b.torso, tint);
-      const suit = id < 2 ? 0 : id === 2 ? 1 : 2;
-      const family = detail ? legs[suit] : crowd[suit];
-      const scale = weight[id],
-        g = grip[id];
-      const sleeve = detail ? (variant ? dyed(altDye[variant]) : tint) : dyed(sleeveTone[model]);
-      const wrist = detail && !variant ? tint : dyed(armTone[model]);
-      const glove = dyed(gloves[id]);
-      r.put(family[0], scale === 1 ? b.hips : at(b.hips, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
+      if (id === 4) r.put(mantles[slot], at(b.torso, 0, 0, 0, 0, 0, 0, 1.17, 1, 1), tint);
+      const scale = id === 2 ? 1.09 : 1;
       for (let i = 0; i < 2; i++) {
         const { shoulder, elbow, hand } = b.arms[i];
-        r.put(detail ? upper[id] : family[4], shoulder, sleeve);
-        r.put(detail ? lower[id] : family[5], elbow, wrist);
-        if (near && id < 2) r.put(binding, hinge(shoulder, elbow), wrist);
-        r.put(
-          detail ? palm[id === 0 || id === 2 ? 0 : 1] : distantHand,
-          at(hand, 0, 0, 0, 0, 0, 0, i ? -g : g, g, g),
-          glove,
-        );
         if (slot === 1) r.put(talons, hand, tint);
-        const { hip, knee, foot } = b.legs[i];
+        const { knee } = b.legs[i];
         if ((near || d < 9 * e.size) && (id === 2 || variant === 1)) {
           const s = i ? 1 : -1;
           if (id === 2) {
@@ -232,9 +248,6 @@ function infectedModels(r, agent) {
             );
           if (id === 2 || !i) r.put(guard, at(knee, 0, -0.057, -0.115, -0.19, 0, 0, scale, 1.16, 1.08), tint);
         }
-        r.put(family[1], scale === 1 ? hip : at(hip, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
-        r.put(family[2], scale === 1 ? knee : at(knee, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
-        r.put(family[3], scale === 1 ? foot : at(foot, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
       }
       if (e.dead) continue;
       if (id === 4 && e.stage > 1) {

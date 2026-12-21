@@ -171,6 +171,14 @@ function soundBank(ctx) {
     fracture,
     crit,
     thud,
+    landing: clip(0.244, (t, raw, low, body, high) => {
+      const grit = t - 0.036;
+      return (
+        (0.76 * body + 0.72 * low) * fall(t, 0.043) +
+        0.84 * drop(t, 57, 159, 0.021) * fall(t, 0.083) +
+        (grit > 0 ? (0.238 * high + 0.3 * raw + 0.44 * body) * fall(grit, 0.038) : 0)
+      );
+    }),
     boom,
     sweep,
     shock,
@@ -191,6 +199,7 @@ class Soundscape {
     this.muted = false;
     this.active = false;
     this.breath = 0;
+    this.dropDelay = 0;
     this.footfall = -1;
   }
   setup(context = null, output = null) {
@@ -416,6 +425,30 @@ class Soundscape {
         this.play(this.bank.thud, 0.168, 1.76, 0.146);
         this.breath = 0.69;
       }
+    }
+    // Play only the heaviest nearby contact in a short burst. Pose time
+    // also works for interpolated squad members and introduces no events.
+    this.dropDelay -= dt;
+    let gain = 0,
+      pan = 0,
+      pitch = 1;
+    for (const e of g.enemies) {
+      if (!e.dead || e.landed || !e.pose || e.pose.landing < 0) continue;
+      e.landed = true;
+      if (this.dropDelay > 0 || e.pose.landing > 0.16) continue;
+      const dx = e.pose.hips[9] - p.x,
+        dz = e.pose.hips[11] - p.z;
+      const d = Math.hypot(dx, dz);
+      const volume = (e.type === 4 ? 0.52 : e.heavy ? 0.32 : 0.205) * clamp(1 - d / (e.type === 4 ? 17 : 9));
+      if (volume > gain) {
+        gain = volume;
+        pitch = e.type === 4 ? 0.61 : e.heavy ? 0.79 : 0.94 + 0.053 * (e.id % 4);
+        pan = 0.86 * clamp((dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw)) / Math.max(0.1, d), -1, 1);
+      }
+    }
+    if (gain > 0.02) {
+      this.play(this.bank.landing, gain, pitch, 0, pan);
+      this.dropDelay = 0.108;
     }
     // The same contact phase drives footsteps, boots and camera.
     const footfall = Math.floor(p.bob / PI);

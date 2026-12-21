@@ -65,7 +65,7 @@ function strand(s, path, radius, color, kind, width = 1, n = 6, steps = path.len
     true,
   );
 }
-function operatorParts(r, id, lightweight = false) {
+function operatorParts(r, id, lightweight = false, distant = false) {
   const hunter = id === 2,
     ice = id === 1,
     n = lightweight ? 16 : 36;
@@ -81,6 +81,7 @@ function operatorParts(r, id, lightweight = false) {
     fabricTint = ice ? "c1ddff" : "ffffff";
   function part(fn) {
     const s = new Shape();
+    s.distant = distant;
     fn(s);
     return r.mesh(s);
   }

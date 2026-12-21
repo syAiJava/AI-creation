@@ -151,10 +151,35 @@ class TeamView extends Outbreak {
         next.pose = poseOf(next);
         return next;
       }
-      const { x, z, yaw, step, gait, bank, air } = e;
+      const { x, z, yaw, step, gait, bank, look, pivot, turnArc, air } = e;
+      // Preserve short hits and the first knee drop between network ticks.
+      // A newer shot can arrive during the previous reaction.
+      const newHit = next.flinch > 0 && (next.flinch > (e.to?.flinch ?? e.flinch) || (next.dead && !e.dead));
+      if (newHit) beginReaction(e);
+      const flinch = newHit
+        ? Math.min(reactionLength, next.flinch + 0.057)
+        : Math.min(e.flinch, next.flinch + 0.041);
+      const dead = next.dead ? e.dead || Math.max(0.001, next.dead - 0.065) : 0;
+      if (!next.hitZone && flinch) next.hitZone = e.hitZone;
       const layers = e.layers || attackLayers(e);
       next.layers = attackLayers(next);
-      Object.assign(e, next, { x, z, yaw, step, gait, bank, air, layers, to: next });
+      Object.assign(e, next, {
+        x,
+        z,
+        yaw,
+        step,
+        gait,
+        bank,
+        look,
+        pivot,
+        turnArc,
+        air,
+        flinch,
+        dead,
+        layers,
+        to: next,
+        sampleAge: 0,
+      });
       return e;
     });
     this.bosses = this.enemies.filter((e) => e.type === 4 && e.hp > 0);
@@ -242,7 +267,30 @@ class TeamView extends Outbreak {
     const f = clamp(1 - Math.exp(-(this.blendRate || 23) * dt));
     for (const e of this.enemies) {
       const n = e.to;
-      if (!n) continue;
+      if (!n) {
+        if (dt < 1 && (e.flinch || e.dead)) {
+          e.flinch = Math.max(0, e.flinch - dt);
+          if (e.dead) e.dead += dt;
+          e.pose = poseOf(e);
+        }
+        continue;
+      }
+      e.sampleAge += dt;
+      if (n.dead)
+        e.dead = Math.min(
+          n.dead + 0.16,
+          Math.max(e.dead, mix(e.dead + dt, n.dead + Math.min(0.14, e.sampleAge), f)),
+        );
+      e.flinch = Math.max(0, e.flinch - dt);
+      e.look = mix(e.look || 0, n.look, f);
+      if (n.pivot || e.pivot) {
+        // Finish a plant in forward time, even when intermediate packets
+        // were dropped. Do not rewind the second foot through its stride.
+        const end = Math.sign(e.pivot);
+        e.pivot = n.pivot ? mix(e.pivot, n.pivot, f) : mix(e.pivot, end, f);
+        e.turnArc = mix(e.turnArc, n.turnArc, f);
+        if (!n.pivot && Math.abs(e.pivot) > 0.995) e.pivot = e.turnArc = 0;
+      }
       e.x = mix(e.x, n.x, f);
       e.z = mix(e.z, n.z, f);
       e.step = mix(e.step, n.step, f);

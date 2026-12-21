@@ -39,6 +39,9 @@ const enemyFields = [
   "fromStrike",
   "fromFollow",
   "fromCrouch",
+  "look",
+  "pivot",
+  "turnArc",
 ];
 const bodyZones = ["", "head", "body", "arm", "leg", "pulse", "blast"];
 const playerFields = [
@@ -82,7 +85,7 @@ const playerFields = [
   "burst",
 ];
 function packEnemy(e) {
-  const a = [e.id, e.type, e.flinch ? bodyZones.indexOf(e.hitZone) : 0];
+  const a = [e.id, e.type, e.flinch || e.dead ? bodyZones.indexOf(e.hitZone) : 0];
   for (const field of enemyFields) {
     const value = e[field] || 0;
     // A tiny positive timer still puts a limb in a different phase.

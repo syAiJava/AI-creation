@@ -387,6 +387,9 @@ class Outbreak {
       step: v * TAU,
       gait: 0.95,
       bank: 0,
+      look: 0,
+      pivot: 0,
+      turnArc: 0,
       air: 0,
       dive: 0,
       unwind: 0,
@@ -883,8 +886,8 @@ class Outbreak {
     const bullet = zone !== "blast" && zone !== "pulse";
     const boss = e.type === 4;
     const full = !e.brace;
-    e.strike = side || Math.sign(where[0] - e.x) || 1;
-    e.flinch = zone === "head" ? 0.233 : 0.173;
+    beginReaction(e);
+    e.strike = side || Math.sign((where[0] - e.x)*Math.cos(e.yaw) - (where[2]-e.z)*Math.sin(e.yaw)) || 1;
     e.hitZone = zone;
     e.hitForce = clamp(impulse / 7, 0.54, 1.67) * (plated ? 0.65 : 1);
     e.hitSide = dot(rightOf(e.yaw), dir);
@@ -1207,6 +1210,7 @@ class Outbreak {
       // step evades it, cover blocks it and a heavy hit interrupts it.
       e.leapCd = Math.max(0, e.leapCd - dt);
       if (e.prime > 0) {
+        steerInfected(e, Math.atan2(-e.leapX, -e.leapZ), 17, dt);
         e.prime = Math.max(0, e.prime - dt);
         e.gait = damp(e.gait, 0, 16, dt);
         if (!e.prime) e.lunge = 0.39;
@@ -1248,7 +1252,7 @@ class Outbreak {
         e.leapCd = 4.6;
         e.leapX = dx / d;
         e.leapZ = dz / d;
-        e.yaw = face;
+        steerInfected(e, face, 17, dt);
         this.event("hunt");
         return;
       }
@@ -1300,12 +1304,9 @@ class Outbreak {
       e.x += Math.sin(heading) * speed * dt;
       e.z += Math.cos(heading) * speed * dt;
       distance = speed * dt;
-      const turn = deltaAngle(heading + PI, e.yaw);
-      e.bank = damp(e.bank, clamp(turn, -1, 1), 8, dt);
-      e.yaw += turn * clamp(dt * 10);
+      steerInfected(e, heading + PI, 10, dt);
     } else {
-      e.bank = damp(e.bank, 0, 8, dt);
-      e.yaw += deltaAngle(face, e.yaw) * clamp(dt * 13);
+      steerInfected(e, face, 13, dt);
     }
     const safe = 0.394 + e.radius;
     if (d < safe) {

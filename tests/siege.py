@@ -109,6 +109,49 @@ def browser_round(browser, url, touch):
         return [gl.getError(), reds.size, scene.r.draws];
     }""")
     assert pixels[0] == 0 and pixels[1] > 50 and pixels[2] > 0, (pixels, errors)
+    # Force a second palette allocation, mix live/dead actors and keep the
+    # very last actor in high detail even when every earlier one is closer.
+    if not touch:
+        crowd = page.evaluate("""() => {
+          const r = scene.r, g = new Outbreak(()=>{},921);
+          g.start(1,false,true);
+          g.enemies=[]; g.shoulder=false; g.player.z=-13;
+          for(let i=0;i<108;i++){
+            const e=g.spawn(i%6===4?0:i%6,0,-10);
+            Object.assign(e,{x:(i%12-5.5)*.35,z:-11.5+Math.floor(i/12)*.45,
+              size:1, yaw:.19, gait:1, step:i*.52, dead:i%3===0?.52:0});
+            e.pose=poseOf(e);
+          }
+          const target=g.enemies.at(-1);
+          g.target={e:target,ready:true,zone:'head'};
+          const real=r.skin, seen=new Set();
+          let near=0, focus=false;
+          r.skin=function(batch,pose,...args){
+            const row=this.rows;
+            real.call(this,batch,pose,...args);
+            if(batch.data[(batch.n-1)*16+9]!==row)throw Error("wrong bone row");
+            seen.add(row);
+            if(batch.length>18000){
+              near++;
+              if(pose===target.pose)focus=true;
+            }
+          };
+          try{
+            scene.draw(g,true);
+            const small=[seen.size,near,focus,r.rows,r.gl.getError()];
+            seen.clear();
+            near=0;focus=false;
+            r.resize(1024,576,.65);
+            scene.draw(g,true);
+            return [small,[seen.size,near,focus,r.rows,r.gl.getError()]];
+          }finally{
+            delete r.skin;
+            renderFrame();
+          }
+        }""")
+        assert crowd == [[108, 10, True, 0, 0], [108, 18, True, 0, 0]], crowd
+        print("PASS 108 GPU bone rows, shadow and color passes, detail budget and target priority")
+
     if touch:
         click("#fire")
     else:

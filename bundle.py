@@ -51,7 +51,7 @@ def standalone(folder):
 
 def zone_rules():
     # The browser and Node run the same world, weapons and hit tests.
-    modules = ("geometry", "level", "skeleton", "guns", "surge", "combat", "wire")
+    modules = ("geometry", "level", "motion-data", "motion", "skeleton", "guns", "surge", "combat", "wire")
     code = "\n".join((ROOT / "siege" / (name + ".js")).read_text(encoding="utf-8")
                      for name in modules)
     return (code + "\nexport { Outbreak, Routes, freshPlayer, freshInput, packEnemy, packPlayer, unpackEnemy, "

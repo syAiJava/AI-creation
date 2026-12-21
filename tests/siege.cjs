@@ -7,10 +7,14 @@ const vm = require("node:vm");
 for (const file of [
   "geometry",
   "level",
+  "motion-data",
+  "motion",
   "skeleton",
   "operators",
   "guard-data",
   "anatomy",
+  "rig-data",
+  "bind",
   "infected",
   "metalwork",
   "carbine",
@@ -34,16 +38,29 @@ for (const file of [
       const { data, indices } = shape;
       assert.ok(data.length && data.length % 12 === 0 && data.every(Number.isFinite));
       assert.ok(indices.length % 3 === 0 && indices.every((i) => i >= 0 && i < data.length / 12));
+      if (shape.skin) {
+        assert.equal(shape.skin.length, data.length / 4);
+        assert.equal(shape.bind.length,16);
+        for(let i=0;i<shape.skin.length;i+=3) {
+          assert(shape.skin[i]>0 && shape.skin[i]<=16 && shape.skin[i+1]<16);
+          assert(shape.skin[i+2]>=0 && shape.skin[i+2]<=255);
+        }
+      }
       const kinds = new Set();
       for (let i = 11; i < data.length; i += 12) kinds.add(data[i]);
-      return { kinds, count: indices.length };
+      const weighted=shape.skin?.filter((w,i)=>i%3===2 && w>0 && w<255).length || 0;
+      return { kinds, count: indices.length,weighted };
+    },
+    skin(batch, pose, tint) {
+      assert(jointList(pose).every(m => m.length===12 && m.every(Number.isFinite)));
+      this.put(batch,pose.hips,tint);
     },
     put(batch, m, tint) {
       assert(m.length === 12 && m.every(Number.isFinite) && rgb(tint).every(Number.isFinite));
       batches.add(batch);
     },
   };
-  const draw = infectedModels(renderer, operatorRenderer(renderer));
+  const draw = infectedModels(renderer);
   const sample = (type, id, distance, plate = 0, slot = 0) => {
     batches.clear();
     const g = new Outbreak(() => {}, 67);
@@ -62,7 +79,7 @@ for (const file of [
       { sprite() {}, ground() {}, line() {} },
     );
     const kinds = new Set(Array.from(batches).flatMap((b) => [...b.kinds]));
-    return { kinds, count: Array.from(batches).reduce((n, b) => n + b.count, 0) };
+    return { kinds, count: Array.from(batches).reduce((n, b) => n + b.count, 0),weighted:Array.from(batches).reduce((n,b)=>n+b.weighted,0) };
   };
   for (const [id, face, coat] of [
     [0, mat.infected, mat.fieldJacket],
@@ -73,6 +90,11 @@ for (const file of [
       far = sample(0, id, 19);
     for (const model of [close, far]) assert(model.kinds.has(face) && model.kinds.has(coat));
     assert(far.count < close.count * 0.5);
+  }
+  for(let type=0;type<6;type++){
+    const close=sample(type,6,2),distant=sample(type,6,19);
+    assert(close.weighted>900 && distant.weighted>50);
+    if(type!==4)assert(distant.count<close.count*.47);
   }
   assert(sample(1, 7, 3).kinds.has(mat.predator));
   assert(sample(2, 7, 3, 60).kinds.has(mat.rebreather));
@@ -93,6 +115,89 @@ for (const file of [
   assert(sample(5, 7, 3).kinds.has(mat.mutant));
   console.log("PASS infected close and distance meshes, three outfits and breakable plates");
 }
+// Evaluate the sampled Blender controls independently of frame rendering.
+// The outer boot stays planted until the other takes weight. The gaze
+// must turn before the sternum and hips, in both directions.
+{
+  const g = new Outbreak(()=>{},249);
+  g.start(1,false,true);
+  const gap=(a,b)=>Math.hypot(...sub(a,b));
+  for(let type=0;type<6;type++){
+    for(const side of [-1,1]){
+      const e=g.spawn(type,0,-7);
+      Object.assign(e,{x:0,z:0,size:1,step:0,gait:0,yaw:0});
+      const outer=side>0?1:0;
+      const planted=point(poseOf(e).legs[outer].foot);
+      const lift=[0,0];
+      for(let i=0;i<75;i++){
+        steerInfected(e,side*2.05,13,1/120);
+        e.step+=.018;
+        const pose=poseOf(e);
+        if(i===7){
+          const look = m=>side*Math.atan2(m[6],m[8]);
+          assert(look(pose.head)>look(pose.torso)+.16);
+          assert(look(pose.torso)>look(pose.hips)+.06);
+          const restored=poseOf(unpackEnemy(packEnemy(e)));
+          assert(gap(point(pose.head),point(restored.head))<.028);
+        }
+        if(e.pivot && Math.abs(e.pivot)<.413)
+          assert(gap(planted,point(pose.legs[outer].foot))<.002);
+        pose.legs.forEach(({foot},j)=>lift[j]=Math.max(lift[j],foot[10]));
+      }
+      assert(lift.every(h=>h>.151) && !e.pivot);
+      assert(Math.abs(e.yaw-side*2.05)<.009);
+    }
+    const deflections=[];
+    for(const zone of ["head","body","leg","arm"]){
+      const e=g.spawn(type,0,-8);
+      Object.assign(e,{yaw:0,gait:0,step:0,id:39,size:1});
+      const before=poseOf(e);
+      g.impact(e,zone,[.12,1,0],[0,0,1],8,1,false);
+      e.flinch-=.089;
+      const first=poseOf(e);
+      deflections.push([first.head[11]-before.head[11],before.hips[10]-first.hips[10],gap(point(first.arms[1].hand),point(before.arms[1].hand))]);
+      g.impact(e,"arm",[0,1,0],[0,0,-1],7,-1,false);
+      const next=poseOf(e);
+      for(const [i,m] of jointList(first).entries())assert(gap(point(m),point(jointList(next)[i]))<1e-6);
+    }
+    assert(deflections[0][0]>.04 && deflections[1][0]>.078);
+    assert(deflections[2][1]>deflections[0][1]+.007);
+    assert(deflections[3][2]>deflections[1][2]);
+    for (const front of [-1,0,1])for(let n=0;n<5;n++){
+      const e=g.spawn(type,0,-8);
+      Object.assign(e,{x:0,z:0,yaw:0,gait:1,size:1,step:n*1.39,id:12+n});
+      g.impact(e,n===2?"leg":"head",[.092,1.41,0],[front?0:1,0,front],9,n%2?1:-1,true);
+      e.lift=0;
+      let previous=poseOf(e),last;
+      for(let j=1;j<=122;j++){
+        e.dead=j/120;
+        e.flinch=Math.max(0,reactionLength-e.dead);
+        const p=poseOf(e);
+        assert(p.head[10]>=.139);
+        for(let k=0;k<2;k++){
+          const {hip,knee,foot}=p.legs[k];
+          const {shoulder,elbow,hand}=p.arms[k];
+          assert(gap(point(hip,0,-.416,0),point(knee))<1e-6);
+          assert(gap(point(knee,0,-.409,0),point(foot))<1e-6);
+          assert(gap(point(shoulder,0,-.306,0),point(elbow))<1e-6);
+          assert(gap(point(elbow,0,-.261,0),point(hand))<1e-6);
+          assert(knee[10]>=.0929 && foot[10]>.067);
+          assert(point(hand,0,-.1,0)[1]>.039);
+          assert(gap(point(foot),point(previous.legs[k].foot))<.125);
+          assert(gap(point(hand),point(previous.arms[k].hand))<.198);
+        }
+        previous=last=p;
+      }
+      assert(last.hips[10]<.232 && last.head[10]<.221 && last.landing>0);
+      const restored=poseOf(unpackEnemy(packEnemy(e)));
+      assert(gap(point(last.head),point(restored.head))<.024);
+      if(front<0)assert(last.head[11]<last.hips[11]-.53);
+      if(front>0&&!e.heavy&&n!==2)assert(last.head[11]>last.hips[11]+.53);
+    }
+  }
+  console.log('PASS planted pivots, aim lead, directional hits, automatic fire blending and 90 articulated landings');
+}
+
 // Walk a whole cycle in world space. During flat contact the boot must
 // cancel translation exactly. Also test world-scale bones on a turned rig.
 {

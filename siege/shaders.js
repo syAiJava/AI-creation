@@ -34,6 +34,13 @@ layout(location=5) in vec3 ay;
 layout(location=6) in vec3 az;
 layout(location=7) in vec3 origin;
 layout(location=8) in vec4 mul;
+layout(location=9) in vec3 weights;
+uniform highp sampler2D boneMap;
+mat3x4 joint(float index) {
+  ivec2 tc=ivec2(int(index)*3,int(origin.x));
+  return mat3x4(texelFetch(boneMap,tc,0),texelFetchOffset(boneMap,tc,0,ivec2(1,0)),
+                texelFetchOffset(boneMap,tc,0,ivec2(2,0)));
+}
 out vec3 p,N,tint;
 out vec3 materialPoint;
 flat out int planeAxis;
@@ -73,7 +80,19 @@ void main(){
       local.y+=.003*motion*ribs;
     }
   }
-  if(surface==49||surface==50||surface==59||surface==96){
+  // Generic attributes default to zero. A one-based joint index selects
+  // a skinned vertex. Rigid props require no additional vertex storage.
+  bool skinned=weights.x>0.;
+  if(skinned){
+    mat3x4 m=joint(weights.x-1.);
+    if(weights.z>0.){
+      mat3x4 m2=joint(weights.y);
+      m+=(m2-m)*(weights.z/255.);
+    }
+    p=vec4(local,1.)*m;
+    basis=transpose(mat3(m));
+    surface=surface==96?92:surface==59?46:surface==50?42:surface;
+  }else if(surface==49||surface==50||surface==59||surface==96){
     // Flex meshes use the hinge axis and the two bone directions. Integrate
     // the interpolated tangent for a smooth elbow/knee in both render passes.
     float h=surface==50?.089:.067;
@@ -88,13 +107,14 @@ void main(){
 #ifdef DEPTH
   gl_Position=vec4(sunlight(p),1.);
 #else
-  N=normalize(basis*(normal/max(vec3(.00000001),vec3(dot(ax,ax),dot(ay,ay),dot(az,az)))));
+  N=normalize(basis*(normal/max(vec3(.00000001),vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])))));
   vec3 absN=abs(norm);
   // Keep a single projection across a triangle, even on a rolled edge.
   planeAxis=absN.y>max(absN.x,absN.z)?1:(absN.z>absN.x?2:0);
   materialPoint=pos;
   tint=color; variation=mul; uv=uvKind.xy; kind=surface;
-  if(surface>=70||int(uvKind.z+.5)>=94)variation.a=1.;
+  if(skinned && (surface==74||surface==88||surface==89)) tint*=ax;
+  if(skinned||surface>=70||int(uvKind.z+.5)>=94)variation.a=1.;
   vec3 v=p-eye;
   vec3 q=hand?p:vec3(dot(v,camX),dot(v,camY),dot(v,camZ));
   gl_Position=vec4(q.xy*lens,q.z*1.00059-.08002,q.z);

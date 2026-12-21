@@ -575,42 +575,13 @@ function appendGuard(s) {
 }
 
 // Transverse rings keep the shifting folds intact as the upper arm swings.
+// Clothing, chitin and metal layers over the continuous Blender limbs.
 function infectedArm(s, id) {
-  const tone = ["c4afa3", "da6551", "6a635c", "4f7a71", "70504e"][id];
   const scale = [0.98, 0.89, 1.1, 1.05, 1.44][id];
   const jacket = id < 2,
     tank = id === 2,
     acid = id === 3,
     boss = id === 4;
-  const material = tank ? mat.ripstop : jacket ? mat.hide : mat.scales;
-  grow(
-    s,
-    [
-      [-0.367, 0.018, 0.034],
-      [-0.338, 0.056, 0.064],
-      [-0.306, 0.063, 0.068],
-      [-0.264, 0.062, 0.064],
-      [-0.206, 0.074, 0.077, -0.01],
-      [-0.149, 0.084, 0.088, 0.002],
-      [-0.101, 0.08, 0.082, 0.007],
-      [-0.073, 0.087, 0.085],
-      [-0.021, 0.101, 0.102],
-      [0.036, 0.092, 0.089],
-      [0.071, 0.061, 0.062],
-      [0.078, 0.012, 0.01],
-    ],
-    tone,
-    material,
-    14,
-    ([x, y, z], a, u, v) => [
-      x * scale,
-      y,
-      z * scale,
-      u,
-      1 - v,
-      shade(tone, 0.93 + 0.094 * Math.sin(a * 3 + v * 1.44)),
-    ],
-  );
   if (jacket) {
     const suit = id === 1;
     const color = suit ? "ff8f35" : "c3b9b1";
@@ -735,31 +706,6 @@ function infectedArm(s, id) {
 
 function infectedElbow(s, id) {
   const wide = [0.98, 0.94, 1.23, 1.06, 1.69][id];
-  const color = ["d0c0bb", "df785e", "777b8b", "478687", "583d47"][id];
-  const matId = id === 2 ? mat.shell : id >= 3 ? mat.scales : mat.hide;
-  grow(
-    s,
-    [
-      [-0.288, 0.036, 0.036],
-      [-0.256, 0.046, 0.04],
-      [-0.222, 0.046, 0.049],
-      [-0.179, 0.052, 0.057],
-      [-0.124, 0.065, 0.068],
-      [-0.092, 0.073, 0.072],
-      [-0.051, 0.069, 0.064],
-      [0.001, 0.056, 0.061],
-      [0.036, 0.045, 0.042],
-      [0.049, 0.009, 0.006],
-    ],
-    color,
-    matId,
-    16,
-    ([x, y, z], a, u, v) => {
-      const tendon = 0.0036 * Math.sin(a * 5 + 0.6 * Math.sin(y * 14)) * (id === 2 ? 0.18 : 1);
-      return [(x + Math.sin(a) * tendon) * wide, y, (z - Math.cos(a) * tendon) * wide, u, 1 - v];
-    },
-    2,
-  );
   if (id < 2) {
     // A spiral cuff, separate from the skin so the wrap has a frayed lip.
     grow(
@@ -945,37 +891,6 @@ function infectedLeg(s, part, family) {
       18,
     );
   } else if (part === 1) {
-    grow(
-      s,
-      [
-        [-0.467, 0.064, 0.071],
-        [-0.421, 0.086, 0.09],
-        [-0.39, 0.088, 0.094],
-        [-0.346, 0.086, 0.084],
-        [-0.267, 0.101, 0.093],
-        [-0.171, 0.116, 0.113, -0.004],
-        [-0.099, 0.122, 0.124, 0.003],
-        [-0.054, 0.114, 0.114, 0.003],
-        [0.004, 0.098, 0.101],
-        [0.05, 0.051, 0.053],
-      ],
-      c,
-      k,
-      14,
-      ([x, y, z], a, u, v) => {
-        const fold =
-          (animal ? 0.003 : 0.007) * Math.sin(59 * y + 2.4 * Math.sin(2 * a)) +
-          0.003 * Math.cos(24 * y - 3 * a);
-        return [
-          width * (x + fold * Math.sin(a)),
-          y,
-          z - fold * Math.cos(a),
-          u,
-          1 - v,
-          shade(c, 0.94 + fold * 8),
-        ];
-      },
-    );
     if (!animal) {
       grow(
         s,
@@ -997,26 +912,6 @@ function infectedLeg(s, part, family) {
         nodeSkin(s, [0, -0.214 + j * 0.103, -0.056], [0.103, 0.138, 0.078], c, k, 11, at(base, 0, 0, 0, -0.36));
     }
   } else if (part === 2) {
-    grow(
-      s,
-      [
-        [-0.45, 0.049, 0.044],
-        [-0.405, 0.066, 0.067],
-        [-0.353, 0.061, 0.069],
-        [-0.283, 0.056, 0.065],
-        [-0.229, 0.072, 0.076, 0.012],
-        [-0.166, 0.082, 0.087, 0.024],
-        [-0.12, 0.086, 0.09, 0.02],
-        [-0.067, 0.079, 0.083, 0.004],
-        [0.013, 0.083, 0.087],
-        [0.055, 0.058, 0.056],
-        [0.068, 0.008, 0.019],
-      ],
-      c,
-      k,
-      14,
-      ([x, y, z], a, u, v) => [x * width, y, z, u, 1 - v],
-    );
     nodeSkin(
       s,
       [0, -0.014, -0.06],
@@ -1350,6 +1245,28 @@ function chiefTalons(s) {
       0.008,
       "ff60ed",
       mat.light,
+    );
+  }
+}
+
+function hunterWing(s){
+  for (let i = 0; i < 3; i++) {
+    const path = [
+      [0.116, 0.48, 0.072, 0.36],
+      [0.298, 0.567 - 0.051 * i, 0.129, 1.12],
+      [0.443 + 0.049 * i, 0.757 - 0.146 * i, 0.144, 0.74],
+      [0.413 + 0.069 * i, 0.949 - 0.216 * i, 0.183, 0.024],
+    ];
+    strand(s, path, 0.049, "cf98e2", mat.chitin, 0.43, 6, 9, [0, 0, 1]);
+    strand(
+      s,
+      path.map(([x, y, z, w]) => [x - 0.006, y, z - 0.033, w]),
+      0.009,
+      "ff27c4",
+      mat.pulse,
+      0.8,
+      5,
+      8,
     );
   }
 }

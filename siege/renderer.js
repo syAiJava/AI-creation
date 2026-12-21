@@ -60,6 +60,7 @@ class Renderer {
         "skylineMap",
         "gearMap",
         "etchMap",
+        "boneMap",
       ].forEach((s, i) => gl.uniform1i(gl.getUniformLocation(p, s), i));
       return u;
     };
@@ -93,6 +94,9 @@ class Renderer {
     texture(3);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, noiseData());
     gl.generateMipmap(gl.TEXTURE_2D);
+    this.rows = 0;
+    this.palette = texture(15);
+    this.allocatePalette(64);
     this.shadowDepth = texture(4);
     const size = (this.shadowSize = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)));
     gl.texImage2D(
@@ -154,6 +158,13 @@ class Renderer {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12);
     }
+    if (shape.skin) {
+      batch.bind = shape.bind;
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(shape.skin), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(9);
+      gl.vertexAttribPointer(9, 3, gl.UNSIGNED_BYTE, false, 3, 0);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, batch.gpu);
     for (let i = 0; i < 5; i++) {
       gl.enableVertexAttribArray(i + 4);
@@ -177,6 +188,42 @@ class Renderer {
     else arr[i + 12] = arr[i + 13] = arr[i + 14] = 1;
     arr[i + 15] = alpha;
   }
+  // One row of 16 affine transforms per visible near actor. Colour and
+  // depth passes index the same row, even if another actor shares the mesh.
+  allocatePalette(rows) {
+    const gl = this.gl;
+    this.rowCount = rows;
+    const data = new Float32Array(rows * 16 * 12);
+    if (this.bones) data.set(this.bones);
+    this.bones = data;
+    gl.activeTexture(gl.TEXTURE0 + 15);
+    gl.bindTexture(gl.TEXTURE_2D, this.palette);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 48, rows, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
+  skin(batch, pose, tint, effort = 0, dye = null) {
+    if (this.rows === this.rowCount) this.allocatePalette(this.rows * 2);
+    const row = this.rows++,
+      joints = jointList(pose),
+      data = this.bones;
+    let i = row * 192;
+    for (let j = 0; j < 16; j++) {
+      const m = joints[j],
+        q = batch.bind[j];
+      for (let k = 0; k < 3; k++) {
+        data[i++] = m[k];
+        data[i++] = m[k + 3];
+        data[i++] = m[k + 6];
+        data[i++] = m[k + 9] - m[k] * q[0] - m[k + 3] * q[1] - m[k + 6] * q[2];
+      }
+    }
+    this.put(batch, base, tint, 1 - effort);
+    const start = (batch.n - 1) * 16;
+    batch.data[start + 9] = row;
+    if (dye) batch.data.set(rgb(dye), start);
+    else batch.data[start + 1] = batch.data[start + 2] = 1;
+  }
   resize(w, h, res = 1) {
     this.viewportWidth = w;
     this.viewportHeight = h;
@@ -193,6 +240,12 @@ class Renderer {
     const gl = this.gl;
     this.last = frame;
     this.draws = 0;
+    if (this.rows) {
+      gl.activeTexture(gl.TEXTURE0 + 15);
+      gl.bindTexture(gl.TEXTURE_2D, this.palette);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 48, this.rows, gl.RGBA, gl.FLOAT, this.bones, 0);
+      this.rows = 0;
+    }
     const shadows = withShadows && this.hasDepth;
     const { eye, x, y, z, fov, flash, time } = frame;
     const lens = 1 / Math.tan(fov * 0.5);
