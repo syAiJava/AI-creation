@@ -154,7 +154,7 @@ function worldEffects(r) {
     }
     for (const t of g.tracers)
       fx.line(
-        frame.muzzle || t.a,
+        (t.actor && t.actor !== g.id ? t.a : frame.muzzle) || t.a,
         t.end,
         t.gun === 2 ? 0.023 : 0.012,
         ["ff9651", "72e9ff", "ffdf8d", "e998ff"][t.gun],
@@ -248,6 +248,20 @@ function sceneRenderer(canvas, images) {
       fx.frame = view;
       street(game, view, fx);
       mob(game, view, fx);
+      for (const mate of game.allies || []) {
+        const p = mate.p;
+        const dist = Math.hypot(p.x - view.eye[0], p.z - view.eye[2]);
+        // Do not fill the camera with a teammate when crossing paths.
+        if (dist < 0.7) continue;
+        const root = p.hp
+          ? at(base, p.x, 0, p.z, 0, p.yaw + PI)
+          : at(base, p.x, 0.26, p.z, PI * 0.48, p.yaw + PI, 0.06);
+        const pose = agentPose(root, game.time, p);
+        agent(mate.hero, pose, mate.outfit, game.time, null, p.walk);
+        fx.ground(13, p.x, p.z, 1.44, 1.27, "08070a", 0.86);
+        if (p.hp) gun({ player: p, ionCells: mate.ion % 6 }, view, pose.gun, fx);
+        else fx.ground(13, p.x, p.z, 3.1, 3.1, "ff6421", 0.54);
+      }
       if (view.third) {
         const p = game.player,
           pose = agentPose(at(base, p.x, 0, p.z, 0, p.yaw + PI), game.time, p);

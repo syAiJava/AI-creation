@@ -6,6 +6,7 @@ import tempfile
 from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
+from squad import browser_squad
 from saves import ROOT, CHROMIUM, build, service, api, wait
 
 
@@ -46,6 +47,7 @@ def browser_round(browser, url, touch):
     page.goto(url)
     wait(page, "window.render_game_to_text && !document.querySelector('#start').disabled")
     assert state(page)["mode"] == "title", errors
+    assert page.is_hidden("#squadOpen") == url.startswith("file:")
     assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "10 / 10"
     # On a short landscape screen, both faces occupy the right half of the cover.
     assert page.locator("#bar .tools").evaluate("node => node.getBoundingClientRect().right < innerWidth * .58")
@@ -276,6 +278,7 @@ def main():
             assert not head.read() and int(head.headers["Content-Length"]) == len(game)
             assert api(url, "", path="/3d/combat.js")[0] == 404
             print("PASS independent routes, original page and packaged offline 3D game")
+            subprocess.run(["node", ROOT / "tests/zone.mjs", root, url], check=True, timeout=70)
             browser = pw.chromium.launch(executable_path=CHROMIUM,
                                          args=["--enable-unsafe-swiftshader", "--no-proxy-server"])
             try:
@@ -284,6 +287,7 @@ def main():
                 lobby_round(browser, url, False)
                 browser_round(browser, siege.as_uri(), False)
                 browser_round(browser, url + "/3d/", True)
+                browser_squad(browser, url)
             finally:
                 browser.close()
 

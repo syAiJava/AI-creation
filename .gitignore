@@ -11,3 +11,4 @@ __pycache__/
 /.frostfire-tests-*/
 /Frostfire-*.zip
 /Frostfire-*.sh
+/server/zone-rules.mjs

@@ -14,6 +14,7 @@ for (const file of [
   "metalwork",
   "carbine",
   "receivers",
+  "guns",
   "weapons",
   "surge",
   "combat",

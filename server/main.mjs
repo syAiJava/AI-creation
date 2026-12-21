@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import saveFormat from "../save-format.js";
+import { createZone } from "./zone.mjs";
 import { createArena } from "./arena.mjs";
 import { createRaidSaves } from "./raid-saves.mjs";
 
@@ -25,6 +26,7 @@ const data =
 const lobby = readFileSync(new URL("../Frostfire-Lobby.html", import.meta.url));
 const game = readFileSync(new URL("../Frostfire-Save.html", import.meta.url));
 const siege = readFileSync(new URL("../Frostfire-3D.html", import.meta.url));
+const teamArt = readFileSync(new URL("../siege/art/team.webp", import.meta.url));
 const maxSaves = Number(process.env.FROSTFIRE_MAX_SAVES ?? 0);
 if (!Number.isSafeInteger(maxSaves) || maxSaves < 0)
   throw Error("FROSTFIRE_MAX_SAVES must be a non-negative integer");
@@ -70,6 +72,7 @@ function limited(ip, creation = false) {
   return n > (creation ? 15 : 240);
 }
 const raidSaves = createRaidSaves(db, current, replace);
+const zone = createZone(json);
 const arena = createArena(json, raidSaves);
 async function handle(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -94,6 +97,14 @@ async function handle(req, res) {
     });
     return res.end(req.method === "HEAD" ? undefined : page);
   }
+  if (path === "/3d/team.webp" && ["GET", "HEAD"].includes(req.method)) {
+    res.writeHead(200, {
+      "Content-Type": "image/webp",
+      "Content-Length": teamArt.length,
+      "Cache-Control": "public, max-age=86400",
+    });
+    return res.end(req.method === "HEAD" ? undefined : teamArt);
+  }
   if (path === "/health" && req.method === "GET") {
     probe.get();
     return json(res, 200, { ok: true });
@@ -102,7 +113,7 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  if (!["/api/save", "/api/save/raid", "/api/arena"].includes(path))
+  if (!["/api/save", "/api/save/raid", "/api/arena", "/api/siege"].includes(path))
     return json(res, 404, { error: "not found" });
   // file:// documents can opt into this service. No cookies are used.
   if (req.headers.origin === "null") {
@@ -129,6 +140,7 @@ async function handle(req, res) {
     const forwarded = req.headers["x-forwarded-for"];
     if (isIP(forwarded)) ip = forwarded;
   }
+  if (path === "/api/siege") return zone.handle(req, res, ip);
   if (path === "/api/arena") return arena.handle(req, res, ip);
   if (limited(ip)) return json(res, 429, { error: "slow down" });
   const auth = req.headers.authorization ?? "";
@@ -218,7 +230,7 @@ function listening() {
   console.log("Frostfire listening on port " + port);
   if (host === "0.0.0.0" && process.argv.includes("--lan")) {
     console.log(
-      "同一局域网的玩家请在浏览器打开同一个地址，选择「组队地牢」或「联机对战」。",
+      "同一局域网的玩家请在浏览器打开同一个地址，选择封锁区 07「组队大厅」、组队地牢或联机对战。",
     );
     for (const nic of Object.values(networkInterfaces()).flat()) {
       if (nic?.family === "IPv4" && !nic.internal)
@@ -237,6 +249,7 @@ if (nginxSocket) server.listen({ fd: 3 }, listening);
 else server.listen(Number(process.env.PORT ?? 3000), host, listening);
 for (const signal of ["SIGTERM", "SIGINT"])
   process.once(signal, () => {
+    zone.close();
     arena.close();
     server.close(() => db.close());
   });

@@ -1,0 +1,1873 @@
+/* Shared deployment screen */
+.hasTeam .launch {
+  gap: clamp(8px, 1vw, 17px);
+}
+.hasTeam #start {
+  width: clamp(164px, 15.4vw, 254px);
+  gap: 0.82em;
+}
+#squadOpen {
+  height: var(--height);
+  width: clamp(158px, 13.3vw, 225px);
+  color: #efffff;
+  border: 1px solid #8de3eea6;
+  background: linear-gradient(113deg, #183546f2, #165264ed);
+  font-weight: 900;
+  font-size: clamp(17px, 1.42vw, 24px);
+  line-height: 1.1;
+  letter-spacing: 0.065em;
+  gap: 0.68em;
+}
+#squadOpen > span:first-child {
+  color: #96efff;
+  font-size: 1.22em;
+}
+#squadOpen small {
+  font: 700 max(10px, 0.62em) / 1 var(--type);
+  letter-spacing: 0.12em;
+  display: block;
+  color: #abeef5;
+  margin-top: 0.47em;
+}
+#squadOpen:hover {
+  border-color: #79eeff;
+  filter: brightness(1.22);
+}
+.hasTeam #armory {
+  width: clamp(122px, 11.8vw, 182px);
+  column-gap: 0.24em;
+  padding-inline: 0.74em;
+}
+body[data-screen="squad"] #cover {
+  display: block !important;
+  object-position: 55% 25%;
+  filter: saturate(0.56) blur(9px) brightness(0.6);
+  transform: scale(1.06);
+}
+body[data-screen="squad"] #view {
+  visibility: hidden;
+}
+#squad {
+  --ice: #8be1ef;
+  --border: #9bc4d333;
+  --panel: #0b1822e6;
+  --steel: #b1c3ce;
+  --gap: clamp(14px, 2vw, 32px);
+  --pad: clamp(18px, 2.2vw, 36px);
+  --field: clamp(42px, 5.8vh, 56px);
+  background:
+    linear-gradient(90deg, #05131dea, #0c1920b3 48%, #13141699 92%),
+    linear-gradient(0deg, #02090dfc, transparent 80%);
+  overflow: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+#squad * {
+  touch-action: pan-y;
+}
+#squad h2,
+#squad h3,
+#squad p {
+  margin: 0;
+}
+.teamShell {
+  width: min(89vw, 1370px);
+  margin: auto;
+  padding: max(3.8vh, env(safe-area-inset-top), 20px) 0 max(4vh, env(safe-area-inset-bottom), 24px);
+}
+.teamNav,
+.teamTitle,
+.roomIndex,
+.inviteTools,
+.roomJoin,
+.teamKit,
+.unitData h3,
+.unitWeapon,
+.readyBar,
+.teamName,
+.newSettings label,
+.publicRoom,
+.missionArt,
+#linkStatus {
+  display: flex;
+  align-items: center;
+}
+.teamNav {
+  gap: 19px;
+  padding-bottom: clamp(13px, 2.1vh, 26px);
+  border-bottom: 1px solid var(--border);
+  font-size: clamp(13px, 1.02vw, 17px);
+}
+.teamNav button {
+  color: #d6e4eb;
+  min-height: 32px;
+  font-weight: 650;
+}
+.teamNav button:hover,
+#refreshRooms:hover,
+#copyCode:hover {
+  color: var(--accent);
+}
+.teamNav button span:first-child,
+.teamNav em {
+  color: var(--accent);
+}
+.teamNav strong {
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+.navDivider {
+  width: 1px;
+  height: 1em;
+  background: #99b2c064;
+}
+#linkStatus {
+  gap: 0.72em;
+  font-weight: 600;
+  font-size: 0.93em;
+  margin-left: auto;
+  color: #eddab0;
+}
+#linkStatus i {
+  width: 7px;
+  height: 7px;
+  display: block;
+  background: currentColor;
+  box-shadow: 0 0 11px currentColor;
+  border-radius: 50%;
+}
+#linkStatus.ok {
+  color: #92e3c5;
+}
+#squadFull {
+  width: 32px;
+}
+.teamTitle {
+  justify-content: space-between;
+  gap: 18px;
+  margin: clamp(20px, 4.4vh, 60px) 0 clamp(18px, 3vh, 38px);
+}
+#squad .locator {
+  font-size: clamp(10px, 0.8vw, 13px);
+  letter-spacing: 0.26em;
+  gap: 10px;
+  color: var(--accent);
+}
+#squad .locator i {
+  width: 22px;
+  height: 2px;
+}
+#squad h2 {
+  margin-top: 0.21em;
+  font-size: clamp(32px, min(4.07vw, 6.3vh), 70px);
+  font-weight: 950;
+  letter-spacing: 0.035em;
+  line-height: 1.17;
+}
+.teamName,
+.inviteTools {
+  align-self: flex-end;
+}
+.teamName {
+  white-space: nowrap;
+  gap: 9px;
+  color: var(--steel);
+  font-weight: 650;
+  font-size: 14px;
+}
+.teamName span {
+  color: var(--ice);
+}
+#squad input:not([type="checkbox"]),
+#squad select,
+#manualCopy input {
+  border: 1px solid #a0c5d450;
+  background: #020d15aa;
+  color: #f1f8fc;
+  height: var(--field);
+  padding: 0 14px;
+  min-width: 0;
+  outline-offset: 0;
+  border-radius: 2px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+#squad input:not([type="checkbox"]),
+#manualCopy input {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#squad input::placeholder {
+  color: #849aa8;
+  font-weight: 500;
+  opacity: 1;
+}
+#squad :is(input, select):focus {
+  border-color: var(--ice);
+  outline: 1px solid var(--ice);
+}
+#squad .teamName #callsign {
+  width: clamp(174px, 16vw, 250px);
+  height: 42px;
+  margin-left: 5px;
+  font-size: 16px;
+}
+.lobbyGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(338px, 1fr);
+  gap: var(--gap);
+  min-height: clamp(440px, 61vh, 720px);
+}
+#squad h3 {
+  font-size: clamp(18px, 1.48vw, 24px);
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+.publicBoard,
+.createBoard {
+  position: relative;
+  min-width: 0;
+  background: linear-gradient(117deg, #132533eb, #08131de8);
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 42px #0002;
+  display: flex;
+  flex-direction: column;
+}
+.publicBoard {
+  border-top: 2px solid var(--ice);
+}
+.roomIndex {
+  justify-content: space-between;
+  min-height: clamp(54px, 8vh, 82px);
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+.roomIndex b {
+  font: 800 0.86em/1 var(--type);
+  color: var(--ice);
+  margin-left: 0.5em;
+}
+#refreshRooms {
+  color: var(--steel);
+  font-size: 14px;
+  min-height: 34px;
+  gap: 0.45em;
+}
+#roomList {
+  overflow-y: auto;
+  max-height: 48vh;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#roomList:empty {
+  display: none;
+}
+.publicRoom {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: clamp(12px, 1.45vw, 28px);
+  padding: clamp(12px, 2vh, 23px) var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+.publicRoom:hover:enabled {
+  background: #78e5fc0f;
+}
+.roomMark {
+  display: grid;
+  place-items: center;
+  color: var(--ice);
+  font-size: 1.07em;
+  width: 2.48em;
+  height: 2.48em;
+  background: #27545f4d;
+  border: 1px solid #77d6eb4a;
+}
+.roomName {
+  min-width: 0;
+  flex: 1;
+}
+.roomName b,
+.roomName small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.roomName b {
+  font-size: clamp(16px, 1.22vw, 22px);
+}
+.roomName small {
+  color: var(--steel);
+  font-size: 0.78em;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+.slots {
+  display: flex;
+  gap: 4px;
+}
+.slots i {
+  height: 1.05em;
+  width: 0.42em;
+  background: #3e5363;
+  transform: skew(-14deg);
+}
+.slots .filled {
+  background: var(--ice);
+}
+.publicRoom strong {
+  font: 800 0.92em/1 var(--type);
+  font-variant-numeric: tabular-nums;
+}
+.roomAction {
+  color: var(--ice);
+  background: #15425170;
+  border: 1px solid #68e2f066;
+  min-width: 5.7em;
+  font-size: 0.88em;
+  line-height: 2.47;
+  text-align: center;
+  font-weight: 800;
+}
+.publicRoom:hover:enabled .roomAction {
+  background: var(--ice);
+  color: var(--ink);
+}
+.publicRoom:disabled .roomAction {
+  color: var(--steel);
+  background: none;
+  border-color: var(--border);
+}
+.roomEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 1;
+  padding: 22px 12px;
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 40%, #32748225, transparent 72%);
+}
+.roomEmpty:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image:
+    linear-gradient(#9ecddd0a 1px, transparent 1px), linear-gradient(90deg, #9ecddd0a 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse 73% 65% at 50% 41%, #000, transparent);
+}
+.roomEmpty strong {
+  font-weight: 740;
+  font-size: clamp(16px, 1.18vw, 21px);
+  letter-spacing: 0.04em;
+}
+.roomEmpty small {
+  color: var(--steel);
+  font-size: clamp(12px, 0.96vw, 16px);
+  text-align: center;
+}
+.radarSketch {
+  position: relative;
+  width: clamp(110px, 19.7vh, 216px);
+  aspect-ratio: 1;
+  margin: 0 0 1.2vh;
+  color: #88deed;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #6bd7ed55;
+  background:
+    repeating-radial-gradient(transparent 0 32%, #80d2ec3b 32.4%, transparent 33.6%),
+    linear-gradient(90deg, transparent 49.6%, #8fd9ee42 50%, transparent 50.4%),
+    linear-gradient(transparent 49.6%, #8fd9ee42 50%, transparent 50.4%);
+}
+.radarSketch svg {
+  width: 96%;
+  height: 96%;
+  fill: #75cad449;
+  stroke: #71d5ed75;
+  stroke-width: 0.3;
+}
+.radarSketch b {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #95f6ff;
+  box-shadow: 0 0 14px #7ceeff;
+  position: absolute;
+}
+.radarSketch i {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from 226deg, transparent 67%, #5eeeff35 99%, #9ffaff95);
+  border-radius: 50%;
+  animation: scanTeam 5.6s linear infinite;
+}
+@keyframes scanTeam {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.roomJoin {
+  gap: 10px;
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  padding: clamp(15px, 2.35vh, 28px) var(--pad);
+  background: #020c1233;
+}
+#squad #roomCode {
+  flex: 1;
+  letter-spacing: 0.1em;
+  min-width: 0;
+  width: 100%;
+  font-weight: 800;
+  font-size: 18px;
+}
+#squad #roomCode::placeholder {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+#joinCode,
+.subButton,
+.teamKit button {
+  height: var(--field);
+  white-space: nowrap;
+  padding: 0 1.28em;
+  font-weight: 750;
+  border: 1px solid #9ebdcc61;
+  color: #f3fafa;
+  background: #a6c3d411;
+  font-size: clamp(14px, 1.05vw, 18px);
+}
+#joinCode,
+#inviteTeam {
+  color: var(--ice);
+  background: #143541;
+  border-color: #70ccdf87;
+}
+#joinCode:hover,
+#inviteTeam:hover,
+.subButton:hover:enabled,
+.teamKit button:hover,
+#joinCode.invited {
+  color: #081a23;
+  background: var(--ice);
+}
+.missionArt {
+  min-height: clamp(104px, 17vh, 240px);
+  flex: 1;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 18px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+.missionArt img,
+.missionArt:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  object-fit: cover;
+  object-position: 50% 14%;
+}
+.missionArt:after {
+  content: "";
+  background:
+    linear-gradient(0deg, #07131bfc, transparent 65%), linear-gradient(90deg, #0a1924bd, transparent 68%);
+}
+.missionArt span {
+  font-size: clamp(19px, 1.6vw, 28px);
+  letter-spacing: 0.05em;
+  font-weight: 900;
+}
+.missionArt b {
+  color: #ffe5b7;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  font-size: 0.85em;
+}
+.newSettings {
+  display: grid;
+  gap: clamp(11px, 1.82vh, 24px);
+  padding: clamp(14px, 2.3vh, 26px) var(--pad) var(--pad);
+}
+.newSettings label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.2em;
+  color: var(--steel);
+  font-size: clamp(13px, 1.05vw, 17px);
+  font-weight: 600;
+}
+.newSettings :is(input, select) {
+  width: 100%;
+  font-size: 16px;
+}
+.newSettings label.privateField {
+  display: flex;
+  gap: 0.74em;
+  font-size: clamp(12px, 0.98vw, 16px);
+  color: #c6d6e3;
+  cursor: pointer;
+}
+#privateRoom {
+  margin: 0;
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+#squad .primary {
+  height: clamp(54px, 7.45vh, 78px);
+  font-size: clamp(18px, 1.42vw, 24px);
+  gap: 0.65em;
+}
+/* Four persistent seat numbers keep the room, radar and field tags aligned. */
+#squadReady .teamTitle {
+  margin-bottom: clamp(15px, 2.7vh, 32px);
+}
+.roomHeading {
+  min-width: 0;
+}
+#squad #waitingTitle {
+  font-size: clamp(28px, min(3.55vw, 6vh), 60px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#squad #waitingInfo {
+  margin-top: 0.45em;
+  color: var(--steel);
+  font-size: clamp(13px, 1.08vw, 18px);
+  font-weight: 600;
+}
+.inviteTools {
+  gap: clamp(14px, 2vw, 36px);
+  flex: none;
+}
+#copyCode {
+  gap: 0.7em;
+  white-space: nowrap;
+  color: var(--accent);
+}
+#copyCode small {
+  font-size: 14px;
+  color: var(--steel);
+}
+#copyCode b {
+  font: 900 clamp(22px, 2.15vw, 37px) / 1.2 var(--type);
+  letter-spacing: 0.105em;
+}
+#lastMatch {
+  margin-bottom: 14px;
+  font-size: clamp(14px, 1vw, 18px);
+  font-weight: 700;
+  color: #ffdb9e;
+  border-left: 3px solid var(--accent);
+  padding: 0.55em 1em;
+  background: linear-gradient(90deg, #472918b3, #4a351800);
+}
+#teamSeats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.35vw, 28px);
+}
+.teamSeat {
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0c1a25;
+  box-shadow: 0 12px 28px #02070b33;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--seat);
+}
+.teamSeat.mine {
+  box-shadow:
+    0 0 0 1px var(--seat),
+    0 10px 42px #02080b70;
+}
+.unitImage {
+  height: clamp(144px, min(23vw, 36.4vh), 362px);
+  overflow: hidden;
+  position: relative;
+}
+.unitFace {
+  position: absolute;
+  left: 50%;
+  top: 43%;
+  width: 100%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -43%);
+  background: url("/3d/team.webp?v=1") no-repeat;
+  background-size: 200% 200%;
+}
+.unitImage:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #0c1a25, transparent 28%, transparent 75%, #04060860);
+  pointer-events: none;
+}
+.gone .unitFace {
+  filter: grayscale(1) brightness(0.62);
+}
+.unitNumber {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  background: var(--seat);
+  color: #0c141a;
+  font: 900 italic clamp(17px, 1.5vw, 24px) / 1.62 var(--type);
+  padding: 0 1.04em 0 0.58em;
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+}
+.unitState {
+  position: absolute;
+  bottom: 4%;
+  left: 7.3%;
+  z-index: 1;
+  padding: 0.3em 0.7em;
+  background: #111d26df;
+  color: #c4d1d8;
+  border: 1px solid #94b1c452;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 2px;
+  font-size: clamp(12px, 0.93vw, 15px);
+  font-weight: 750;
+}
+.isReady .unitState {
+  background: #062d27ed;
+  border-color: #71eaca76;
+  color: #98ffe6;
+}
+.gone .unitState {
+  color: #ffbc9b;
+}
+.unitState svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+.unitData {
+  padding: 0.35em 7.3% 1.05em;
+}
+.unitData h3 {
+  gap: 0.6em;
+}
+.unitData h3 b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(17px, 1.65vw, 28px);
+  font-weight: 900;
+}
+.unitData h3 small {
+  color: var(--seat);
+  font-size: 0.65em;
+  flex: none;
+}
+.unitRole {
+  color: var(--steel);
+  font-size: clamp(12px, 0.95vw, 16px);
+  margin-top: 0.15em;
+}
+.unitWeapon {
+  gap: 1em;
+  border-top: 1px solid var(--border);
+  margin-top: 0.76em;
+  padding-top: 0.8em;
+  font: 800 clamp(14px, 1.2vw, 22px) / 1 var(--type);
+  letter-spacing: 0.035em;
+}
+.unitWeapon svg {
+  width: 42%;
+  height: 1.65em;
+}
+.unitRecap {
+  margin-top: 0.84em;
+  font-size: clamp(11px, 0.91vw, 15px);
+  color: #a7f4e6;
+}
+.kick {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  width: 30px;
+  height: 30px;
+  background: #08131d99;
+  border: 1px solid #fff4;
+  font-size: 13px;
+}
+.kick:hover {
+  background: #a34029;
+}
+.openSlot {
+  gap: 10px;
+  border-style: dashed;
+  border-color: #94b5c752;
+  border-top: 2px solid #69879675;
+  background: repeating-linear-gradient(-45deg, #0a1c2690 0 8px, #11263290 8px 9px);
+  color: #ccdde4;
+}
+.openSlot .unitNumber {
+  color: #a0b6c2;
+  background: #233745;
+}
+.openSlot small {
+  font-size: 13px;
+  color: #92aab8;
+}
+.openSlot b {
+  font-size: clamp(15px, 1.27vw, 22px);
+  letter-spacing: 0.055em;
+}
+.openSlot:hover {
+  border-color: var(--ice);
+  background: #224451ab;
+  color: var(--ice);
+}
+.crossBox {
+  display: grid;
+  place-items: center;
+  border: 1px solid #8cbbc578;
+  border-radius: 50%;
+  width: clamp(54px, 5vw, 80px);
+  aspect-ratio: 1;
+  color: #a0c9d5;
+  font-size: clamp(21px, 2.05vw, 32px);
+  margin-bottom: 6px;
+  background: #95ddff09;
+}
+.readyBar {
+  margin-top: clamp(18px, 3.35vh, 44px);
+  padding-top: clamp(18px, 3.35vh, 42px);
+  gap: var(--gap);
+  border-top: 1px solid var(--border);
+}
+.teamKit {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.teamKit button {
+  padding: 0 1em;
+  gap: 0.8em;
+  font-weight: 650;
+}
+.teamKit button svg:first-child {
+  color: var(--ice);
+}
+.teamKit button svg:last-child {
+  opacity: 0.62;
+  width: 1em;
+}
+.teamKit button:hover svg {
+  color: inherit;
+}
+#readyHint {
+  margin-left: auto;
+  color: #cedee5;
+  font-size: clamp(13px, 1.05vw, 18px);
+  text-align: right;
+}
+#squadGo {
+  width: clamp(176px, 16.7vw, 268px);
+}
+#squadGo.cancel {
+  background: #234858;
+  color: #b7f3ff;
+}
+#squadGo:disabled {
+  filter: saturate(0.55);
+  opacity: 0.57;
+}
+.teamTip {
+  font-size: clamp(12px, 1vw, 16px);
+  color: #a2b6c2;
+  margin-top: 1.2em;
+}
+.teamTip i {
+  margin-inline: 0.82em;
+  display: inline-block;
+  vertical-align: middle;
+  background: #9eb5bf73;
+  width: 1px;
+  height: 0.88em;
+}
+#teamMessage {
+  position: fixed;
+  top: max(13px, env(safe-area-inset-top), 4vh);
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: #07151df5;
+  box-shadow: 0 8px 29px #0208124d;
+  border: 1px solid #91c6da61;
+  border-left: 3px solid var(--accent);
+  padding: 0.75em 1.5em;
+  line-height: 1.5;
+  font-size: clamp(13px, 1.12vw, 18px);
+  font-weight: 680;
+  max-width: 88vw;
+  width: max-content;
+  z-index: 30;
+  pointer-events: none;
+}
+#manualCopy {
+  width: min(380px, 90vw);
+  padding: 20px;
+  border: 1px solid #618399;
+  background: #0a1822;
+}
+#manualCopy input {
+  display: block;
+  --field: 42px;
+  width: 100%;
+  margin: 20px 0;
+}
+#manualCopy button {
+  width: 100%;
+  padding: 0.6em;
+}
+#manualCopy::backdrop {
+  background: #061019aa;
+}
+/* In-game squad readout */
+#fireteam {
+  position: absolute;
+  left: var(--hud);
+  top: calc(var(--top) + clamp(194px, 16.6vw, 267px));
+  display: grid;
+  gap: 6px;
+  font-size: clamp(12px, 0.94vw, 17px);
+  width: clamp(166px, 12.4vw, 228px);
+}
+#fireteam > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 2.23em;
+  gap: 0.57em;
+  padding-right: 0.65em;
+  background: linear-gradient(90deg, #0a161ce3, #081621ac 85%, #06131b67);
+}
+#fireteam span {
+  background: var(--seat);
+  font: bold 1.1em/2 var(--type);
+  color: #09131d;
+  text-shadow: none;
+  width: 1.95em;
+  flex: none;
+  text-align: center;
+}
+#fireteam b {
+  font-weight: 720;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#fireteam small {
+  font-size: 0.87em;
+  white-space: nowrap;
+  color: #fff;
+  margin-left: auto;
+}
+#fireteam i {
+  position: absolute;
+  height: 2px;
+  bottom: 0;
+  left: 2.1em;
+  right: 0;
+  transform-origin: 0;
+  background: var(--seat);
+}
+#fireteam .red,
+#allyTags .red {
+  --seat: #ff9371 !important;
+}
+#allyTags > div {
+  position: absolute;
+  text-align: center;
+  left: 0;
+  top: 0;
+  line-height: 1;
+  color: var(--seat);
+  font-size: clamp(12px, 0.96vw, 17px);
+}
+#allyTags b {
+  display: block;
+  background: #051118bd;
+  padding: 0.35em 0.64em;
+  border-radius: 2px;
+  font-weight: 700;
+}
+#allyTags i {
+  display: block;
+  margin: 2px auto 0;
+  border: solid transparent;
+  border-width: 0.44em 0.4em 0;
+  border-top-color: var(--seat);
+  width: 0;
+}
+#dots :is(.friend1, .friend2, .friend3, .friend4, .rescue) {
+  width: 7%;
+  height: 7%;
+  background: #ffc16a;
+  outline: 1px solid #10191b;
+  border-radius: 0;
+  z-index: 1;
+}
+#dots .friend2 {
+  background: #69deff;
+}
+#dots .friend3 {
+  background: #93ebb0;
+}
+#dots .friend4 {
+  background: #e8a0ff;
+}
+#dots .rescue {
+  background: #fff;
+  outline: 2px solid #ff4034;
+}
+#teamBanner {
+  position: absolute;
+  top: 33%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(13px, 1.25vw, 24px);
+  background: linear-gradient(90deg, transparent, #041321e6 15% 85%, transparent);
+  padding: 0.84em 3em;
+  letter-spacing: 0.05em;
+  color: #ffe1ad;
+  white-space: nowrap;
+}
+.squadPlay #cards button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #413022;
+}
+/* Compact layouts preserve a single row of start buttons. */
+@media (max-width: 1100px) {
+  .teamShell {
+    width: 92vw;
+  }
+  #squad {
+    --pad: 17px;
+    --gap: 14px;
+  }
+  .lobbyGrid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(310px, 1fr);
+  }
+  .teamKit,
+  .teamKit button,
+  .roomJoin {
+    gap: 7px;
+  }
+  .teamKit button,
+  .subButton,
+  #joinCode {
+    padding: 0 0.79em;
+  }
+  .unitImage {
+    height: min(20vw, 34vh);
+  }
+  .unitData {
+    font-size: 14px;
+  }
+  .unitRecap {
+    letter-spacing: -0.07em;
+  }
+  .slots {
+    display: none;
+  }
+  .hasTeam #start {
+    gap: 0.55em;
+  }
+  .hasTeam #squadOpen {
+    width: 150px;
+    font-size: 16px;
+  }
+  .hasTeam #armory {
+    width: 114px;
+  }
+}
+@media (max-width: 900px) {
+  .hasTeam #home #start {
+    width: 152px;
+  }
+  .teamKit button svg:last-child {
+    display: none;
+  }
+  .teamKit button {
+    font-size: 13px;
+    gap: 0.45em;
+  }
+  .unitState {
+    font-size: 11px;
+  }
+  .unitRole {
+    font-size: 11px;
+  }
+  .unitData h3 b {
+    font-size: 16px;
+  }
+  .inviteTools {
+    gap: 12px;
+  }
+  #fireteam {
+    font-size: 10px;
+    width: 126px;
+    top: calc(var(--top) + 167px);
+    gap: 3px;
+  }
+}
+@media (max-height: 820px) and (min-width: 901px) {
+  .teamShell {
+    padding-block: 3vh;
+  }
+  #squadReady .teamTitle {
+    margin: 2.4vh 0;
+  }
+  .unitImage {
+    height: min(21.4vw, 31.5vh);
+  }
+  .unitData {
+    font-size: 14px;
+  }
+  .unitWeapon {
+    font-size: 15px;
+  }
+  .readyBar {
+    margin-top: 2.4vh;
+    padding-top: 2.4vh;
+  }
+  .teamTip {
+    margin-top: 0.85em;
+  }
+  #squadReady:has(#lastMatch:not([hidden])) .unitImage {
+    height: 26.5vh;
+  }
+}
+@media (max-height: 650px), (max-width: 900px) {
+  .teamShell {
+    padding-block: 15px;
+  }
+  .teamNav {
+    padding-bottom: 8px;
+    gap: 14px;
+  }
+  .teamTitle,
+  #squadReady .teamTitle {
+    margin: 15px 0;
+  }
+  #squad {
+    --field: 39px;
+    --pad: 14px;
+  }
+  #squad h2,
+  #squad #waitingTitle {
+    font-size: 30px;
+  }
+  #squad .locator {
+    font-size: 10px;
+  }
+  #squad .primary {
+    height: 46px;
+    font-size: 16px;
+  }
+  .lobbyGrid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(265px, 1fr);
+    min-height: 370px;
+  }
+  .newSettings {
+    gap: 10px;
+    padding: 14px;
+  }
+  .newSettings label {
+    gap: 0.7em;
+  }
+  .missionArt {
+    min-height: 82px;
+    padding: 11px var(--pad);
+  }
+  .roomIndex {
+    min-height: 49px;
+  }
+  .roomJoin {
+    padding: 13px var(--pad);
+  }
+  .roomMark {
+    display: none;
+  }
+  #joinCode,
+  .subButton {
+    font-size: 13px;
+    padding: 0 0.94em;
+  }
+  #joinCode span {
+    display: none;
+  }
+  #squad #roomCode::placeholder {
+    font-size: 12px;
+  }
+  #squad input:not([type="checkbox"]),
+  #squad select {
+    padding: 0 9px;
+  }
+  .unitImage {
+    height: min(20vw, 30vh);
+  }
+  .unitWeapon {
+    margin-top: 0.52em;
+    padding-top: 0.6em;
+    font-size: 13px;
+  }
+  .readyBar {
+    margin-top: 16px;
+    padding-top: 16px;
+  }
+  #squadGo {
+    width: 145px;
+  }
+  .teamTip {
+    margin-top: 8px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .teamShell {
+    width: min(94vw, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 20px));
+    padding: 7px 0;
+  }
+  #squad {
+    --pad: 12px;
+    --field: 34px;
+    --gap: 11px;
+  }
+  #squad .locator,
+  .navDivider,
+  .teamNav strong,
+  .newSettings h3,
+  .teamTip,
+  .missionArt b {
+    display: none;
+  }
+  .teamNav {
+    gap: 10px;
+    font-size: 12px;
+    height: 32px;
+    padding: 0 0 4px;
+  }
+  #squad .teamTitle {
+    margin: 7px 0;
+  }
+  #squad h2,
+  #squad #waitingTitle {
+    font-size: 23px;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  #squad #waitingInfo {
+    font-size: 11px;
+    margin-top: 0.14em;
+  }
+  .teamName {
+    gap: 6px;
+    font-size: 12px;
+  }
+  #squad .teamName #callsign {
+    height: 31px;
+    font-size: 14px;
+    width: 155px;
+  }
+  .lobbyGrid {
+    min-height: max(246px, calc(100dvh - 98px));
+    grid-template-columns: minmax(0, 1.55fr) minmax(252px, 1fr);
+  }
+  .roomIndex {
+    min-height: 37px;
+  }
+  .roomIndex h3 {
+    font-size: 15px !important;
+  }
+  #refreshRooms {
+    font-size: 12px;
+  }
+  .radarSketch {
+    width: clamp(55px, 18.5vh, 100px);
+    margin: 0 0 3px;
+  }
+  .roomEmpty {
+    gap: 4px;
+    padding: 9px;
+  }
+  .roomEmpty strong {
+    font-size: 14px;
+  }
+  .roomEmpty small {
+    font-size: 11px;
+  }
+  .roomJoin {
+    padding: 9px;
+    gap: 6px;
+  }
+  .publicRoom {
+    font-size: 12px;
+    padding: 8px var(--pad);
+    gap: 8px;
+  }
+  .roomName b {
+    font-size: 14px;
+  }
+  .roomName small {
+    font-size: 11px;
+  }
+  #roomList {
+    max-height: calc(100dvh - 196px);
+  }
+  .missionArt {
+    min-height: 50px;
+    padding: 6px 11px;
+  }
+  .missionArt span {
+    font-size: 15px;
+  }
+  .newSettings {
+    padding: 9px 12px;
+    gap: 8px;
+  }
+  .newSettings label {
+    font-size: 12px;
+  }
+  .newSettings input,
+  .newSettings select {
+    font-size: 14px;
+  }
+  #privateRoom {
+    width: 14px;
+    height: 14px;
+  }
+  #squad .primary {
+    height: 37px;
+    font-size: 15px;
+  }
+  #copyCode small {
+    font-size: 12px;
+  }
+  #copyCode b {
+    font-size: 18px;
+  }
+  #squad #teamSeats {
+    gap: 9px;
+  }
+  .teamSeat {
+    border-top-width: 2px;
+  }
+  .unitNumber {
+    font-size: 13px;
+  }
+  .unitImage {
+    height: min(19vw, max(85px, calc(100dvh - 242px)));
+  }
+  .unitState {
+    padding: 0.2em 0.45em;
+    bottom: 2%;
+    font-size: 10px;
+  }
+  .unitData {
+    font-size: 12px;
+    padding: 0.45em 0.68em 0.6em;
+  }
+  .unitData h3 b {
+    font-size: 14px;
+  }
+  .unitData h3 small {
+    font-size: 10px;
+  }
+  .unitRole {
+    font-size: 10px;
+  }
+  .unitWeapon {
+    font-size: 12px;
+    gap: 0.78em;
+    margin-top: 0.32em;
+    padding-top: 0.35em;
+  }
+  .kick {
+    width: 24px;
+    height: 24px;
+    top: 4px;
+    right: 4px;
+    font-size: 11px;
+  }
+  .openSlot {
+    gap: 4px;
+  }
+  .openSlot b {
+    font-size: 13px;
+  }
+  .openSlot small {
+    font-size: 11px;
+  }
+  .crossBox {
+    width: 43px;
+    font-size: 17px;
+  }
+  .readyBar {
+    margin-top: 10px;
+    padding-top: 10px;
+    gap: 8px;
+  }
+  .teamKit {
+    gap: 6px;
+  }
+  .teamKit button {
+    padding: 0 0.8em;
+    font-size: 12px;
+  }
+  #readyHint {
+    font-size: 11px;
+  }
+  #squadGo {
+    width: 134px;
+  }
+  #squadReady:has(#lastMatch:not([hidden])) .unitImage {
+    height: min(17vw, max(66px, calc(100dvh - 296px)));
+  }
+  #lastMatch {
+    margin-bottom: 7px;
+    font-size: 11px;
+    padding: 0.3em 0.8em;
+  }
+  .unitRecap {
+    font-size: 10px;
+    line-height: 1.1;
+    margin-top: 6px;
+  }
+  .hasTeam #squadOpen {
+    width: 132px;
+    gap: 0.44em;
+    font-size: 15px;
+  }
+  .hasTeam #start {
+    font-size: 16px;
+    width: 136px;
+  }
+  .hasTeam #armory {
+    width: 102px;
+  }
+  #fireteam {
+    top: calc(var(--top) + 137px);
+    width: 114px;
+    font-size: 9px;
+    gap: 3px;
+  }
+  #fireteam > div {
+    height: 1.85em;
+  }
+  #fireteam span {
+    line-height: 1.6;
+  }
+}
+@media (min-width: 541px) and (max-width: 720px) {
+  #squad {
+    --pad: 9px;
+  }
+  .teamShell {
+    width: 96vw;
+  }
+  .lobbyGrid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(225px, 1fr);
+  }
+  .newSettings {
+    padding-inline: 9px;
+  }
+  #quickJoin {
+    display: none;
+  }
+  .teamKit button {
+    font-size: 11px;
+  }
+  .teamKit button svg:first-child {
+    display: none;
+  }
+  #readyHint {
+    font-size: 11px;
+  }
+  #squadGo {
+    width: 117px;
+  }
+  #inviteTeam {
+    font-size: 12px;
+  }
+  .hasTeam #armory {
+    width: 83px;
+    padding: 4px;
+    grid-template-columns: 1fr;
+  }
+  .hasTeam #armory [data-icon] {
+    display: none;
+  }
+  .hasTeam #squadOpen {
+    width: 117px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 540px) {
+  .hasTeam #home .launch {
+    display: grid;
+    grid-template-columns: 1.1fr 1.1fr 0.68fr;
+    gap: 7px;
+  }
+  .hasTeam #home .launch :is(#start, #squadOpen, #armory) {
+    width: 100%;
+    min-width: 0;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    gap: 0.4em;
+    font-size: clamp(14px, 4vw, 17px);
+  }
+  .hasTeam #home #armory {
+    display: grid;
+    grid-template-columns: 1fr;
+    padding: 0.44em;
+    row-gap: 0;
+  }
+  .hasTeam #armory [data-icon] {
+    display: none;
+  }
+  .hasTeam #squadOpen > span:first-child {
+    font-size: 1.05em;
+  }
+  .hasTeam #squadOpen small {
+    font-size: 10px;
+    letter-spacing: 0.05em;
+  }
+  #squad {
+    --field: 42px;
+    --pad: 14px;
+    --gap: 14px;
+  }
+  .teamShell {
+    width: min(92vw, 460px);
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(env(safe-area-inset-bottom), 14px);
+  }
+  .teamNav {
+    gap: 9px;
+    padding-bottom: 7px;
+    font-size: 12px;
+  }
+  .teamNav strong,
+  .navDivider {
+    display: none;
+  }
+  .teamTitle,
+  #squadReady .teamTitle {
+    margin: 19px 0 15px;
+    gap: 9px;
+  }
+  #squadBrowse .locator {
+    display: none;
+  }
+  #squad h2,
+  #squad #waitingTitle {
+    margin: 0;
+    font-size: clamp(22px, 6vw, 30px);
+    white-space: nowrap;
+  }
+  .teamName {
+    font-size: 0;
+    gap: 6px;
+    align-self: center;
+  }
+  .teamName span {
+    font-size: 14px;
+  }
+  #squad .teamName #callsign {
+    margin: 0;
+    width: clamp(116px, 38vw, 195px);
+    height: 37px;
+  }
+  .lobbyGrid {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .roomEmpty {
+    padding: 15px 6px;
+    gap: 4px;
+  }
+  .radarSketch {
+    width: clamp(70px, 12vh, 120px);
+    margin: 0 0 5px;
+  }
+  .roomEmpty strong {
+    font-size: 15px;
+  }
+  .roomEmpty small {
+    font-size: 12px;
+  }
+  .roomIndex {
+    min-height: 45px;
+  }
+  #squad h3 {
+    font-size: 16px;
+  }
+  .publicRoom {
+    padding: 12px var(--pad);
+    gap: 12px;
+  }
+  #roomList {
+    max-height: 26vh;
+  }
+  .roomName b {
+    font-size: 15px;
+  }
+  .roomName small {
+    font-size: 11px;
+  }
+  .roomAction {
+    min-width: 4.6em;
+    font-size: 13px;
+  }
+  .roomJoin {
+    gap: 7px;
+    padding: 12px;
+  }
+  #squad #roomCode {
+    font-size: 16px;
+  }
+  #squad #roomCode::placeholder {
+    font-size: 12px;
+  }
+  .subButton,
+  #joinCode {
+    padding-inline: 0.74em;
+    font-size: 13px;
+  }
+  .missionArt {
+    min-height: clamp(76px, 12.8vh, 138px);
+    padding: 12px 15px;
+  }
+  .missionArt span {
+    font-size: 18px;
+  }
+  .newSettings {
+    padding: 14px 16px 16px;
+    gap: 12px;
+  }
+  .newSettings label {
+    gap: 1.25em;
+  }
+  .newSettings label.privateField {
+    font-size: 13px;
+  }
+  #squad .primary {
+    height: 50px;
+  }
+  #squadReady .teamTitle {
+    display: block;
+  }
+  .roomHeading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  #squadReady .locator {
+    display: none;
+  }
+  #squad #waitingTitle {
+    min-width: 0;
+    font-size: 22px;
+  }
+  #squad #waitingInfo {
+    font-size: 12px;
+    min-width: 132px;
+    text-align: right;
+    line-height: 1.4;
+    margin: 0;
+    max-width: 46%;
+  }
+  .inviteTools {
+    margin-top: 12px;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  #copyCode {
+    gap: 0.5em;
+  }
+  #copyCode b {
+    font-size: 20px;
+  }
+  #copyCode small {
+    font-size: 12px;
+  }
+  #inviteTeam {
+    height: 35px;
+    gap: 0.5em;
+    font-size: 12px;
+  }
+  #teamSeats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .unitImage {
+    height: clamp(104px, 16.6vh, 195px);
+  }
+  .unitNumber {
+    font-size: 14px;
+  }
+  .unitState {
+    font-size: 10px;
+    padding: 0.24em 0.52em;
+  }
+  .kick {
+    width: 26px;
+    height: 26px;
+    right: 5px;
+    top: 5px;
+    font-size: 12px;
+  }
+  .unitData {
+    padding: 0.3em 0.8em 0.7em;
+    font-size: 13px;
+  }
+  .unitData h3 b {
+    font-size: 16px;
+  }
+  .unitRole {
+    font-size: 11px;
+  }
+  .unitWeapon {
+    font-size: 12px;
+    margin-top: 0.45em;
+    padding-top: 0.5em;
+  }
+  .unitRecap {
+    font-size: 10px;
+    margin-top: 0.72em;
+  }
+  .readyBar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(116px, 46%);
+    gap: 14px;
+    justify-content: stretch;
+    padding-top: 14px;
+    margin-top: 16px;
+  }
+  .teamKit {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: 7px;
+  }
+  .teamKit button {
+    font-size: 13px;
+    padding: 0 0.4em;
+    min-width: 0;
+    height: 39px;
+  }
+  #readyHint {
+    margin-left: 0;
+    text-align: left;
+    font-size: 13px;
+  }
+  #squadGo {
+    width: 100%;
+  }
+  .teamTip {
+    font-size: 11px;
+    text-align: center;
+    margin-top: 1.3em;
+  }
+  #lastMatch {
+    font-size: 11px;
+    margin-bottom: 10px;
+  }
+  #fireteam {
+    top: calc(var(--top) + 180px);
+    width: 105px;
+  }
+  #teamBanner {
+    font-size: 12px;
+    padding: 0.68em 1.6em;
+  }
+}
+@media (max-width: 540px) and (max-height: 740px) {
+  #squad {
+    --pad: 11px;
+    --gap: 11px;
+    --field: 36px;
+  }
+  #squad .teamTitle {
+    margin: 10px 0;
+  }
+  #squad .teamShell {
+    padding-block: 8px;
+  }
+  .roomEmpty {
+    padding: 11px 8px;
+  }
+  .roomIndex {
+    min-height: 38px;
+  }
+  .roomJoin {
+    padding: 9px;
+  }
+  .missionArt {
+    min-height: 70px;
+  }
+  .newSettings {
+    gap: 9px;
+    padding: 11px 13px;
+  }
+  #squad .primary {
+    height: 42px;
+  }
+  .unitImage {
+    height: clamp(78px, 15.6vh, 126px);
+  }
+  .unitData h3 b {
+    font-size: 14px;
+  }
+  .unitRole {
+    display: none;
+  }
+  .unitData {
+    padding: 0.29em 0.6em 0.52em;
+  }
+  .unitWeapon {
+    margin-top: 0.28em;
+    padding-top: 0.34em;
+  }
+  .readyBar {
+    margin-top: 10px;
+    padding-top: 10px;
+    gap: 9px;
+  }
+  .teamKit button {
+    height: 35px;
+  }
+  .teamTip {
+    display: none;
+  }
+  .inviteTools {
+    margin-top: 7px;
+  }
+}
+@media (max-width: 365px) {
+  #quickJoin,
+  .teamName span,
+  .teamKit button svg {
+    display: none;
+  }
+  #inviteTeam span {
+    display: none;
+  }
+  .hasTeam #home .launch #start [data-icon] {
+    display: none;
+  }
+  .hasTeam #home #squadOpen > span:first-child {
+    font-size: 0.85em;
+  }
+  #squad #waitingTitle {
+    font-size: 19px;
+  }
+  #copyCode b {
+    font-size: 18px;
+  }
+  .roomEmpty .radarSketch {
+    width: 49px;
+    margin-bottom: 0;
+  }
+  .missionArt {
+    min-height: 52px;
+  }
+  .newSettings h3 {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radarSketch i {
+    animation: none;
+  }
+}
+/* Keep the feed clear of the wave and armour meters. */
+.squadPlay #teamMessage {
+  left: var(--safe);
+  top: auto;
+  bottom: 23%;
+  transform: none;
+  padding: 0.54em 1em;
+  font-size: clamp(12px, 1vw, 16px);
+}
+@media (min-width: 901px) and (min-height: 821px) {
+  #squadReady .readyBar {
+    margin-top: 2.4vh;
+    padding-top: 2.4vh;
+  }
+  #squadReady .unitImage {
+    height: min(21.5vw, 33vh);
+  }
+  #squadReady:has(#lastMatch:not([hidden])) .unitImage {
+    height: min(19vw, 27.5vh);
+  }
+}
+@media (max-width: 540px) {
+  #teamSeats {
+    grid-auto-rows: 1fr;
+  }
+  #squad #waitingInfo {
+    max-width: none;
+    white-space: nowrap;
+    min-width: 0;
+    flex: none;
+    font-size: 11px;
+  }
+  #squadReady:has(#lastMatch:not([hidden])) .unitImage {
+    height: clamp(74px, 13.2vh, 172px);
+  }
+  .squadPlay #teamMessage {
+    bottom: 26%;
+    max-width: 80%;
+    font-size: 11px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .squadPlay #teamMessage {
+    left: 50%;
+    top: auto;
+    bottom: 25%;
+    transform: translateX(-50%);
+    font-size: 11px;
+  }
+  #squadReady .teamTitle {
+    margin: 5px 0;
+  }
+}
+@media (max-width: 365px) and (max-height: 640px) {
+  #squad .missionArt {
+    min-height: 45px;
+  }
+  #squad .teamShell {
+    padding-bottom: 6px;
+  }
+}

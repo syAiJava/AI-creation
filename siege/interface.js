@@ -1,5 +1,12 @@
 const el = (id) => document.getElementById(id);
 const icons = {
+  team: "M3 20v-2a6 5 0 0 1 12 0v2ZM12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 2q5 0 5 5v2h-4",
+  copy: "M9 8h12v13H9zM5 16H3V3h12v2",
+  ready: "m4 12 5 5 11-11",
+  add: "M4 12h16M12 4v16",
+  crown: "M4 17 2 6l6 5 4-8 4 8 6-5-2 11ZM5 21h14",
+  door: "M13 4H3v16h10M10 12h12m-5-5 5 5-5 5",
+  link: "M8 16h-1a5 5 0 0 1 0-10h3M14 6h3a5 5 0 0 1 0 10h-3m-6-5h8",
   camera: "M2 6h5l2-3h6l2 3h5v14H2ZM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   user: "M5 21v-3a7 5 0 0 1 14 0v3zm11-14a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   zoom: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6M7 10h6M10 7v6",
@@ -134,6 +141,7 @@ function setMode(mode) {
     ["wardrobe", "wardrobe"],
     ["armory", "armoryRoom"],
     ["upgrade", "supply"],
+    ["squad", "squad"],
   ])
     show(id, mode === key);
   show("result", mode === "won" || mode === "dead");
@@ -221,7 +229,11 @@ function drawRadar(g, frame) {
     cy = Math.cos(frame.yaw),
     sy = Math.sin(frame.yaw),
     box = el("dots");
-  sizePool(box, g.enemies.length + g.pickups.length + (g.beacon?.active ? 1 : 0), "i");
+  sizePool(
+    box,
+    g.enemies.length + g.pickups.length + (g.allies?.length || 0) + (g.beacon?.active ? 1 : 0),
+    "i",
+  );
   let i = 0;
   function dotAt(x, z, kind) {
     const d = Math.max(17, Math.hypot(x, z));
@@ -246,6 +258,8 @@ function drawRadar(g, frame) {
       );
   if (g.beacon?.active) dotAt(g.beacon.x - p.x, g.beacon.z - p.z, "kitDot");
   for (const b of g.pickups) dotAt(b.x - p.x, b.z - p.z, "heal");
+  for (const mate of g.allies || [])
+    dotAt(mate.p.x - p.x, mate.p.z - p.z, mate.p.hp ? "friend" + mate.id : "rescue");
   for (; i < box.childElementCount; i++) box.children[i].hidden = true;
 }
 function drawLabels(g, frame) {

@@ -10,6 +10,7 @@ function simulate(seconds) {
     return;
   }
   if (action.mode !== "play") return;
+  if (action.online) action.interpolate(seconds);
   stepDebt += seconds;
   while (stepDebt >= stepTime - 1e-9 && action.mode === "play") {
     movement(stepTime);
@@ -19,13 +20,16 @@ function simulate(seconds) {
   audioFX.tick(seconds, action.player, action);
 }
 function renderFrame() {
-  if (!scene || !innerWidth || !innerHeight) return;
+  if (!scene || action.mode === "squad" || !innerWidth || !innerHeight) return;
   if (!aspectCache || scene.r.viewportWidth !== innerWidth || scene.r.viewportHeight !== innerHeight) {
     scene.r.resize(innerWidth, innerHeight, ["wardrobe", "armory"].includes(action.mode) ? 1 : scale);
     aspectCache = scene.r.aspect;
   }
   const frame = scene.draw(action, config.quality !== "low" && scale > 0.68);
-  if (action.mode === "play") updateHUD(action, frame);
+  if (action.mode === "play") {
+    updateHUD(action, frame);
+    if (action.online) squad.hud(action, frame);
+  }
 }
 function animate(t) {
   frameRequest = 0;
@@ -80,6 +84,7 @@ window.render_game_to_text = () => {
   return JSON.stringify({
     mode: g.mode,
     ready: !!scene,
+    squad: squad.status(),
     agent: roster[g.mode === "wardrobe" ? g.preview.hero : config.hero].name,
     outfit: (g.mode === "wardrobe" ? g.preview.outfit : config.outfit) ? "战术夹克" : "海岛特勤",
     preview: ["wardrobe", "armory"].includes(g.mode)
@@ -206,6 +211,7 @@ async function init() {
     renderFrame();
     el("armory").disabled = el("agent").disabled = el("start").disabled = false;
     show("notice", false);
+    squad.available();
   } catch (error) {
     scene = null;
     show("notice", true);
@@ -225,7 +231,7 @@ canvas.addEventListener("webglcontextlost", (e) => {
   pauseGame();
   scene = null;
   el("armory").disabled = el("agent").disabled = el("start").disabled = true;
-  el("resume").disabled = true;
+  el("squadOpen").disabled = el("resume").disabled = true;
   label(el("pausedStats"), "正在恢复图形设备…");
 });
 canvas.addEventListener("webglcontextrestored", async () => {

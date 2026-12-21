@@ -148,15 +148,7 @@ function updateSurge(g, dt) {
       g.spray([hit.x, 0.18, hit.z], [0, 1, 0], "blast", 39);
       g.event("boom");
       g.shakeAmount = Math.max(0.012, g.shakeAmount);
-      if ((hit.x - p.x) ** 2 + (hit.z - p.z) ** 2 < hit.r ** 2 && !p.dash) {
-        // Consecutive missed warnings reward breaking out of a stationary lock.
-        g.damage(hit.damage + Math.min(12, 6 * g.strain++), hit.x, hit.z);
-      } else {
-        g.evades++;
-        g.strain = 0;
-        g.score += 350;
-        p.charge = Math.min(100, p.charge + 25);
-      }
+      g.resolveStrike(hit);
       if (g.mode === "play") g.splash(hit.x, hit.z, hit.r + 0.58, 166);
       g.strikeIn = hit.boss ? 5.36 : g.assisted ? 8.26 : 10.7;
     }

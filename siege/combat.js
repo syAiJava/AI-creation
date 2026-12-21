@@ -252,20 +252,7 @@ class Outbreak {
     this.lastBurst = this.multiTimer = 0;
     this.rewardTimer = 0;
     this.input = freshInput();
-    const p = this.player;
-    p.hp = Math.min(p.maxHp, p.hp + (this.surge ? 12 : 18));
-    p.invul = 1;
-    p.ammo = guns.map((_, i) => this.capacity(i));
-    p.reload = 0;
-    p.cd = 0;
-    p.aim = 0;
-    p.inspect = 0;
-    p.equip = 0.2;
-    p.spool = p.burst = p.kick = p.kickX = p.spread = 0;
-    p.lastShot = -10;
-    p.pulseCd = 0;
-    p.dodgeCd = 0;
-    p.dash = 0;
+    this.preparePlayers();
     if (this.surge) surgeWave(this);
     else if (this.wave === 1) {
       for (const [x, z] of [
@@ -289,6 +276,24 @@ class Outbreak {
       for (let i = 0; i < Math.min(17, 6 + 2 * this.wave); i++) this.spawnNext(true);
     }
     this.event("wave");
+  }
+  preparePlayers() {
+    this.preparePlayer(this.player);
+  }
+  preparePlayer(p) {
+    p.hp = Math.min(p.maxHp, p.hp + (this.surge ? 12 : 18));
+    p.invul = 1;
+    p.ammo = guns.map((_, i) => this.capacity(i));
+    p.reload = 0;
+    p.cd = 0;
+    p.aim = 0;
+    p.inspect = 0;
+    p.equip = 0.2;
+    p.spool = p.burst = p.kick = p.kickX = p.spread = 0;
+    p.lastShot = -10;
+    p.pulseCd = 0;
+    p.dodgeCd = 0;
+    p.dash = 0;
   }
   choose(i) {
     if (this.mode !== "upgrade" || !this.options[i]) return;
@@ -678,6 +683,10 @@ class Outbreak {
     }
     const f = this.frame(),
       a = f.eye;
+    this.resolveShot(p, w, f, a, automatic);
+    this.recoil(p, w, f, a, automatic);
+  }
+  resolveShot(p, w, f, a, automatic) {
     const spread = (w.spread + p.spread + 0.009 * p.walk) * (1 - p.aim * 0.79);
     const tracking = this.target?.ready && this.visibleLock(this.target.e, a);
     let aim = tracking ? tracking.direction : f.z;
@@ -812,6 +821,8 @@ class Outbreak {
       this.event("hit", marker);
       if (armor) this.event("armor");
     } else if (this.rng() > 0.71) this.event("stone");
+  }
+  recoil(p, w, f, a, automatic) {
     // A deliberate pause resets the climb. The first rounds remain precise.
     p.burst = this.clock - p.lastShot > 0.24 ? 1 : Math.min(p.burst + 1, 11);
     const recoil = w.kick * (p.aim > 0.55 ? 0.62 : 1) * (1 + 0.021 * (p.burst - 1));
@@ -937,7 +948,7 @@ class Outbreak {
     e.frozen = 0;
     this.pools.push({ x: e.x + dir[0] * 0.73, z: e.z + dir[2] * 0.73, angle: this.cosmetic() * TAU, t: 10 });
     if (this.pools.length > 27) this.pools.shift();
-    this.kills++;
+    this.creditKill(crit);
     this.remaining--;
     this.combo = this.chain > 0 ? this.combo + 1 : 1;
     this.chain = 2.63;
@@ -948,10 +959,7 @@ class Outbreak {
     );
     this.score += this.lastBonus;
     this.streakTime = 0.88;
-    if (crit) {
-      this.heads++;
-      this.critical = 0.39;
-    }
+    if (crit) this.critical = 0.39;
     if (crit || e.type === 4 || zone === "body")
       this.freeze = Math.max(this.freeze, e.type === 4 ? 0.19 : crit ? 0.056 : 0.024);
     const p = this.player;
@@ -974,6 +982,10 @@ class Outbreak {
     }
     if (e.type === 4) this.event("boom");
     return true;
+  }
+  creditKill(crit) {
+    this.kills++;
+    if (crit) this.heads++;
   }
   splash(x, z, r, power) {
     for (const e of this.enemies)
@@ -1033,6 +1045,21 @@ class Outbreak {
         life: large ? 1.24 : 0.27,
         t: large ? 1.24 : 0.27,
       });
+  }
+  nearestPlayer(x, z, injured = false) {
+    return this.player;
+  }
+  resolveStrike(hit) {
+    const p = this.player;
+    if ((hit.x - p.x) ** 2 + (hit.z - p.z) ** 2 < hit.r ** 2 && !p.dash) {
+      // Consecutive missed warnings reward breaking out of a stationary lock.
+      this.damage(hit.damage + Math.min(12, 6 * this.strain++), hit.x, hit.z);
+    } else {
+      this.evades++;
+      this.strain = 0;
+      this.score += 350;
+      p.charge = Math.min(100, p.charge + 25);
+    }
   }
   damage(amount, x, z) {
     const p = this.player;
@@ -1281,8 +1308,9 @@ class Outbreak {
     this.enemies = this.enemies.filter((e) => e.dead < (this.surge ? 1.09 : 2.36));
     for (const b of this.shots) {
       const d = offset(b.pos, b.vel, dt);
+      const target = this.nearestPlayer(d[0], d[2]);
       if (objects.some((o) => blockDistance(b.pos, b.vel, o) < dt) || d[1] < 0) b.t = 0;
-      else if (Math.hypot(d[0] - p.x, d[2] - p.z) < 0.44) {
+      else if (target && Math.hypot(d[0] - target.x, d[2] - target.z) < 0.44) {
         this.damage(types[3].damage, d[0], d[2]);
         b.t = 0;
       }
@@ -1309,9 +1337,13 @@ class Outbreak {
     this.particles = this.particles.filter((b) => b.t > 0 && b.pos[1] > -0.1);
     for (const t of this.pools) t.t -= dt;
     this.pools = this.pools.filter((s) => s.t > 0);
-    const p = this.player;
+    this.collectHealth(dt);
+  }
+  collectHealth(dt) {
     for (const d of this.pickups) {
       d.t -= dt;
+      const p = this.nearestPlayer(d.x, d.z, true);
+      if (!p) continue;
       const dist = Math.hypot(p.x - d.x, p.z - d.z);
       if (dist < 3.6 && p.hp < p.maxHp && p.hp > 0) {
         d.x = damp(d.x, p.x, 6, dt);
@@ -1378,9 +1410,7 @@ class Outbreak {
   offerSupply() {
     const bag = (this.surge ? upgrades.concat(surgeCards) : upgrades)
       .filter((k) => !this.perks.has(k.id) || k.id === "repair")
-      .map((k) =>
-        k.id === "leech" && this.surge ? { ...k, desc: "每击杀 4 名感染者，回复 1 点生命。" } : k,
-      );
+      .map((k) => (k.id === "leech" && this.surge ? { ...k, desc: "每击杀 4 名感染者，回复 1 点生命。" } : k));
     this.options = [];
     for (let i = 0; i < 3 && bag.length; i++)
       this.options.push(bag.splice(Math.floor(this.rng() * bag.length), 1)[0]);

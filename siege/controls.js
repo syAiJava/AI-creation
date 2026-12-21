@@ -19,7 +19,7 @@ let scale = 1,
   perfSamples = 0,
   perfSpan = 0,
   transition = 0;
-const action = new Outbreak((name, value) => {
+const solo = new Outbreak((name, value) => {
   audioFX.cue(name, value);
   if (name === "upgrade" || name === "won" || name === "dead") {
     release();
@@ -28,6 +28,12 @@ const action = new Outbreak((name, value) => {
     else showResults(action);
   }
 });
+let action = solo;
+function pressTrigger() {
+  action.input.fire = true;
+  action.input.pull = true;
+  if (action.online) action.queue("pull");
+}
 function release() {
   clearInput();
   locked = false;
@@ -71,6 +77,7 @@ function pauseGame() {
   action.target = null;
   release();
   setMode("paused");
+  if (action.online) squad.send();
   audioFX.active = false;
   audioFX.sync();
   label(
@@ -78,13 +85,13 @@ function pauseGame() {
     "第 " + action.wave + " 波　 · 　" + action.kills + " 击杀　 · 　" + elapsed(action.clock),
   );
 }
-function enterPlay() {
+function enterPlay(automatic = false) {
   if (!scene) return;
   clearInput();
   setMode("play");
   action.mode = "play";
   audioFX.activate();
-  acquire();
+  if (automatic !== true) acquire();
   document.activeElement?.blur();
   transition = performance.now();
   stepDebt = 0;
@@ -92,7 +99,7 @@ function enterPlay() {
   runLoop();
 }
 function launch() {
-  if (!scene) return;
+  if (!scene || action.online) return;
   audioFX.activate();
   action.seed = Math.floor(Math.random() * 4294967296);
   audioFX.score?.reset();
@@ -102,10 +109,12 @@ function launch() {
 }
 function acceptSupply(i) {
   if (action.mode !== "upgrade" || !action.options[i]) return;
+  if (action.online) return squad.vote(i);
   action.choose(i);
   enterPlay();
 }
 function menu() {
+  if (action.online) return squad.leave();
   aspectCache = 0;
   release();
   action.mode = "title";
@@ -143,6 +152,7 @@ function openHelp() {
 }
 function onKey(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || el("modal").open) return;
+  if (action.mode === "squad" || e.target.matches?.("input,select,textarea")) return;
   const c = e.code;
   if (c === "KeyF" || c === "KeyM") {
     if (!e.repeat) (c === "KeyF" ? fullScreen : mute)();
@@ -196,8 +206,7 @@ function onKey(e) {
   if (c === "KeyT") action.inspect();
   if (c === "KeyR") action.reload();
   if (c === "Enter") {
-    action.input.fire = true;
-    action.input.pull = true;
+    pressTrigger();
   }
   if (/^Digit[1234]$/.test(c)) action.swap(+c.slice(-1) - 1);
   if (c === "Space" || c === "Enter" || c.startsWith("Arrow")) e.preventDefault();
@@ -241,6 +250,7 @@ function moveStick(e) {
 function bind() {
   bindWardrobe();
   bindArmory();
+  squad.bind();
   show("hallLink", location.protocol !== "file:" && location.pathname.indexOf("/siege/") !== 0);
   for (const n of document.querySelectorAll("[data-lock]"))
     n.onclick = () => changeLock(n.dataset.lock, config.autoFire);
@@ -332,8 +342,7 @@ function bind() {
     if (action.mode !== "play" || e.sourceCapabilities?.firesTouchEvents) return;
     acquire();
     if (e.button === 0) {
-      action.input.fire = true;
-      action.input.pull = true;
+      pressTrigger();
     }
     if (e.button === 2) action.input.ads = true;
     e.preventDefault();
@@ -371,8 +380,7 @@ function bind() {
     if (action.mode !== "play") return;
     fireTouch = e.pointerId;
     touchAim(e);
-    action.input.fire = true;
-    action.input.pull = true;
+    pressTrigger();
   };
   document.addEventListener("pointermove", (e) => {
     if (action.mode !== "play") return;

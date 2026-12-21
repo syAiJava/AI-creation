@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="interface.css">
 <link rel="stylesheet" href="wardrobe.css">
 <link rel="stylesheet" href="armory.css">
+<link rel="stylesheet" href="squad.css">
 </head>
 <body data-screen="title" data-loading>
 <canvas id="view" aria-label="封锁区 07 三维战场"></canvas>
@@ -39,13 +40,14 @@
    <button id="agent" title="选择特工与服饰" disabled><span data-icon="user"></span><b id="agentName">绯岚</b><small id="clothName">海岛特勤</small><span data-icon="swap"></span></button>
    <button id="perspective" title="切换第一人称与越肩视角 V"><span data-icon="camera"></span><b id="camName">越肩</b><kbd>V</kbd></button>
   </div>
-  <div class="cheats" role="group" aria-label="单人解压外挂">
+  <div class="cheats" role="group" aria-label="瞄准与自动开火">
    <strong>解压外挂</strong>
    <div id="assistModes"><button data-lock="off">手动</button><button data-lock="head">锁头</button><button data-lock="body">锁身体</button></div>
    <button id="autoFire" aria-pressed="false" title="自动索敌并开火 H"><i></i>自动开火</button>
   </div>
   <div class="launch">
    <button id="start" class="primary" disabled><span>开始行动</span><span data-icon="go"></span></button>
+   <button id="squadOpen" hidden disabled><span data-icon="team"></span><span>组队大厅<small>2–4 人在线</small></span></button>
    <button id="armory" disabled title="进入军械库"><span id="gunOutline"></span><span id="loadName">AK47</span><span data-icon="swap"></span></button>
   </div>
   <p id="notice" role="alert" hidden></p>
@@ -55,6 +57,78 @@
   <div id="record"><span data-icon="trophy"></span><span id="recordName">最高得分</span> <b id="recordValue">—</b></div>
  </footer>
 </main>
+<main id="squad" aria-label="封锁区组队大厅" hidden>
+ <div class="teamShell">
+  <nav class="teamNav">
+    <button id="squadBack"><span data-icon="left"></span> <span id="teamBackText">返回主界面</span></button>
+    <span class="navDivider"></span><strong>封锁区 <em>07</em></strong>
+    <div id="linkStatus" role="status"><i></i><span>正在连接</span></div>
+    <button id="squadFull" title="全屏" aria-label="全屏" data-icon="expand"></button>
+  </nav>
+  <section id="squadBrowse">
+   <div class="teamTitle">
+    <div><div class="locator"><i></i> SQUAD LOBBY</div><h2>组队大厅</h2></div>
+    <label class="teamName" for="callsign"><span data-icon="user"></span>我的昵称
+     <input id="callsign" type="text" aria-label="我的昵称" placeholder="输入昵称" maxlength="12" autocomplete="nickname" spellcheck="false">
+    </label>
+   </div>
+   <div class="lobbyGrid">
+    <section class="publicBoard">
+     <div class="roomIndex">
+      <h3>公开房间 <b id="roomCount">00</b></h3>
+      <button id="refreshRooms" title="刷新房间列表"><span data-icon="reload"></span>刷新</button>
+     </div>
+     <div id="roomList" aria-label="可用房间"></div>
+     <div class="roomEmpty" id="noRooms">
+      <div class="radarSketch" aria-hidden="true"><svg id="sitePlan" viewBox="-28 -28 56 56"></svg><i></i><b></b></div>
+      <strong id="emptyTitle">正在搜索公开房间</strong>
+      <small id="emptyHint">也可以输入房间码加入好友的小队</small>
+     </div>
+     <div class="roomJoin">
+      <input id="roomCode" aria-label="六位房间码" placeholder="输入 6 位房间码" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      <button id="joinCode"><span data-icon="go"></span>加入房间</button>
+      <button id="quickJoin" class="subButton">快速加入</button>
+     </div>
+    </section>
+    <section class="createBoard">
+     <div class="missionArt"><img id="missionImg" alt=""><span>北区检查站</span><b>2–4 人合作</b></div>
+     <div class="newSettings">
+      <h3>创建房间</h3>
+      <label>房间名称<input id="roomTitle" placeholder="第七行动组" maxlength="12" autocomplete="off"></label>
+      <label>行动模式<select id="roomMode"><option value="surge">千人狂潮</option><option value="classic">经典生存</option><option value="endless">无尽尸潮</option></select></label>
+      <label class="privateField"><input id="privateRoom" type="checkbox">仅限房间码或邀请链接加入</label>
+      <button id="createRoom" class="primary"><span data-icon="add"></span>创建并进入</button>
+     </div>
+    </section>
+   </div>
+  </section>
+  <section id="squadReady" hidden>
+    <div class="teamTitle">
+      <div class="roomHeading"><div class="locator"><i></i> SQUAD ROOM</div>
+       <h2 id="waitingTitle"></h2><p id="waitingInfo"></p>
+      </div>
+      <div class="inviteTools">
+       <button id="copyCode" title="复制房间码"><small>房间码</small><b id="codeLabel"></b><span data-icon="copy"></span></button>
+       <button id="inviteTeam" class="subButton"><span data-icon="link"></span>复制邀请链接</button>
+      </div>
+    </div>
+    <div id="lastMatch" hidden></div>
+    <div id="teamSeats" aria-label="四个队员席位"></div>
+    <div class="readyBar">
+     <div class="teamKit" aria-label="调整出战装备">
+       <button id="partyHero" title="切换特工"></button>
+       <button id="partySuit" title="切换服饰"></button>
+       <button id="partyGun" title="切换主武器"></button>
+     </div>
+     <div id="readyHint" role="status"></div>
+     <button id="squadGo" class="primary"></button>
+    </div>
+    <div class="teamTip">靠近倒地队友可加速救援 <i></i> 每波结束投票选择全队强化</div>
+  </section>
+ </div>
+</main>
+<div id="teamMessage" role="status" hidden></div>
+<dialog id="manualCopy"><h3>复制邀请信息</h3><input readonly aria-label="邀请信息"><button class="primary">完成</button></dialog>
 <section id="wardrobe" aria-label="特工整备" hidden>
   <div id="turntable" aria-label="拖动旋转模型"></div>
   <div id="fitting">
@@ -115,6 +189,7 @@
    <button id="cycleAuto" title="自动开火"><kbd>H</kbd><b>自动开火</b></button>
    <button id="cycleCam" title="切换视角"><kbd>V</kbd><b>越肩</b></button>
  </div>
+ <div id="fireteam" hidden></div><div id="allyTags" hidden></div><div id="teamBanner" hidden></div>
  <div id="dangerZone" hidden></div>
  <div id="tracking" hidden><i></i><i></i><i></i><i></i></div>
  <div id="chain" hidden><b></b><strong>连杀</strong><div class="line"><i></i></div></div>
@@ -171,7 +246,7 @@
  <div class="panel wide">
   <div class="locator"><i></i> FIELD SUPPLY</div>
   <h2 id="supplyTitle">选择战地补给</h2>
-  <p>选择一项强化，立即进入下一波。</p>
+  <p id="supplyHint">选择一项强化，立即进入下一波。</p>
   <div id="cards" class="cards"></div>
  </div>
 </section>
@@ -255,9 +330,11 @@
 <script src="metalwork.js"></script>
 <script src="receivers.js"></script>
 <script src="carbine.js"></script>
+<script src="guns.js"></script>
 <script src="weapons.js"></script>
 <script src="surge.js"></script>
 <script src="combat.js"></script>
+<script src="wire.js"></script>
 <script src="effects.js"></script>
 <script src="score.js"></script>
 <script src="audio.js"></script>
@@ -265,5 +342,7 @@
 <script src="wardrobe.js"></script>
 <script src="armory.js"></script>
 <script src="controls.js"></script>
+<script src="network.js"></script>
+<script src="squad.js"></script>
 <script src="play.js"></script>
 </body></html>

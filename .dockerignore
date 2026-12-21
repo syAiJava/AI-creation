@@ -14,3 +14,11 @@ server/*
 !server/raid.mjs
 !server/raid-saves.mjs
 !server/schema.sql
+!server/zone.mjs
+!server/zone-game.mjs
+!server/zone-rules.mjs
+!siege/
+siege/*
+!siege/art/
+siege/art/*
+!siege/art/team.webp

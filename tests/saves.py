@@ -43,7 +43,9 @@ def build(root):
             "loot.js", "raid-rules.js", "save-format.js", "server/Dockerfile",
             "server/README.md", "server/arena.mjs", "server/frostfire.nginx.conf.example",
             "server/frostfire.service", "server/frostfire.socket", "server/main.mjs",
-            "server/raid-saves.mjs", "server/raid.mjs", "server/schema.sql"
+            "server/raid-saves.mjs", "server/raid.mjs", "server/schema.sql",
+            "server/zone-game.mjs", "server/zone-rules.mjs", "server/zone.mjs",
+            "siege/art/team.webp"
         ]
         archive.extractall(root)
     assert html.read_bytes() == content

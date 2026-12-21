@@ -1,0 +1,67 @@
+"""Regression for the online-only shooter UI, using two real independent tabs."""
+
+from saves import wait
+
+
+def browser_squad(browser, url):
+    errors = []
+    host = browser.new_page(viewport={"width": 960, "height": 560})
+    guest = browser.new_page(viewport={"width": 736, "height": 414}, is_mobile=True, has_touch=True)
+    try:
+        for p in (host, guest):
+            p.on("pageerror", lambda e: errors.append(str(e)))
+            p.on("console", lambda m: errors.append(m.text[:160]) if m.type == "error" else None)
+            p.set_default_timeout(30000)
+
+        host.goto(url + "/3d/")
+        host.click("#squadOpen")
+        host.fill("#callsign", "队长")
+        host.fill("#roomTitle", "新房间")
+        host.select_option("#roomMode", "classic")
+        host.check("#privateRoom")
+        host.click("#createRoom")
+        wait(host, "squad.status()?.connected && !el('squadReady').hidden")
+        assert host.locator(".teamSeat").count() == 4
+        assert host.is_disabled("#squadGo")
+        assert host.url.startswith(url + "/3d/#squad=")
+        code = host.inner_text("#codeLabel")
+        assert len(code) == 6 and code in host.url
+        guest.goto(host.url)
+        guest.locator("#roomCode").wait_for(state="visible")
+        assert guest.input_value("#roomCode") == code
+        guest.fill("#callsign", "好友")
+        guest.tap("#joinCode")
+        wait(guest, "squad.status().connected && squad.status().members.length===2")
+        guest.tap("#partyGun")
+        wait(host, "squad.status().members[1].gun===1")
+        assert host.is_disabled("#squadGo")
+        guest.tap("#squadGo")
+        wait(host, "!el('squadGo').disabled")
+
+        # The server continues in real time. Limit rendering on software-only CI.
+        for p in (host, guest):
+            p.evaluate("window.advanceTime(0)")
+        host.click("#squadGo")
+        for p in (host, guest):
+            wait(p, "action.online && action.synced && !action.delay && !!action.allies.length")
+            assert p.evaluate("action.mode==='play' && !action.surge && action.wave===1")
+        guest.tap("#cycleLock")
+        guest.tap("#cycleAuto")
+        wait(host, "action.actors[1].hits>0 && action.kills>0")
+        for p in (host, guest):
+            p.evaluate("window.advanceTime(40)")
+            assert p.evaluate("scene.r.gl.getError()===0 && !el('fireteam').hidden")
+        host.keyboard.press("p")
+        host.click("#exit")
+        wait(host, "action.mode==='squad' && !el('squadBrowse').hidden")
+        wait(guest, "squad.status().owner===2")
+        guest.tap("#pause")
+        guest.tap("#exit")
+        wait(guest, "action.mode==='squad' && !el('squadBrowse').hidden")
+        guest.tap("#squadBack")
+        assert guest.evaluate("action.mode==='title' && !action.online && !sessionStorage.getItem('frostfire.zone07.seat')")
+        assert not errors, errors
+        print("PASS shooter room UI, deep link, prepare, loadout, desktop/touch co-op, host exit and seat cleanup")
+    finally:
+        guest.context.close()
+        host.context.close()

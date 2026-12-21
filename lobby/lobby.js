@@ -1,4 +1,5 @@
 const games = [document.getElementById("dungeon"), document.getElementById("siege")];
+document.getElementById("partySize").textContent = localGames ? "单人解压" : "1–4 人";
 if (localGames) {
   games[0].href = "./Frostfire-Save.html";
   games[1].href = "./Frostfire-3D.html";

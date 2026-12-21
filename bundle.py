@@ -49,12 +49,21 @@ def standalone(folder):
     return re.sub(r'"(art/[a-z]+\.webp)"', artwork, page).encode("utf-8")
 
 
-def package(destination, html, siege, lobby):
+def zone_rules():
+    # The browser and Node run the same world, weapons and hit tests.
+    modules = ("geometry", "level", "skeleton", "guns", "surge", "combat", "wire")
+    code = "\n".join((ROOT / "siege" / (name + ".js")).read_text(encoding="utf-8")
+                     for name in modules)
+    return (code + "\nexport { Outbreak, Routes, freshPlayer, freshInput, packEnemy, packPlayer };\n").encode("utf-8")
+
+
+def package(destination, html, siege, lobby, rules):
     # Explicit allowlist, constant ZIP metadata. Never walk the working tree
     # or copy local saves, tests, environment files or browser profiles.
-    files = {GAME: html, SIEGE: siege, LOBBY: lobby}
+    files = {GAME: html, SIEGE: siege, LOBBY: lobby, "server/zone-rules.mjs": rules}
     for name in (".dockerignore", "compose.yaml", "compose.https.yaml", "server/Dockerfile",
                  "arena-core.js", "save-format.js", "loot.js", "raid-rules.js",
+                 "server/zone.mjs", "server/zone-game.mjs", "siege/art/team.webp",
                  "server/arena.mjs", "server/raid.mjs", "server/raid-saves.mjs", "server/main.mjs",
                  "server/schema.sql", "server/README.md", "server/frostfire.socket",
                  "server/frostfire.service", "server/frostfire.nginx.conf.example"):
@@ -95,7 +104,10 @@ if __name__ == "__main__":
     args.html.write_bytes(output)
     siege_target.write_bytes(siege)
     lobby_target.write_bytes(lobby)
+    rules = zone_rules()
+    if args.html.resolve().parent == ROOT:
+        (ROOT / "server/zone-rules.mjs").write_bytes(rules)
     if args.server_zip:
-        package(args.server_zip, output, siege, lobby)
+        package(args.server_zip, output, siege, lobby, rules)
     if args.vps_installer:
         installer(args.vps_installer, args.server_zip)
