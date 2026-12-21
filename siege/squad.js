@@ -23,6 +23,7 @@ const squad = (() => {
     busy: "战场暂时已满，请稍后再出发",
     capacity: "房间暂时已满，请稍后重试",
     rate: "操作太快，请稍后重试",
+    seated: "该席位已连接，请返回原来的页面",
     offline: "正在恢复连接，请稍后再试",
     replaced: "已在其他页面接管这个席位",
     removed: "房主已将你移出小队",
@@ -129,7 +130,8 @@ const squad = (() => {
   }
   async function request(op, data = {}, signal, auth = token) {
     const controller = signal ? null : new AbortController();
-    const timer = controller ? setTimeout(() => controller.abort(), op === "input" ? 2400 : 9000) : 0;
+    const timeout = op === "input" ? 2400 : op === "host" || op === "join" ? 4800 : 9000;
+    const timer = controller ? setTimeout(() => controller.abort(), timeout) : 0;
     try {
       const res = await fetch("/api/siege", {
         method: "POST",
@@ -140,6 +142,7 @@ const squad = (() => {
         signal: signal || controller.signal,
       });
       if (res.ok && op === "stream") return res.body.getReader();
+      if (res.status === 502 || res.status === 504) throw new TypeError("gateway");
       const result = await res.json();
       if (!res.ok) throw new Error(result?.error || "unavailable");
       return result;
@@ -253,6 +256,35 @@ const squad = (() => {
     }
   }
   const gear = () => ({ gun: config.gun, hero: config.hero, outfit: config.outfit, lock: config.lockMode });
+  let pendingSeat = null;
+  async function reserve(op, data) {
+    // Keep the same opaque key across automatic and manual retries of this
+    // form. A short outage must not leave a second room or a phantom player.
+    const form = JSON.stringify([op, data]);
+    if (pendingSeat?.form !== form) {
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const attempt = Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+      pendingSeat = { form, attempt };
+    }
+    const payload = { ...data, attempt: pendingSeat.attempt };
+    for (const delay of [0, 550, 1650]) {
+      if (delay) {
+        teamNotice(op === "host" ? "网络不稳，正在确认房间…" : "网络不稳，正在确认席位…", 0);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      try {
+        const result = await api(op, payload);
+        pendingSeat = null;
+        return result;
+      } catch (e) {
+        if (!(e instanceof TypeError || e instanceof SyntaxError || e.name === "AbortError")) {
+          pendingSeat = null;
+          throw e;
+        }
+      }
+    }
+    throw new Error("unavailable");
+  }
   async function enter(op, opts) {
     if (token || opening) return;
     const name = el("callsign").value.trim();
@@ -265,7 +297,7 @@ const squad = (() => {
     el("createRoom").disabled = el("joinCode").disabled = true;
     audioFX.activate();
     try {
-      const result = await api(op, { ...opts, ...gear(), name });
+      const result = await reserve(op, { ...opts, ...gear(), name });
       token = result.token;
       me = result.id;
       room = result.room;

@@ -120,6 +120,29 @@ await send(null, "join", { code: privateRoom.room.code, name: "朋友", ticket: 
 await send(privateRoom, "leave", { generation: 0 });
 assert.equal((await send(privateRoom, "ping", {}, 401)).error, "expired");
 await send(null, "host", { name: "<html>", mode: "surge" }, 400);
+const booking = { name: "重试", mode: "classic", attempt: "a".repeat(48) };
+await send(null, "host", { ...booking, attempt: "bad" }, 400);
+const [original, duplicate] = await Promise.all([send(null, "host", booking), send(null, "host", booking)]);
+assert.deepEqual(duplicate, original);
+assert(!JSON.stringify(original).includes(booking.attempt));
+const guest = { name: "同伴", code: original.room.code, attempt: "b".repeat(48) };
+await send(null, "join", { ...guest, attempt: booking.attempt }, 409);
+const seated = await send(null, "join", guest);
+assert.deepEqual(await send(null, "join", guest), seated);
+assert.equal(seated.room.count, 2);
+assert(!JSON.stringify(seated).includes(guest.attempt));
+await send(null, "join", { ...guest, code: "BAD" }, 409);
+await listen(seated);
+try {
+  assert.equal((await send(null, "join", guest, 409)).error, "seated");
+  assert(!JSON.stringify(seated.chan.room).includes(guest.attempt));
+  assert.equal(seated.chan.room.count, 2);
+  await send(seated, "leave");
+  await send(original, "leave", { generation: 0 });
+} finally {
+  seated.chan.abort.abort();
+}
+console.log("PASS retry lost admission replies without duplicate rooms or seats, reject reused connected seats");
 const captain = await send(null, "host", { ...members[0], mode: "surge", title: "北区救援" });
 users.push(captain);
 const { code, ticket } = captain.room;

@@ -160,6 +160,8 @@ export function createZone(json) {
       id,
       name: data.name.trim(),
       ...loadout(data),
+      attempt: data.attempt,
+      admission: data.op,
       ready: !r.members.length,
       token: randomBytes(24).toString("hex"),
       room: r,
@@ -228,8 +230,29 @@ export function createZone(json) {
         .map(description);
       return json(res, 200, { rooms: list });
     }
-    if (op === "host") {
+    if (op === "host" || op === "join") {
       if (m) return json(res, 409, { error: "seated" });
+      // A gateway can lose the reply after a seat was assigned. Return that
+      // seat only until its first stream connects. Never expose the retry key
+      // in the roster, invitation or list. Older clients can omit it.
+      if (data.attempt !== undefined) {
+        if (typeof data.attempt !== "string" || !/^[a-f0-9]{48}$/.test(data.attempt))
+          return json(res, 400, { error: "attempt" });
+        for (const seat of seats.values()) {
+          if (seat.attempt !== data.attempt) continue;
+          if (
+            seat.generation !== 0 ||
+            seat.admission !== op ||
+            seat.name !== data.name ||
+            (op === "join" && seat.room.code !== data.code) ||
+            (data.ticket !== undefined && data.ticket !== seat.room.ticket)
+          )
+            return json(res, 409, { error: "seated" });
+          return json(res, 200, { token: seat.token, id: seat.id, room: roomView(seat.room) });
+        }
+      }
+    }
+    if (op === "host") {
       if (rooms.size >= 24) return json(res, 503, { error: "capacity" });
       if (!modes.includes(data.mode)) return json(res, 400, { error: "mode" });
       if (data.title !== undefined && data.title !== "" && !valid(data.title))
@@ -251,7 +274,6 @@ export function createZone(json) {
       return enter(r, data, res);
     }
     if (op === "join") {
-      if (m) return json(res, 409, { error: "seated" });
       const r = rooms.get(data.code);
       if (!r || (data.ticket !== undefined && r.ticket !== data.ticket))
         return json(res, 404, { error: "missing" });

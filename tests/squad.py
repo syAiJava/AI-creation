@@ -12,6 +12,21 @@ def browser_squad(browser, url):
             p.on("pageerror", lambda e: errors.append(str(e)))
             p.on("console", lambda m: errors.append(m.text[:160]) if m.type == "error" else None)
             p.set_default_timeout(30000)
+            # Deliver the first POST to the real server, then lose its response.
+            # The retry must recover that exact room and seat without user input.
+            p.add_init_script("""{
+              const request = window.fetch.bind(window);
+              window.admissions = 0;
+              window.fetch = async (url, init) => {
+                const response = await request(url, init);
+                if (url === '/api/siege' && ['host','join'].includes(JSON.parse(init.body).op)
+                    && ++window.admissions === 1 && response.ok) {
+                  await response.text();
+                  return new Response('', {status: 502});
+                }
+                return response;
+              };
+            }""")
 
         host.goto(url + "/3d/")
         host.click("#squadOpen")
@@ -32,6 +47,8 @@ def browser_squad(browser, url):
         guest.fill("#callsign", "好友")
         guest.tap("#joinCode")
         wait(guest, "squad.status().connected && squad.status().members.length===2")
+        assert all(p.evaluate("window.admissions === 2") for p in (host, guest))
+        assert guest.locator(".teamSeat:not(.openSlot)").count() == 2
         guest.tap("#partyGun")
         wait(host, "squad.status().members[1].gun===1")
         assert host.is_disabled("#squadGo")
