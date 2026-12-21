@@ -50,8 +50,32 @@ def shared_hall(host, guest, url):
     wait(host, "squad.status().members.length===2")
     wait(guest, "squad.status().connected && squad.status().difficulty==='hard'")
     assert guest.is_hidden("#copyCode")
+    # Drop each request once. Then lose its successful HTTP response. The
+    # independent room stream must confirm the change without a third POST.
+    guest.evaluate("""() => {
+      const fetch = window.fetch;
+      window.seatPosts = { ready: 0, leave: 0 };
+      window.fetch = async (url, init) => {
+        const op = url === '/api/siege' && JSON.parse(init.body).op;
+        if (op !== 'ready' && op !== 'leave') return fetch(url, init);
+        const attempt = ++window.seatPosts[op];
+        if (attempt === 1) throw new TypeError('request lost');
+        const res = await fetch(url, init);
+        if (attempt === 2 && res.ok) {
+          await res.text();
+          await new Promise(done => setTimeout(done, 100));
+          throw new TypeError('response lost');
+        }
+        return res;
+      };
+    }""")
+    guest.tap("#squadGo")
+    wait(host, "!el('squadGo').disabled")
+    wait(guest, "!el('squadGo').disabled && el('squadGo').textContent.includes('取消准备')")
+    assert guest.evaluate("window.seatPosts.ready") == 2
     guest.tap("#squadBack")
     wait(guest, "squad.status().directory?.open===1 && squad.status().rooms[0].count===1")
+    assert guest.evaluate("window.seatPosts.leave") == 2
     assert guest.get_attribute("#openRooms", "aria-pressed") == "true"
     guest.tap("#quickJoin")
     wait(guest, "squad.status().connected && squad.status().members.length===2")
@@ -63,6 +87,8 @@ def shared_hall(host, guest, url):
         wait(p, "squad.status().directory?.ready && squad.status().directory.count===0")
         assert p.is_visible("#noRooms") and p.is_disabled("#quickJoin")
         assert not p.evaluate("sessionStorage.getItem('frostfire.zone07.seat')")
+    assert guest.evaluate("window.seatPosts") == {"ready": 2, "leave": 3}
+    print("PASS lost ready and exit requests, stream confirms both changes without duplicate retries")
     print("PASS shared hall, stream recovery, one-tap join, quick join, exit, host transfer and removal")
 
 

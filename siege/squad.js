@@ -26,6 +26,7 @@ const squad = (() => {
     rate: "操作太快，请稍后重试",
     seated: "该席位已连接，请返回原来的页面",
     offline: "正在恢复连接，请稍后再试",
+    leavingOffline: "已返回大厅，未确认退出的席位会在断线后自动释放",
     replaced: "已在其他页面接管这个席位",
     removed: "房主已将你移出小队",
     stale: "席位连接已更新，请重新操作",
@@ -124,6 +125,7 @@ const squad = (() => {
     }
   }
   const inFlight = new Set();
+  const timeouts = { input: 2400, host: 4800, join: 4800, ready: 2600, leave: 2000 };
   function api(op, data, signal, auth) {
     const response = request(op, data, signal, auth);
     if (op !== "stream" && op !== "list") {
@@ -135,7 +137,7 @@ const squad = (() => {
   }
   async function request(op, data = {}, signal, auth = token) {
     const controller = signal ? null : new AbortController();
-    const timeout = op === "input" ? 2400 : op === "host" || op === "join" ? 4800 : 9000;
+    const timeout = timeouts[op] || 9000;
     const timer = controller ? setTimeout(() => controller.abort(), timeout) : 0;
     try {
       const res = await fetch("/api/siege", {
@@ -158,6 +160,9 @@ const squad = (() => {
     } finally {
       clearTimeout(timer);
     }
+  }
+  function temporary(error) {
+    return error instanceof TypeError || error instanceof SyntaxError || error.name === "AbortError";
   }
   function explain(error) {
     if (error.message === "expired" && token) return reset("expired");
@@ -359,7 +364,7 @@ const squad = (() => {
         pendingSeat = null;
         return result;
       } catch (e) {
-        if (!(e instanceof TypeError || e instanceof SyntaxError || e.name === "AbortError")) {
+        if (!temporary(e)) {
           pendingSeat = null;
           throw e;
         }
@@ -686,6 +691,7 @@ const squad = (() => {
         displayRoom();
       }
     } else if (msg.kind === "world") world(msg);
+    else if (msg.kind === "left" && leaving) reset();
     else if (["expired", "removed", "replaced"].includes(msg.kind)) reset(msg.kind);
   }
   async function stream() {
@@ -716,12 +722,43 @@ const squad = (() => {
     if (!action.online || action.mode !== "play") teamNotice("网络中断，正在重连…", 0);
     retry = setTimeout(stream, Math.min(3600, 450 * 2 ** retries++));
   }
+  // Only retry explicit seat states. The stream can confirm a change before
+  // its POST reply arrives. Never repeat a start, kick, vote or combat action.
+  async function changeSeat(op, data = {}) {
+    const key = token,
+      gen = generation,
+      round = room?.round;
+    function done() {
+      if (token !== key) return true;
+      if (op === "leave") return false;
+      return (
+        leaving ||
+        !connected ||
+        gen !== generation ||
+        room?.round !== round ||
+        room?.phase !== "waiting" ||
+        room.owner === me ||
+        room.members.find((m) => m.id === me)?.ready === data.ready
+      );
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt * 350));
+      if (done()) return;
+      try {
+        return await api(op, data);
+      } catch (error) {
+        if (done()) return;
+        if (attempt === 2 || !temporary(error)) throw error;
+      }
+    }
+  }
   async function command(op, data = {}) {
     if (leaving || busy || !connected) return;
     busy = true;
     displayRoom();
     try {
-      await api(op, data);
+      if (op === "ready") await changeSeat(op, data);
+      else await api(op, data);
     } catch (e) {
       explain(e);
     } finally {
@@ -810,12 +847,14 @@ const squad = (() => {
       // Finish outstanding input first so it cannot arrive after the seat is released.
       await Promise.allSettled([...inFlight]);
       if (key !== token) return;
-      await api("leave");
+      await changeSeat("leave");
     } catch (e) {
+      if (key !== token) return;
       if (e.message === "stale") {
         leaving = false;
         return explain(e);
       }
+      if (e.message !== "expired") return reset("leavingOffline");
     }
     if (key === token) reset();
   }
