@@ -72,7 +72,7 @@ function optionChanged() {
   el("silence").checked = config.silence;
 }
 function pauseGame() {
-  if (action.mode !== "play") return;
+  if (action.mode !== "play" && !(action.online && action.mode === "upgrade")) return;
   action.mode = "paused";
   action.target = null;
   release();
@@ -87,6 +87,12 @@ function pauseGame() {
 }
 function enterPlay(automatic = false) {
   if (!scene) return;
+  if (action.online && action.phase === "upgrade") {
+    action.mode = "upgrade";
+    setMode("upgrade");
+    audioFX.activate();
+    return;
+  }
   clearInput();
   setMode("play");
   action.mode = "play";
@@ -184,6 +190,11 @@ function onKey(e) {
     return;
   }
   if (action.mode === "upgrade") {
+    if (action.online && (c === "KeyP" || c === "Escape") && !e.repeat) {
+      pauseGame();
+      e.preventDefault();
+      return;
+    }
     if (/^Digit[123]$/.test(c) && !e.repeat) acceptSupply(+c.slice(-1) - 1);
     return;
   }
@@ -271,6 +282,7 @@ function bind() {
     back: menu,
     exit: menu,
     pause: pauseGame,
+    supplyMenu: pauseGame,
     pauseSettings: openSettings,
     settings: openSettings,
     help: openHelp,

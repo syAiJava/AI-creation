@@ -45,17 +45,36 @@ def browser_squad(browser, url):
         for p in (host, guest):
             wait(p, "action.online && action.synced && !action.delay && !!action.allies.length")
             assert p.evaluate("action.mode==='play' && !action.surge && action.wave===1")
+        # Keep one player's menu open as the other clears a wave. Slow GPU
+        # readbacks must not turn the vote into a forced menu dismissal.
+        if host.evaluate("action.mode === 'play'"):
+            host.keyboard.press("p")
+        host.locator("#exit").wait_for(state="visible")
+        if guest.evaluate("action.mode === 'paused'"):
+            guest.tap("#resume")
         guest.tap("#cycleLock")
         guest.tap("#cycleAuto")
         wait(host, "action.actors[1].hits>0 && action.kills>0")
-        for p in (host, guest):
-            p.evaluate("window.advanceTime(40)")
-            assert p.evaluate("scene.r.gl.getError()===0 && !el('fireteam').hidden")
+        guest.evaluate("window.advanceTime(40)")
+        assert guest.evaluate("scene.r.gl.getError()===0 && !el('fireteam').hidden")
+        guest.locator("#supplyMenu").wait_for(state="visible")
+        wait(host, "action.phase==='upgrade' && action.mode==='paused'")
+        assert host.is_visible("#exit") and "投票" in host.inner_text("#resume")
+        guest.tap("#supplyMenu")
+        assert guest.is_visible("#exit")
+        host.click("#resume")
+        host.click("#cards button:first-child")
         host.keyboard.press("p")
+        assert host.is_visible("#exit")
+        guest.tap("#resume")
+        guest.tap("#cards button:first-child")
+        wait(host, "action.phase==='play' && action.wave===2 && action.mode==='paused'")
+        assert host.is_visible("#exit") and "继续行动" in host.inner_text("#resume")
         host.click("#exit")
         wait(host, "action.mode==='squad' && !el('squadBrowse').hidden")
         wait(guest, "squad.status().owner===2")
-        guest.tap("#pause")
+        if guest.evaluate("action.mode === 'play'"):
+            guest.tap("#pause")
         guest.tap("#exit")
         wait(guest, "action.mode==='squad' && !el('squadBrowse').hidden")
         guest.tap("#squadBack")

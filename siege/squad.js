@@ -450,6 +450,8 @@ const squad = (() => {
       el("pause").setAttribute("aria-label", "暂停");
       for (const k of ["fireteam", "allyTags", "teamBanner"]) show(k, false);
       show("retry", true);
+      show("supplyMenu", false);
+      label(el("resume").firstChild, "继续行动 ");
       document.body.classList.remove("squadPlay");
       lastRoster = lastLayout = oldMode = "";
       aspectCache = prevTick = stepDebt = 0;
@@ -470,21 +472,28 @@ const squad = (() => {
       label(el("break").querySelector("h2"), "小队作战中");
       label(el("exit"), "退出小队");
       show("retry", false);
+      show("supplyMenu", true);
       audioFX.score?.reset();
     }
     const g = action;
     g.receive(data, room, forceSync);
     forceSync = false;
+    // The menu is local. Network phase changes may update it but never
+    // dismiss it, even when a vote starts and ends while a player is away.
+    g.phase = data.mode;
     if (oldMode !== data.mode) {
       previousInput = "";
       oldMode = data.mode;
+      label(el("resume").firstChild, data.mode === "upgrade" ? "返回投票 " : "继续行动 ");
       if (data.mode === "upgrade") {
-        release();
-        g.mode = "upgrade";
-        setMode("upgrade");
         showSupply(g);
-        audioFX.cue("upgrade");
-      } else {
+        if (g.mode !== "paused") {
+          release();
+          g.mode = "upgrade";
+          setMode("upgrade");
+          audioFX.cue("upgrade");
+        }
+      } else if (g.mode !== "paused") {
         g.mode = "play";
         audioFX.cue("wave");
         enterPlay(true);
@@ -500,7 +509,12 @@ const squad = (() => {
       });
     }
     if (g.mode === "paused")
-      label(el("pausedStats"), "队友仍在战斗　·　第 " + g.wave + " 波　·　" + g.kills + " 击杀");
+      label(
+        el("pausedStats"),
+        data.mode === "upgrade"
+          ? "补给投票进行中　·　剩余 " + Math.ceil(g.decision) + " 秒"
+          : "队友仍在战斗　·　第 " + g.wave + " 波　·　" + g.kills + " 击杀",
+      );
     tagRoster(g);
   }
   function message(msg) {
@@ -559,7 +573,7 @@ const squad = (() => {
       clearInput();
       action.synced = false;
     }
-    teamNotice("网络中断，正在重连…", 0);
+    if (!action.online || action.mode !== "play") teamNotice("网络中断，正在重连…", 0);
     retry = setTimeout(stream, Math.min(3600, 450 * 2 ** retries++));
   }
   async function command(op, data = {}) {
@@ -581,7 +595,7 @@ const squad = (() => {
   }
   let previousInput = "";
   function send() {
-    if (leaving || !connected || !action.online || !action.synced || action.mode === "upgrade" || flights >= 4)
+    if (leaving || !connected || !action.online || !action.synced || action.phase === "upgrade" || flights >= 4)
       return;
     const gen = generation,
       key = token;

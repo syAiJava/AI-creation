@@ -1871,3 +1871,24 @@ body[data-screen="squad"] #view {
     padding-bottom: 6px;
   }
 }
+#supplyMenu {
+  position: absolute;
+  top: clamp(14px, 2.6vh, 30px);
+  right: clamp(16px, 2.8vw, 35px);
+  border: 1px solid var(--line);
+  padding: 0.48em 0.85em;
+  font-size: clamp(12px, 1.1vw, 16px);
+  background: #09141f;
+}
+#supplyMenu:hover {
+  color: var(--accent);
+  border-color: currentColor;
+}
+@media (max-width: 400px) {
+  #supplyMenu {
+    font-size: 11px;
+    gap: 5px;
+    right: 13px;
+    top: 12px;
+  }
+}
