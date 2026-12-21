@@ -320,6 +320,23 @@ def bake(label, rig, joints, bind, frames):
     return action
 
 
+def align_channels(library):
+    """Restore channels animated by another clip when switching actions."""
+    channels = {
+        (curve.data_path, curve.array_index): curve.group.name
+        for clip in library.values()
+        for curve in clip.fcurves
+    }
+    for clip in library.values():
+        active = {(curve.data_path, curve.array_index) for curve in clip.fcurves}
+        for (path, axis), bone in channels.items():
+            if (path, axis) in active:
+                continue
+            # Only neutral location and scale tracks are omitted in bake().
+            curve = clip.fcurves.new(path, index=axis, action_group=bone)
+            curve.keyframe_points.insert(1, 1 if path.endswith(".scale") else 0)
+
+
 def studio(scene):
     scene.world = bpy.data.worlds.new("Night hangar")
     scene.world.use_nodes = True
@@ -392,8 +409,13 @@ def stage(scene, rigs, joints, output):
                 name: bake(NAMES[i] + " / " + name, rig, joints, bind, frames)
                 for name, frames in clips[kind].items()
             }
+            align_channels(library)
             actions[kind] = library
-        rig.animation_data.action = actions[kind]["Reel"]
+        # Blender can leave a second armature unbound when it shares a
+        # previously assigned action. Patrol and Scavenger reuse Carrier.
+        reel = actions[kind]["Reel"]
+        rig.animation_data.action = reel
+        rig.animation_data.action_slot = reel.slots[0]
         rig.location = ((5.41, 3.48, 1.5, -0.68, -3.26, -5.82, 1, -1)[i], 0 if i < 6 else -4, 0)
         rig.scale = ((1, 0.94, 1.18, 0.98, 1.78, 1.025)[kind],) * 3
         if i >= 6:

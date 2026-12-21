@@ -10,6 +10,7 @@
 python3.11 -m venv ../zone-art
 ../zone-art/bin/python -m pip install bpy==4.5.4
 ../zone-art/bin/python tools/bestiary.py --blend ../Infected.blend
+../zone-art/bin/python tools/check_bestiary.py ../Infected.blend
 python3.11 bundle.py --server-zip Frostfire-Server.zip
 node tests/siege.cjs
 ```
@@ -36,5 +37,7 @@ Blender 使用工作室灯光。游戏中的张嘴、呼吸、翼片摆动、尘
 - 游戏以米为单位，面向局部 −Z，Y 轴向上。在 Blender 中对应 (x, −z, y)。WebGL 2 每名可见敌人占用一行 48 个 RGBA 浮点纹素，依次存放 16 根骨骼的仿射变换。阴影和颜色共用这次上传。多人只发送原有战斗状态和少量转身参数，客户端在快照间补足动作。
 
 ## 验收
+
+`check_bestiary.py` 用 Blender 重新打开刚生成的工程，检查四张内嵌图集、顶点权重和八套造型的动作槽。它依次切换每个动作，把每一帧的 16 个关节变换与游戏样本进行比较。检验只在内存中显示备用服装，不会保存工程。手工修改过关键帧的工程与自动生成的样本可能不同。
 
 `node tests/siege.cjs` 检查蒙皮索引、远近景、脚底、转身、连射衔接、关节长度和不同方向的倒地。`python tests/siege.py` 还会在浏览器中检查 108 名敌人的独立骨骼行、颜色与深度绘制、瞄准优先级、离线与联机流程。浏览器测试环境沿用项目根目录说明。
