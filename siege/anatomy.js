@@ -555,6 +555,25 @@ function infectedTrunk(s, id, far, variant = 0) {
   }
 }
 
+// One small indexed Blender mesh shared by the bracers, greaves and
+// pauldrons. Only decode it once. See tools/forge.py for the authoring scene.
+function appendGuard(s) {
+  const bytes = Uint8Array.from(atob(guardData), (c) => c.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  const count = view.getUint16(0, true);
+  const finishes = [mat.impactPlate, mat.blued, mat.shell, mat.pulse, mat.rubber];
+  const colors = ["c2c9d7", "385166", "d0ced7", "ff8018", "222834"];
+  const start = s.data.length / 12;
+  let pos = 2;
+  for (let i = 0; i < count; i++, pos += 12) {
+    const id = bytes[pos + 11];
+    const xyz = [0, 2, 4].map((n) => view.getInt16(pos + n, true) / 10000);
+    const normal = [6, 7, 8].map((n) => view.getInt8(pos + n) / 127);
+    s.vertex(xyz, normal, colors[id], bytes[pos + 9] / 255, bytes[pos + 10] / 255, finishes[id]);
+  }
+  for (; pos < bytes.length; pos += 2) s.indices.push(start + view.getUint16(pos, true));
+}
+
 // Transverse rings keep the shifting folds intact as the upper arm swings.
 function infectedArm(s, id) {
   const tone = ["c4afa3", "da6551", "6a635c", "4f7a71", "70504e"][id];
@@ -563,7 +582,7 @@ function infectedArm(s, id) {
     tank = id === 2,
     acid = id === 3,
     boss = id === 4;
-  const material = tank ? mat.twill : jacket ? mat.hide : mat.horn;
+  const material = tank ? mat.ripstop : jacket ? mat.hide : mat.scales;
   grow(
     s,
     [
@@ -717,7 +736,7 @@ function infectedArm(s, id) {
 function infectedElbow(s, id) {
   const wide = [0.98, 0.94, 1.23, 1.06, 1.69][id];
   const color = ["d0c0bb", "df785e", "777b8b", "478687", "583d47"][id];
-  const matId = id === 2 ? mat.shell : id >= 3 ? mat.horn : mat.hide;
+  const matId = id === 2 ? mat.shell : id >= 3 ? mat.scales : mat.hide;
   grow(
     s,
     [
@@ -741,6 +760,27 @@ function infectedElbow(s, id) {
     },
     2,
   );
+  if (id < 2) {
+    // A spiral cuff, separate from the skin so the wrap has a frayed lip.
+    grow(
+      s,
+      [
+        [-0.229, 0.046, 0.051],
+        [-0.22, 0.052, 0.056],
+        [-0.178, 0.056, 0.062],
+        [-0.148, 0.064, 0.066],
+        [-0.113, 0.072, 0.074],
+        [-0.106, 0.066, 0.068],
+      ],
+      id ? "e8b791" : "f2e6d7",
+      mat.wrapping,
+      14,
+      ([x, y, z], a, u, v) => {
+        const edge = Math.sin(a + 0.82) * 0.018 + Math.sin(4 * a + v * 11) * 0.002;
+        return [x, y + edge, z, u, 1 - v];
+      },
+    );
+  }
   if (id === 2) {
     grow(
       s,
@@ -804,6 +844,29 @@ function infectedElbow(s, id) {
     }
   }
 }
+function elbowBinding(s) {
+  grow(
+    s,
+    [
+      [-0.133, 0.064, 0.069],
+      [-0.127, 0.073, 0.075],
+      [-0.104, 0.078, 0.078],
+      [-0.071, 0.079, 0.081],
+      [-0.026, 0.077, 0.076],
+      [0.011, 0.075, 0.074],
+      [0.052, 0.071, 0.074],
+      [0.061, 0.065, 0.065],
+    ],
+    "e4d9c7",
+    mat.flexBinding,
+    14,
+    ([x, y, z], a, u, v) => {
+      const fold = 0.003 * Math.sin(v * 26 + 2 * Math.sin(a));
+      return [x + fold * Math.sin(a), y + 0.01 * Math.sin(a + 2 * v), z - fold * Math.cos(a), u, 1 - v];
+    },
+  );
+}
+
 function infectedFingers(s, clawed) {
   const color = clawed ? "dab8a6" : "c9b5ac",
     material = clawed ? mat.horn : mat.hide;
@@ -864,7 +927,7 @@ function infectedFingers(s, clawed) {
 function infectedLeg(s, part, family) {
   const animal = family === 2,
     metal = family === 1;
-  const k = animal ? mat.horn : metal ? mat.shell : mat.twill;
+  const k = animal ? mat.scales : metal ? mat.shell : mat.ripstop;
   const width = metal ? 1.075 : 1;
   const c = "ffffff";
   if (part === 0) {
@@ -995,8 +1058,8 @@ function infectedLeg(s, part, family) {
           [-0.212, 0.091, 0.096, 0.011],
           [-0.201, 0.077, 0.076, 0.012],
         ],
-        "928a87",
-        metal ? k : mat.twill,
+        "aa9d94",
+        metal ? k : mat.wrapping,
         14,
       );
     }
@@ -1163,7 +1226,7 @@ function tyrantCrown(s) {
 
 // Silhouette meshes for joints covering only a few pixels. The same bone
 // lengths, material UVs and colour persist when the scope closes the gap.
-function crowdJoint(s, part) {
+function crowdJoint(s, part, family) {
   const rings = [
     [
       [-0.124, 0.144, 0.12],
@@ -1210,7 +1273,18 @@ function crowdJoint(s, part) {
       [0.012, 0.036, 0.029],
     ],
   ];
-  grow(s, rings[part], "ffffff", part < 5 ? mat.twill : mat.hide, 8);
+  // Retain steel and horn instead of swapping them for cloth at distance.
+  const surface =
+    family === 2
+      ? mat.scales
+      : family === 1
+        ? mat.shell
+        : part < 4
+          ? mat.ripstop
+          : part === 4
+            ? mat.twill
+            : mat.hide;
+  grow(s, rings[part], "ffffff", surface, 8);
 }
 
 // The fast flanker carries back-swept scythes and the bulwark has overlapping

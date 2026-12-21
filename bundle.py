@@ -54,7 +54,7 @@ def zone_rules():
     modules = ("geometry", "level", "skeleton", "guns", "surge", "combat", "wire")
     code = "\n".join((ROOT / "siege" / (name + ".js")).read_text(encoding="utf-8")
                      for name in modules)
-    return (code + "\nexport { Outbreak, Routes, freshPlayer, freshInput, packEnemy, packPlayer, "
+    return (code + "\nexport { Outbreak, Routes, freshPlayer, freshInput, packEnemy, packPlayer, unpackEnemy, "
             "missionQuota, pulseRing, strikePoints, difficulties, scaledWave, bossProfiles, entryPoints };\n").encode("utf-8")
 
 

@@ -1,3 +1,27 @@
+// Soft body occlusion is separate from boot contact. These are all
+// instances in the existing ground pass, including with shadows disabled.
+function contactShade(fx, pose, x, z, yaw, size, near, lying, air = 0) {
+  const opacity = (near ? 0.38 : 0.55) * (1 - 0.82 * air);
+  fx.ground(13, x, z, size * 1.38, size * (lying ? 2.38 : 1.03), "181723", opacity, 0.022, yaw);
+  if (!near || lying) return;
+  for (const { foot } of pose.legs) {
+    const sole = point(foot, 0, -0.085, -0.055);
+    const gap = Math.max(0, sole[1] / size);
+    if (gap > 0.265) continue;
+    fx.ground(
+      13,
+      sole[0],
+      sole[2],
+      (0.369 + gap) * size,
+      (0.63 + gap) * size,
+      "13121b",
+      0.91 * (1 - smoothMotion(gap / 0.265)),
+      0.019,
+      yaw,
+    );
+  }
+}
+
 // Each part is authored once in joint space and instanced for the entire horde.
 function infectedModels(r, agent) {
   function make(build, cast = true) {
@@ -30,15 +54,20 @@ function infectedModels(r, agent) {
   );
   const crests = [3, 4].map((i) => make((s) => infectedCrest(s, i)));
   const crown = make(tyrantCrown);
+  const guard = make(appendGuard);
+  const binding = make(elbowBinding);
   const mantles = [crests[1], make((s) => chiefMantle(s, false)), make((s) => chiefMantle(s, true))];
   const talons = make(chiefTalons);
   const signals = bossProfiles.map((b) => b.glow);
-  const crowd = Array.from({ length: 7 }, (_, k) => make((s) => crowdJoint(s, k), k !== 6));
+  const crowd = Array.from({ length: 3 }, (_, family) =>
+    Array.from({ length: 6 }, (_, k) => make((s) => crowdJoint(s, k, family))),
+  );
+  const distantHand = make((s) => crowdJoint(s, 6, 0), false);
   const sleeveTone = ["eee6dd", "ff8433", "858c9c", "459e9d", "814552", "7793c4", "a09b7f"];
   const armTone = ["f1e4d8", "dc866e", "838590", "63958f", "8e5963", "acbfdc", "b3a59f"];
   const altDye = ["ffffff", "7185a8", "a1a283"];
   const clothes = ["fff8f0", "b0cbd2", "c4b39f", "d8bfc6", "e1dbd2"];
-  const pants = ["797a80", "714634", "a9b6c8", "508284", "794c55"];
+  const pants = ["98a1ac", "ad7053", "9ca8c0", "518e8c", "906b72"];
   const gloves = ["dbc3bb", "ca7761", "897c73", "59988b", "835660"];
   const weight = [1, 1, 1.09, 1.04, 1.26],
     grip = [1, 1.06, 1.18, 1.16, 1.81];
@@ -91,7 +120,7 @@ function infectedModels(r, agent) {
         tint[1] *= slot === 1 ? 0.84 : 1.12;
         tint[2] *= slot === 1 ? 1.57 : 1.72;
       }
-      fx.ground(13, e.x, e.z, 1.64 * e.size, 1.38 * e.size, "0b0b0d", 0.92);
+      contactShade(fx, b, e.x, e.z, e.yaw, e.size, d < 12 * e.size, e.dead > 0.23, e.air);
       if (e.type === 5) {
         agent(2, b, 0, game.time + e.id, tint, e.gait);
         if (d < 13 * e.size || e.prime || e.lunge) {
@@ -135,20 +164,30 @@ function infectedModels(r, agent) {
           : rgb(dye).map((k, i) => k * Math.min(tint[i], 1) + Math.max(0, tint[i] - 1));
       const cloth = dyed(pants[id]);
       const detail = near || id === 4;
+      const phase = attackPhase(e);
+      const effort = e.frozen || e.dead ? 0 : 0.5 + 0.5 * Math.sin(e.step * 0.642 + e.id);
+      const snarl = e.frozen
+        ? 0
+        : e.dead
+          ? 0.39
+          : clamp(0.22 * effort + Math.sin((phase * PI) / 2) ** 2 + strength * 0.53);
       r.put(
         (detail ? chest : distantChest)[model],
         b.torso,
         id === 0 ? dyed(clothes[e.id % clothes.length]) : tint,
+        1 - effort,
       );
       r.put(
         id === 2 && e.plate > 0 ? (detail ? visor : farVisor) : (detail ? heads : distantHeads)[model],
         b.head,
         tint,
+        1 - snarl,
       );
       if (id === 4 && e.plate > 0) r.put(crown, b.head, tint);
       if (id === 3) r.put(crests[0], b.torso, tint);
       if (id === 4) r.put(mantles[slot], b.torso, tint);
-      const family = detail ? legs[id < 2 ? 0 : id === 2 ? 1 : 2] : crowd;
+      const suit = id < 2 ? 0 : id === 2 ? 1 : 2;
+      const family = detail ? legs[suit] : crowd[suit];
       const scale = weight[id],
         g = grip[id];
       const sleeve = detail ? (variant ? dyed(altDye[variant]) : tint) : dyed(sleeveTone[model]);
@@ -157,15 +196,42 @@ function infectedModels(r, agent) {
       r.put(family[0], scale === 1 ? b.hips : at(b.hips, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
       for (let i = 0; i < 2; i++) {
         const { shoulder, elbow, hand } = b.arms[i];
-        r.put(detail ? upper[id] : crowd[4], shoulder, sleeve);
-        r.put(detail ? lower[id] : crowd[5], elbow, wrist);
+        r.put(detail ? upper[id] : family[4], shoulder, sleeve);
+        r.put(detail ? lower[id] : family[5], elbow, wrist);
+        if (near && id < 2) r.put(binding, hinge(shoulder, elbow), wrist);
         r.put(
-          detail ? palm[id === 0 || id === 2 ? 0 : 1] : crowd[6],
+          detail ? palm[id === 0 || id === 2 ? 0 : 1] : distantHand,
           at(hand, 0, 0, 0, 0, 0, 0, i ? -g : g, g, g),
           glove,
         );
         if (slot === 1) r.put(talons, hand, tint);
         const { hip, knee, foot } = b.legs[i];
+        if ((near || d < 9 * e.size) && (id === 2 || variant === 1)) {
+          const s = i ? 1 : -1;
+          if (id === 2) {
+            r.put(
+              guard,
+              at(shoulder, s * 0.086, -0.029, -0.111, -0.113, -s * 0.68, s * 0.18, 1.14, 1.09, 1.25),
+              tint,
+            );
+          }
+          if (id === 2 || i === 1)
+            r.put(
+              guard,
+              at(
+                elbow,
+                0,
+                -0.094,
+                id === 2 ? -0.116 : -0.073,
+                -0.073,
+                -s * 0.178,
+                0,
+                id === 2 ? 0.83 : 0.653,
+              ),
+              tint,
+            );
+          if (id === 2 || !i) r.put(guard, at(knee, 0, -0.057, -0.115, -0.19, 0, 0, scale, 1.16, 1.08), tint);
+        }
         r.put(family[1], scale === 1 ? hip : at(hip, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
         r.put(family[2], scale === 1 ? knee : at(knee, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
         r.put(family[3], scale === 1 ? foot : at(foot, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);

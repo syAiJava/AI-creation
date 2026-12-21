@@ -681,10 +681,7 @@ function newWeapons(r) {
         chargeLights(mount, lamp.world, frame.studio ? Math.floor(frame.time * 4) % 7 : game.ionCells);
       const angle = frame.studio ? frame.time * 1.43 : game.player.rotor;
       if (id === 3) r.put(barrels.world, at(mount, 0, -0.029, 0, 0, 0, angle));
-      const grab =
-        !frame.studio && game.player.reload > 0
-          ? Math.sin(PI * clamp((1 - game.player.reload / game.player.loadTime - 0.1) / 0.72))
-          : 0;
+      const grab = frame.studio ? 0 : reloadMotion(game.player).pull;
       r.put(mags[id].world, at(mount, 0, -0.034 - 0.19 * grab, 0.218 - 0.039 * grab, 0, 0, grab * 0.47));
       for (const z of [0.055, 0.33, 0.49]) {
         const x = id === 3 ? 0.087 : 0.054;
@@ -717,23 +714,32 @@ function newWeapons(r) {
       lean = p.sway,
       drift = p.bob,
       speed = p.walk;
-    const reload = p.reload > 0 ? 1 - p.reload / p.loadTime : 0;
-    const lift = Math.sin(PI * reload),
-      equip = clamp(p.equip / 0.25);
+    const shotAge = Math.max(0, game.clock - p.lastShot);
+    // A delayed return to the shoulder sits on top of the mechanical
+    // slide. The view ray and the sight picture stay centred while aiming.
+    const spring = shotAge < 0.27 ? Math.sin(shotAge * 37) * Math.exp(-shotAge * 14) * hip : 0;
+    const { lift, hold, pull: grab, seat, bolt: cycle } = reloadMotion(p);
+    const equip = clamp(p.equip / 0.25);
     const run = hip * speed,
       scale = Math.min(1, r.aspect / 0.84);
     let gun = at(
       base,
-      (0.18 * scale + 0.011 * Math.sin(drift) * speed + lean) * hip - 0.025 * lift,
+      (0.18 * scale + 0.013 * Math.sin(drift - 0.5) * speed + lean) * hip - 0.025 * lift,
       -0.096 -
-        hip * (0.089 + Math.sin(2 * drift) * 0.006 * speed + Math.sin(frame.time * 2.15) * 0.002) -
+        hip * (0.089 + Math.sin(2 * drift - 0.42) * 0.008 * speed + Math.sin(frame.time * 2.15) * 0.002) -
         0.21 * equip +
         0.056 * lift +
+        0.019 * seat +
         0.013 * kick,
-      0.238 + hip * 0.061 - 0.05 * kick - 0.035 * lift,
-      -0.065 * hip - 0.102 * kick - 0.31 * lift + 0.6 * equip + 0.01 * Math.sin(drift) * run,
+      0.238 + hip * 0.061 - 0.05 * kick - 0.035 * lift - 0.023 * spring - 0.022 * cycle,
+      -0.065 * hip - 0.102 * kick - 0.024 * spring - 0.31 * lift + 0.6 * equip + 0.01 * Math.sin(drift) * run,
       -0.155 * hip * scale - 0.16 * lift - lean * 0.73,
-      -0.053 * hip - 0.71 * lift + 0.026 * run * Math.sin(drift) + p.tilt * 0.022,
+      -0.053 * hip -
+        0.71 * lift +
+        0.042 * seat +
+        0.029 * run * Math.sin(drift - 0.97) +
+        p.tilt * 0.029 +
+        0.023 * spring,
     );
     if (p.inspect > 0) {
       const progress = 1 - p.inspect / 2.36;
@@ -753,7 +759,6 @@ function newWeapons(r) {
     r.put(bodies[id].hand, gun);
     if (id === 1) chargeLights(gun, lamp.hand, game.ionCells);
     r.put(lenses[id], gun, null, 0.85);
-    const grab = Math.sin(PI * clamp((reload - 0.1) / 0.72));
     r.put(mags[id].hand, at(gun, 0, -0.034 - 0.221 * grab, 0.218 - 0.039 * grab, 0, 0, grab * 0.47));
     if (id === 3) r.put(barrels.hand, at(gun, 0, -0.029, 0, 0, 0, p.rotor));
     // A few localized, additive highlights keep the sight picture clean.
@@ -776,16 +781,19 @@ function newWeapons(r) {
       left,
       at(
         gun,
-        (id === 3 ? -0.104 : 0) - 0.012 * grab,
-        (id === 3 ? -0.098 : -0.016) - 0.175 * grab,
-        (id === 3 ? 0.312 : 0.367) - 0.18 * grab,
-        -0.35 * grab,
+        mix(id === 3 ? -0.104 : 0, -0.021, hold) + 0.039 * grab,
+        mix(id === 3 ? -0.098 : -0.016, -0.034, hold) - 0.209 * grab,
+        mix(id === 3 ? 0.312 : 0.367, 0.217, hold) - 0.039 * grab,
+        -0.28 * hold,
         0,
-        -0.38 * grab,
+        -0.33 * hold + 0.47 * grab,
       ),
     );
     if (id !== 3)
-      r.put(bolt, at(gun, id === 1 ? -0.036 : -0.045, id === 1 ? -0.014 : 0.001, 0.048 - 0.04 * clamp(kick)));
+      r.put(
+        bolt,
+        at(gun, id === 1 ? -0.036 : -0.045, id === 1 ? -0.014 : 0.001, 0.048 - 0.04 * clamp(kick + cycle)),
+      );
     for (const shell of game.shells) {
       const t = shell.age;
       r.put(

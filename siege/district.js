@@ -931,8 +931,8 @@ function spriteFactory(r) {
   const ray = r.mesh(rod, "light");
   const fx = {
     frame: null,
-    ground(k, x, z, w, h, c, a, y = 0.038) {
-      r.put(quads[k], at(base, x, y, z, PI / 2, 0, 0, w, h, 1), c, a);
+    ground(k, x, z, w, h, c, a, y = 0.038, yaw = 0) {
+      r.put(quads[k], at(base, x, y, z, PI / 2, yaw, 0, w, h, 1), c, a);
     },
     sprite(k, p, w, h, c, a, angle = 0) {
       const f = fx.frame;

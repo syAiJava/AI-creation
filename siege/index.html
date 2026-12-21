@@ -27,7 +27,7 @@
   <div class="locator"><i></i> QUARANTINE ZONE</div>
   <h1>封锁区<em>07</em></h1>
   <div id="boot" role="status">
-   <span id="bootLabel">加载战场贴图</span><b id="loadCount">0 / 10</b>
+   <span id="bootLabel">加载战场贴图</span><b id="loadCount">0 / 11</b>
    <i aria-hidden="true"></i>
   </div>
   <div id="modes" role="group" aria-label="行动模式">
@@ -319,11 +319,12 @@
   const pack = document.getElementById("textures");
   const status = document.getElementById("boot");
   let count = 0;
+  const total = 11;
   pack.addEventListener("load", (event) => {
     if (event.target.tagName !== "IMG") return;
-    document.getElementById("loadCount").textContent = ++count + " / 10";
-    status.style.setProperty("--progress", count / 10);
-    if (count === 10) document.getElementById("bootLabel").textContent = "正在准备战场";
+    document.getElementById("loadCount").textContent = ++count + " / " + total;
+    status.style.setProperty("--progress", count / total);
+    if (count === total) document.getElementById("bootLabel").textContent = "正在准备战场";
   }, true);
 }
 </script>
@@ -337,6 +338,7 @@
 <img id="regaliaMap" hidden alt="" src="art/regalia.webp">
 <img id="mutantMap" hidden alt="" src="art/mutants.webp">
 <img id="skylineMap" hidden alt="" src="art/skyline.webp">
+<img id="gearMap" hidden alt="" src="art/gear.webp">
 </div>
 <script src="geometry.js"></script>
 <script src="shaders.js"></script>
@@ -345,6 +347,7 @@
 <script src="district.js"></script>
 <script src="skeleton.js"></script>
 <script src="operators.js"></script>
+<script src="guard-data.js"></script>
 <script src="anatomy.js"></script>
 <script src="infected.js"></script>
 <script src="metalwork.js"></script>

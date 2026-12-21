@@ -58,6 +58,7 @@ class Renderer {
         "regaliaMap",
         "mutantMap",
         "skylineMap",
+        "gearMap",
         "etchMap",
       ].forEach((s, i) => gl.uniform1i(gl.getUniformLocation(p, s), i));
       return u;
@@ -79,7 +80,10 @@ class Renderer {
       texture(i < 3 ? i : i + 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.generateMipmap(gl.TEXTURE_2D);
-      if (anis && (i === 0 || i === 1 || i === 3 || i === 4 || i === 6 || i === 9 || i === 11))
+      if (
+        anis &&
+        (i === 0 || i === 1 || i === 3 || i === 4 || i === 5 || i === 6 || i === 9 || i === 11 || i === 12)
+      )
         gl.texParameterf(
           gl.TEXTURE_2D,
           anis.TEXTURE_MAX_ANISOTROPY_EXT,
@@ -230,6 +234,7 @@ class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
       gl.viewport(0, 0, size, size);
       gl.useProgram(this.depth.program);
+      gl.uniform1f(this.depth.clock, time);
       gl.uniform1i(this.depth.hand, hand);
       gl.uniform1i(this.depth.studio, !!frame.studio);
       gl.clear(gl.DEPTH_BUFFER_BIT);

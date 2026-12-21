@@ -20,13 +20,13 @@ def step(page, milliseconds):
 
 
 def loading_screen(browser, game):
-    # Stop the HTML stream after the second of the ten WebGL textures.
+    # Stop the HTML stream after the second of the eleven WebGL textures.
     partial = game[:game.index(b'<img id="armoryMap"')]
     assert partial.count(b'data:image/webp;base64,') == 3
     page = browser.new_page(offline=True)
     page.set_content(partial.decode() + "</div></body></html>")
     assert page.locator("#boot").is_visible() and page.is_disabled("#start")
-    assert page.inner_text("#loadCount") == "2 / 10"
+    assert page.inner_text("#loadCount") == "2 / 11"
     assert page.evaluate("document.querySelector('#cover').naturalWidth > 0")
     page.context.close()
     print("PASS title, cover and progress before all textures arrive")
@@ -48,7 +48,7 @@ def browser_round(browser, url, touch):
     wait(page, "window.render_game_to_text && !document.querySelector('#start').disabled")
     assert state(page)["mode"] == "title", errors
     assert page.is_hidden("#squadOpen") == url.startswith("file:")
-    assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "10 / 10"
+    assert page.locator("#boot").is_hidden() and page.inner_text("#loadCount") == "11 / 11"
     # On a short landscape screen, both faces occupy the right half of the cover.
     assert page.locator("#bar .tools").evaluate("node => node.getBoundingClientRect().right < innerWidth * .58")
     page.evaluate("window.advanceTime(0)")
@@ -270,7 +270,7 @@ def main():
         classic = build(root)
         siege = root / "Frostfire-3D.html"
         game = siege.read_bytes()
-        assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 11
+        assert b'<script src=' not in game and game.count(b'data:image/webp;base64,') == 12
         with sync_playwright() as pw, service(root) as url:
             assert urlopen(url, timeout=10).read() == (root / "Frostfire-Lobby.html").read_bytes()
             for route in ("/dungeon/", "/dungeon", "/dungeon/index.html", "/Frostfire-Save.html"):

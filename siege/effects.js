@@ -258,7 +258,7 @@ function sceneRenderer(canvas, images) {
           : at(base, p.x, 0.26, p.z, PI * 0.48, p.yaw + PI, 0.06);
         const pose = agentPose(root, game.time, p);
         agent(mate.hero, pose, mate.outfit, game.time, null, p.walk);
-        fx.ground(13, p.x, p.z, 1.44, 1.27, "08070a", 0.86);
+        contactShade(fx, pose, p.x, p.z, p.yaw, 1, dist < 12, !p.hp);
         if (p.hp) gun({ player: p, ionCells: mate.ion % 6 }, view, pose.gun, fx);
         else fx.ground(13, p.x, p.z, 3.1, 3.1, "ff6421", 0.54);
       }
@@ -266,7 +266,7 @@ function sceneRenderer(canvas, images) {
         const p = game.player,
           pose = agentPose(at(base, p.x, 0, p.z, 0, p.yaw + PI), game.time, p);
         agent(game.hero || 0, pose, game.outfit, game.time, null, p.walk);
-        fx.ground(13, p.x, p.z, 1.44, 1.27, "08070a", 0.86);
+        contactShade(fx, pose, p.x, p.z, p.yaw, 1, true, false);
         view.muzzle = point(pose.gun, 0, 0, guns[p.gun].barrel);
         gun(game, view, pose.gun, fx);
       } else gun(game, view);

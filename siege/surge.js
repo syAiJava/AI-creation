@@ -39,7 +39,10 @@ function surgeWave(g) {
     ])
       g.spawn(t, x, z);
   }
-  const ranks = (g.assisted ? 38 : 28) + Math.min(33, 5 * (w - 1));
+  // The crouched, planted poses give head lock a cleaner lane. Move one
+  // reserve row up in the assisted solo finale, keeping the same wave budget.
+  const front = g.assisted && !g.teamSize && w === surgeTotals.length ? 8 : 0;
+  const ranks = (g.assisted ? 38 : 28) + Math.min(33, 5 * (w - 1)) + front;
   const size = Math.min(72, ranks + 5 * ((g.teamSize || 1) - 1) + (g.tier?.pressure || 0) * 3);
   // Stagger the opening ranks across the road. A clear firing lane is
   // worth seeking out for piercing shots and chain reactions.

@@ -324,7 +324,7 @@ function operatorParts(r, id, lightweight = false) {
           ],
           0.025,
           shade(hair, 1 + 0.21 * d),
-          mat.hair,
+          mat.looseHair,
           0.78,
           7,
           18,
@@ -620,7 +620,7 @@ function operatorParts(r, id, lightweight = false) {
         ],
         0.036,
         "326fae",
-        mat.satin,
+        mat.ribbon,
         0.075,
         7,
         32,
@@ -635,7 +635,7 @@ function operatorParts(r, id, lightweight = false) {
         ],
         0.024,
         "94d7ff",
-        mat.satin,
+        mat.ribbon,
         0.081,
         7,
         19,
@@ -1111,33 +1111,66 @@ function elbowFor(a, b, pole, l = 0.306, h = 0.261) {
   const side = unit(offset(pole, dir, -dot(dir, pole)));
   return offset(offset(a, dir, along), side, Math.sqrt(Math.max(0.0004, l * l - along * along)));
 }
-function agentPose(root, time, player, stance = 0) {
+// Magazine motion follows the insert and bolt sounds in movePlayer. Both
+// perspectives, the support hand and every remote player share these curves.
+function reloadMotion(p) {
+  const t = p?.reload > 0 ? 1 - p.reload / p.loadTime : 0;
+  const lift = smoothMotion(t / 0.23) * smoothMotion((1 - t) / 0.31);
+  const hold = smoothMotion((t - 0.045) / 0.15) * smoothMotion((0.835 - t) / 0.19);
+  const pull = smoothMotion((t - 0.183) / 0.167) * smoothMotion((0.57 - t) / 0.146);
+  const seat = smoothMotion((t - 0.522) / 0.048) * smoothMotion((0.66 - t) / 0.09);
+  const bolt =
+    p?.reload > 0 ? smoothMotion((0.316 - p.reload) / 0.106) * smoothMotion((p.reload - 0.074) / 0.136) : 0;
+  return { lift, hold, pull, seat, bolt };
+}
+function agentPose(root, time, player) {
   const show = !player,
     p = player || {};
-  const phase = p.bob || 0,
+  const cycle = (p.bob || 0) / TAU;
+  const phase = cycle * TAU - fieldStride.stance * PI,
     speed = show ? 0 : p.walk,
-    sway = Math.sin(phase) * speed;
-  const crouch = show ? 0 : 0.024 * p.aim + 0.055 * clamp(p.dash * 6);
-  const hips = at(
-    root,
-    show ? 0.012 : 0,
-    (show ? 0.917 : 0.913) - crouch - 0.026 * speed * Math.sin(phase) ** 2,
+    sway = Math.sin(phase) * speed,
+    support = Math.cos(phase) * speed,
+    lateral = p.sideStep || 0,
+    forward = p.forwardStep || 0;
+  const breath = Math.sin(time * 2.31) + 0.239 * Math.sin(time * 4.62 - 0.61);
+  const lean = 0.085 * lateral + (p.sway || 0) * 1.49;
+  const crouch = show ? 0 : 0.024 * p.aim + 0.077 * clamp(p.dash * 6);
+  const pelvis = at(
+    base,
+    show ? 0.012 + 0.006 * breath : support * 0.028 + 0.019 * lateral,
+    (show ? 0.908 : 0.895) - crouch - 0.052 * support * support + 0.004 * breath,
     0,
     0.015,
-    show ? -0.19 : -0.135 - 0.11 * sway,
-    show ? -0.048 : 0.028 * sway,
+    show ? -0.19 + 0.015 * breath : -0.125 - 0.138 * sway * forward + 0.13 * lateral,
+    show ? -0.048 : -0.052 * support + 0.33 * lean,
   );
+  const feet = [];
+  for (let i = 0; i < 2; i++) {
+    const d = i ? 1 : -1,
+      u = cycle + (i ? 0 : 0.5);
+    if (show) feet.push({ x: d * 0.168, y: 0.089, z: d * -0.077, roll: 0 });
+    else {
+      const f = bootPath(u - Math.floor(u), fieldStride, d, speed, 0.159, forward, lateral);
+      f.z += d * (0.066 + 0.05 * Math.abs(lateral)) - 0.026;
+      feet.push(f);
+    }
+  }
+  settlePelvis(pelvis, feet, 0.088);
+  const hips = join(root, pelvis);
+  const legs = plantedLegs(root, pelvis, feet, 0.088);
+  const dip = 0.895 - pelvis[10];
   const flinch = show ? 0 : p.slide;
   const pitch = show ? 0 : p.pitch;
-  const reload = p.reload > 0 ? Math.sin((1 - p.reload / p.loadTime) * PI) : 0;
+  const { lift: reload, hold, pull, seat, bolt } = reloadMotion(p);
   const torso = at(
     hips,
     0,
     0,
     0,
-    (show ? 0.021 : -0.084) + pitch * 0.49 + 0.047 * flinch + 0.01 * Math.sin(time * 2.4),
-    show ? 0.254 : 0.48 + 0.084 * sway,
-    show ? 0.08 : 0.035 * reload - 0.023 * sway,
+    (show ? 0.021 : -0.084 - 0.044 * speed) + pitch * 0.49 + 0.085 * flinch + 0.014 * breath,
+    show ? 0.254 - 0.01 * breath : 0.48 + 0.16 * sway * forward - 0.15 * lateral + 0.094 * reload,
+    show ? 0.08 : 0.079 * reload + 0.029 * support + 0.67 * lean,
   );
   const head = at(
     torso,
@@ -1145,74 +1178,58 @@ function agentPose(root, time, player, stance = 0) {
     0.702,
     -0.039,
     show ? -0.17 + 0.016 * Math.sin(time * 2) : 0.11 + pitch * 0.37,
-    show ? -0.237 + 0.044 * Math.sin(time) : -0.348,
-    show ? -0.076 : 0.064,
+    show ? -0.237 + 0.05 * Math.sin(time) : -0.348 - 0.114 * reload - lean,
+    show ? -0.076 + 0.018 * Math.sin(1.59 * time) : 0.064 - 0.53 * lean + 0.034 * flinch,
   );
-  const legs = [],
-    arms = [];
+  const arms = [];
   const gun = show
     ? at(root, -0.265, 0.997 + 0.007 * Math.sin(time * 2.4), -0.188, 0.986, PI + 0.73, 0.87)
     : at(
         root,
-        -0.128 + 0.055 * reload,
-        1.422 - crouch + 0.017 * flinch + 0.138 * Math.sin(pitch) - 0.118 * reload,
-        0.014 * flinch - 0.21 - 0.034 * speed,
+        -0.128 + 0.055 * reload - lean * 0.28 + sway * 0.011,
+        1.422 -
+          dip * 0.81 +
+          0.031 * flinch +
+          0.138 * Math.sin(pitch) -
+          0.118 * reload +
+          0.004 * breath +
+          0.024 * seat,
+        0.042 * flinch - 0.21 - 0.034 * speed + 0.037 * bolt,
         -pitch - 0.134 * flinch + 0.43 * reload + clamp(p.equip * 3) * 0.7,
         PI + 0.04 - 0.2 * reload,
-        0.031 - 0.49 * reload,
+        0.031 - 0.49 * reload + 0.62 * lean + 0.016 * sway + 0.058 * seat,
       );
   for (const d of [-1, 1]) {
-    let hip = at(hips, d * 0.088, -0.002, 0);
-    const stride = d * Math.cos(phase) * speed;
-    const foot = at(
-      root,
-      d * (show ? 0.168 : 0.171) + stride * (p.sideStep || 0) * 0.24,
-      0.088 + (show ? 0 : 0.151 * Math.max(0, -d * Math.sin(phase)) * speed),
-      show ? d * -0.077 : -0.025 + d * 0.062 + stride * (p.forwardStep || 0) * 0.297,
-      show ? 0 : stride * 0.18,
-      -d * 0.136,
-    );
-    const a = point(hip),
-      b = point(foot);
-    const knee = elbowFor(a, b, vector(root, d * 0.245, 0, -1), 0.416, 0.409);
     const ref = vector(root, 0, 0, 1);
-    legs.push({ hip: mountBone(a, knee, 0.416, ref), knee: mountBone(knee, b, 0.409, ref), foot });
     const arm = point(torso, d * 0.177, 0.462, 0.001);
-    const handPoint =
+    const handle = p.gun === 3;
+    const handMatrix =
       d < 0
-        ? point(gun, 0.027, -0.091, -0.023)
+        ? at(gun, 0.027, -0.091, -0.023, -0.09, -0.5, 0.16)
         : show
-          ? point(hips, 0.186, 0.092, -0.034)
-          : point(
+          ? at(hips, 0.186, 0.092, -0.034, 0.68, -0.33, -0.61)
+          : at(
               gun,
-              p.gun === 3 ? -0.116 : -0.04,
-              -0.097 - 0.181 * reload,
-              (p.gun === 3 ? 0.338 : 0.322) - 0.145 * reload,
+              mix(handle ? -0.116 : -0.04, -0.045, hold) + 0.039 * pull,
+              -0.097 - 0.181 * pull + 0.013 * seat,
+              mix(handle ? 0.338 : 0.322, 0.213, hold) - 0.039 * pull,
+              2.44 - 0.58 * hold,
+              0.5,
+              0.71 + 0.44 * pull,
             );
+    const handPoint = point(handMatrix);
     const elbow = elbowFor(
       arm,
       handPoint,
       vector(root, d * (show ? 0.84 : 0.63), show ? -0.69 : -1, show ? 0.7 : 0.24),
     );
-    const handMatrix =
-      show && d > 0
-        ? at(hips, 0.186, 0.092, -0.034, 0.68, -0.33, -0.61)
-        : at(
-            gun,
-            d < 0 ? 0.027 : -0.04,
-            d < 0 ? -0.091 : -0.097 - 0.181 * reload,
-            d < 0 ? -0.023 : (p.gun === 3 ? 0.338 : 0.322) - 0.145 * reload,
-            d < 0 ? -0.09 : 2.44,
-            d * 0.5,
-            d < 0 ? 0.16 : 0.71,
-          );
     arms.push({
       shoulder: mountBone(arm, elbow, 0.306, ref),
       elbow: mountBone(elbow, handPoint, 0.261, ref),
       hand: handMatrix,
     });
   }
-  return { hips, torso, head, legs, arms, gun };
+  return { hips, torso, head, legs, arms, gun, sway: Math.sin(phase - 0.72) * speed + lean * 3 };
 }
 // Keep the flex transform at the same twelve floats as a rigid instance.
 // The upper and lower tangents retain their actual lengths during IK reach.
@@ -1234,19 +1251,29 @@ function operatorRenderer(r) {
     const rig = rigs.get(id),
       { hips, torso, head, legs, arms } = pose;
     const jacket = outfit === 1 && id !== 2;
-    function put(piece, m) {
-      if (piece) r.put(piece, m, tint);
+    function put(piece, m, weight = 1) {
+      if (piece) r.put(piece, m, tint, weight);
     }
     put(rig.hips, hips);
     put(jacket ? rig.jacket : rig.torso, torso);
     put(rig.head, head);
-    const swing = 0.068 * Math.sin(time * 2.36) + 0.132 * velocity * Math.sin(time * 6.4);
+    const swing = 0.052 * Math.sin(time * 2.36) + 0.157 * (pose.sway ?? velocity * Math.sin(time * 6.4));
     if (rig.tail)
       put(
         rig.tail,
-        at(head, 0, 0.108, 0.098, -0.066 - 0.29 * velocity + 0.06 * Math.cos(time * 3), swing, 0.075 + swing),
+        at(
+          head,
+          0,
+          0.108,
+          0.098,
+          -0.066 - 0.29 * velocity + 0.06 * Math.cos(time * 3),
+          swing,
+          0.075 + 0.62 * swing,
+        ),
+        1 - clamp(velocity),
       );
-    if (rig.scarf && !jacket) put(rig.scarf, at(torso, 0, 0.547, 0.049, -velocity * 0.49, swing, 0.03));
+    if (rig.scarf && !jacket)
+      put(rig.scarf, at(torso, 0, 0.547, 0.049, -velocity * 0.49, swing, 0.03), 1 - clamp(velocity));
     for (let i = 0; i < 2; i++) {
       const { hip, knee, foot } = legs[i],
         { shoulder, elbow, hand } = arms[i];

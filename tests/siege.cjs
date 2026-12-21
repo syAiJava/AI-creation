@@ -9,6 +9,7 @@ for (const file of [
   "level",
   "skeleton",
   "operators",
+  "guard-data",
   "anatomy",
   "infected",
   "metalwork",
@@ -18,6 +19,7 @@ for (const file of [
   "weapons",
   "surge",
   "combat",
+  "wire",
 ]) {
   const name = path.join(__dirname, "../siege/", file + ".js");
   vm.runInThisContext(fs.readFileSync(name, "utf8"), { filename: name });
@@ -74,6 +76,12 @@ for (const file of [
   }
   assert(sample(1, 7, 3).kinds.has(mat.predator));
   assert(sample(2, 7, 3, 60).kinds.has(mat.rebreather));
+  assert(sample(2, 7, 3, 60).kinds.has(mat.impactPlate));
+  assert(!sample(2, 7, 19, 60).kinds.has(mat.impactPlate));
+  assert(sample(0, 1, 3).kinds.has(mat.wrapping));
+  assert(sample(3, 7, 3).kinds.has(mat.scales));
+  assert(sample(3, 7, 19).kinds.has(mat.scales));
+  assert(sample(0, 1, 3).kinds.has(mat.flexBinding));
   assert(!sample(2, 7, 3).kinds.has(mat.rebreather));
   assert(sample(3, 7, 3).kinds.has(mat.venom));
   const bosses = [0, 1, 2].map((slot) => {
@@ -85,6 +93,121 @@ for (const file of [
   assert(sample(5, 7, 3).kinds.has(mat.mutant));
   console.log("PASS infected close and distance meshes, three outfits and breakable plates");
 }
+// Walk a whole cycle in world space. During flat contact the boot must
+// cancel translation exactly. Also test world-scale bones on a turned rig.
+{
+  const gap = (a, b) => Math.hypot(...sub(a, b));
+  const dt = 1 / 120;
+  for (let type = 0; type < types.length; type++) {
+    const g = new Outbreak(() => {}, 701);
+    g.start();
+    const e = g.spawn(type, 0, -7);
+    const size = types[type].scale;
+    const stride = strides[type];
+    Object.assign(e, { step: 0, gait: 1, yaw: 0.47, size });
+    const stance = [null, null];
+    for (let tick = 0; tick <= 180; tick++) {
+      const t = tick / 180;
+      e.step = TAU * t;
+      e.x = -Math.sin(e.yaw) * stride.length * size * t;
+      e.z = -7 - Math.cos(e.yaw) * stride.length * size * t;
+      const { legs } = poseOf(e);
+      for (let i = 0; i < 2; i++) {
+        const { hip, knee, foot } = legs[i];
+        assert(gap(point(hip, 0, -0.416, 0), point(knee)) < 1e-6);
+        assert(gap(point(knee, 0, -0.409, 0), point(foot)) < 1e-6);
+        assert(Math.abs(gap(point(knee), point(foot)) / size - 0.409) < 1e-5);
+        for (const z of [-0.19, 0.085]) assert(point(foot, 0, -0.088, z)[1] >= -0.0001);
+        const local = t - (i ? 0 : 0.5);
+        if (local < 0.1 || local > stride.stance - 0.13) continue;
+        const sole = point(foot, 0, -0.088, 0);
+        assert(sole[1] < 0.002);
+        if (!stance[i]) stance[i] = sole;
+        assert(gap(stance[i], sole) < 1e-6);
+      }
+    }
+    assert(stance.every(Boolean));
+
+    // The transition from the last wind-up tick to contact must not
+    // teleport a wrist or reset an interrupted swing back to idle.
+    const wrist = () => poseOf(e).arms.map((a) => point(a.hand, 0, -0.07, 0));
+    const motion = (a, b) => Math.max(...a.map((v, i) => gap(v, b[i]))) / size;
+    e.gait = 0;
+    e.wind = dt;
+    const before = wrist();
+    e.wind = 0;
+    e.swipe = 0.319;
+    assert(motion(before, wrist()) < 0.025);
+    e.swipe = 0;
+    e.wind = types[type].wind * 0.39;
+    const loaded = wrist();
+    releaseAttack(e);
+    assert(!e.wind && !e.swipe && motion(loaded, wrist()) < 1e-6);
+    const restored = poseOf(unpackEnemy(packEnemy(e)));
+    assert(
+      motion(
+        loaded,
+        restored.arms.map((a) => point(a.hand, 0, -0.07, 0)),
+      ) < 0.03,
+    );
+    for (let i = 0; i < 36; i++) g.moveEnemy(e, g.player, dt);
+    assert.equal(e.unwind, 0);
+  }
+  console.log("PASS six planted strides, exact leg lengths, swipe contact, interruption and wire poses");
+}
+{
+  const g = new Outbreak(() => {}, 89);
+  g.start(1);
+  const p = g.player;
+  p.invul = 0;
+  const hunt = g.spawn(5, 0, p.z + 4.9);
+  hunt.leapCd = hunt.wait = 0;
+  let air = 0,
+    contact = false;
+  for (let i = 0; i < 131; i++) {
+    const before = poseOf(hunt);
+    g.moveEnemy(hunt, p, 1 / 120);
+    air = Math.max(air, hunt.air);
+    if (hunt.swipe) {
+      const landed = poseOf(hunt);
+      for (const j of [0, 1])
+        assert(Math.hypot(...sub(point(before.arms[j].hand), point(landed.arms[j].hand))) < 0.18);
+      contact = true;
+      break;
+    }
+  }
+  assert(air > 0.74 && contact && hunt.air === 0 && p.hp < p.maxHp);
+  for (const [x, z] of [
+    [0, 1],
+    [1, 0],
+    [-1, -1],
+  ]) {
+    const player = freshPlayer(1);
+    Object.assign(player, { sideStep: x / Math.hypot(x, z), forwardStep: z / Math.hypot(x, z), walk: 1 });
+    for (let i = 0; i < 90; i++) {
+      player.bob = (TAU * i) / 90;
+      const b = agentPose(base, i / 60, player);
+      for (const { knee, foot } of b.legs) {
+        assert(Math.abs(Math.hypot(...sub(point(knee), point(foot))) - 0.409) < 0.0001);
+        assert(foot[10] >= 0.088);
+      }
+      for (const { elbow, hand } of b.arms)
+        assert(Math.hypot(...sub(point(elbow, 0, -0.261, 0), point(hand))) < 1e-5);
+    }
+  }
+  for (const weapon of guns) {
+    const p = { loadTime: weapon.reload, reload: weapon.reload * 0.64 };
+    assert.equal(reloadMotion(p).pull, 1);
+    p.reload = p.loadTime * 0.43;
+    assert(reloadMotion(p).pull < 0.0001 && reloadMotion(p).seat > 0.999);
+    p.reload = 0.21;
+    assert(reloadMotion(p).bolt > 0.999);
+    p.reload = 0;
+    assert(Object.values(reloadMotion(p)).every((v) => !v));
+  }
+  console.log("PASS pounce into hit, strafing, wrist targets, reload insertion and bolt timing");
+}
+
 function tick(g, ticks) {
   for (let i = 0; i < ticks; i++) g.step(1 / 120);
 }

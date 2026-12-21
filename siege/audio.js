@@ -191,7 +191,7 @@ class Soundscape {
     this.muted = false;
     this.active = false;
     this.breath = 0;
-    this.step = 0.13;
+    this.footfall = -1;
   }
   setup(context = null, output = null) {
     if (this.ctx) return;
@@ -417,9 +417,10 @@ class Soundscape {
         this.breath = 0.69;
       }
     }
-    if (p.walk > 0.5 && (this.step -= dt) <= 0) {
-      this.play(this.bank.thud, 0.126, 1.27 + Math.random() * 0.2);
-      this.step = 0.33;
-    }
+    // The same contact phase drives footsteps, boots and camera.
+    const footfall = Math.floor(p.bob / PI);
+    if (p.walk > 0.5 && footfall !== this.footfall)
+      this.play(this.bank.thud, 0.118, 1.27 + Math.random() * 0.2);
+    this.footfall = footfall;
   }
 }

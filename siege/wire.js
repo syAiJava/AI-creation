@@ -31,6 +31,14 @@ const enemyFields = [
   "vz",
   "bossSlot",
   "stage",
+  "bank",
+  "air",
+  "dive",
+  "unwind",
+  "fromBack",
+  "fromStrike",
+  "fromFollow",
+  "fromCrouch",
 ];
 const bodyZones = ["", "head", "body", "arm", "leg", "pulse", "blast"];
 const playerFields = [
@@ -77,7 +85,9 @@ function packEnemy(e) {
   const a = [e.id, e.type, e.flinch ? bodyZones.indexOf(e.hitZone) : 0];
   for (const field of enemyFields) {
     const value = e[field] || 0;
-    a.push(field === "dead" && value ? Math.max(1, Math.round(value * 100)) : Math.round(value * 100));
+    // A tiny positive timer still puts a limb in a different phase.
+    const event = field === "dead" || field === "wind" || field === "prime" || field === "lunge";
+    a.push(event && value ? Math.max(1, Math.round(value * 100)) : Math.round(value * 100));
   }
   while (a.length > 11 && !a.at(-1)) a.pop();
   return a;

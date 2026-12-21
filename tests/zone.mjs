@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 const { SquadGame } = await import(pathToFileURL(resolve(process.argv[2], "server/zone-game.mjs")));
+const { unpackEnemy } = await import(pathToFileURL(resolve(process.argv[2], "server/zone-rules.mjs")));
 const api = process.argv[3] + "/api/siege";
 const members = [1, 2, 3, 4].map((id) => ({ id, name: "队员" + id, gun: id - 1 }));
 const game = new SquadGame(members, "surge", 150);
@@ -191,7 +192,13 @@ for (let i = 0; i < 36000; i++) {
       if (hell.bosses.length === 3) together++;
       for (const b of hell.bosses) {
         const wire = enemies.find((a) => a[0] === b.id);
-        assert.deepEqual(wire.slice(-2), [b.bossSlot * 100, b.stage * 100]);
+        // The original boss fields must keep their positions. Optional
+        // motion values can follow, and clients decode the entire pose.
+        assert.deepEqual(wire.slice(31, 33), [b.bossSlot * 100, b.stage * 100]);
+        const decoded = unpackEnemy(wire);
+        assert.equal(decoded.bossSlot, b.bossSlot);
+        assert.equal(decoded.stage, b.stage);
+        assert(Math.abs(decoded.bank - b.bank) < 0.0051);
         seen.add(b.bossSlot + "." + b.stage);
       }
     }

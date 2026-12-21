@@ -169,6 +169,13 @@ const mat = {
   scavenger: 87,
   patrolCoat: 88,
   cowl: 89,
+  ripstop: 90,
+  impactPlate: 91,
+  wrapping: 92,
+  scales: 93,
+  looseHair: 94,
+  ribbon: 95,
+  flexBinding: 96,
   hunterSkin: 46,
   hunterArm: 59,
 };

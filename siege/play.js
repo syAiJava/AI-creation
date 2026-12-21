@@ -233,6 +233,7 @@ async function init() {
       "regaliaMap",
       "mutantMap",
       "skylineMap",
+      "gearMap",
     ].map(el);
     await Promise.all(images.map((im) => im.decode()));
     scene = sceneRenderer(canvas, images);

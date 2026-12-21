@@ -43,7 +43,37 @@ flat out int kind;
 void main(){
   int surface=int(uvKind.z+.5);
   mat3 basis=mat3(ax,ay,az);
-  if(surface==49||surface==50||surface==59){
+  vec3 local=pos,normal=norm;
+  // Opaque instances reuse the otherwise unused opacity value as a
+  // motion weight. Shadows follow the same vertices as the colour pass.
+  float motion=1.-mul.a;
+  if(surface==94||surface==95){
+    bool hair=surface==94;
+    float t=clamp(-pos.y*(hair?2.12:3.37),0.,1.);
+    float delay=clock*(hair?4.8:6.31)-3.7*t+pos.x*3.;
+    float w=t*t*(.013+.053*motion);
+    local.x+=w*sin(delay);
+    local.z+=w*(.46+.52*cos(delay+.8));
+    local.y+=w*.32*(1.+sin(delay+1.84));
+    surface=hair?37:44;
+  }else if(motion>0.){
+    if(surface==70||surface==71||surface==73||surface==78||surface==86){
+      // The jaw pivots under the ears. Fix the eye line, bridge of the nose
+      // and rear skull. Never stretch a hard visor or a cloth face cover.
+      float weight=smoothstep(.518,.843,uvKind.y)*smoothstep(.018,.094,-pos.z);
+      float angle=motion*weight*(surface==70||surface==86?.123:.206);
+      float c=cos(angle),s=sin(angle);
+      mat2 hinge=mat2(c,-s,s,c);
+      vec2 pivot=vec2(-.019,-.021);
+      local.yz=hinge*(pos.yz-pivot)+pivot;
+      normal.yz=hinge*norm.yz;
+    }else if(surface==74||surface==75||surface==77||surface==80||surface==88||surface==89){
+      float ribs=smoothstep(.141,.399,pos.y)*(1.-smoothstep(.413,.518,pos.y));
+      local.xz*=1.+.025*motion*ribs;
+      local.y+=.003*motion*ribs;
+    }
+  }
+  if(surface==49||surface==50||surface==59||surface==96){
     // Flex meshes use the hinge axis and the two bone directions. Integrate
     // the interpolated tangent for a smooth elbow/knee in both render passes.
     float h=surface==50?.089:.067;
@@ -53,17 +83,18 @@ void main(){
     vec3 z=cross(ax,y);
     basis=mat3(ax,y*length(ax),z);
     p=origin+az*pos.y+(ay-az)*arc+ax*pos.x+z*pos.z;
-    surface=surface==59?46:surface-8;
-  }else p=basis*pos+origin;
+    surface=surface==96?92:surface==59?46:surface-8;
+  }else p=basis*local+origin;
 #ifdef DEPTH
   gl_Position=vec4(sunlight(p),1.);
 #else
-  N=normalize(basis*(norm/max(vec3(.00000001),vec3(dot(ax,ax),dot(ay,ay),dot(az,az)))));
+  N=normalize(basis*(normal/max(vec3(.00000001),vec3(dot(ax,ax),dot(ay,ay),dot(az,az)))));
   vec3 absN=abs(norm);
   // Keep a single projection across a triangle, even on a rolled edge.
   planeAxis=absN.y>max(absN.x,absN.z)?1:(absN.z>absN.x?2:0);
   materialPoint=pos;
   tint=color; variation=mul; uv=uvKind.xy; kind=surface;
+  if(surface>=70||int(uvKind.z+.5)>=94)variation.a=1.;
   vec3 v=p-eye;
   vec3 q=hand?p:vec3(dot(v,camX),dot(v,camY),dot(v,camZ));
   gl_Position=vec4(q.xy*lens,q.z*1.00059-.08002,q.z);
@@ -144,7 +175,7 @@ in vec2 uv;
 flat in int kind;
 uniform sampler2D materials,actors,signs;
 uniform sampler2D armoryMap,districtMap,strainMap,operatorsMap,atelierMap;
-uniform sampler2D regaliaMap,mutantMap,etchMap,skylineMap;
+uniform sampler2D regaliaMap,mutantMap,etchMap,skylineMap,gearMap;
 uniform sampler2DShadow shadow;
 uniform bool shadows;
 uniform vec3 burns[3];
@@ -269,6 +300,7 @@ vec3 weaponSurface(vec3 n,vec3 v,vec3 tintBase,vec2 tex){
 // panels of the tall sheet wrap around sleeves, horns and limbs. Keep
 // derivatives continuous across the seam and leave space for coarse mips.
 vec3 creatureTex(int tile,vec2 st) {
+  if(tile>=20)return atlas(gearMap,clamp(st,.002,.998),tile-20);
   if(tile>=4&&tile<=7)return atlas(strainMap,st,tile-4);
   bool actor=tile<4||tile>=16;
   tile=tile<4?tile:tile>=16?tile-12:tile-8;
@@ -284,7 +316,8 @@ float spot(vec2 a,vec2 radius){
 }
 vec3 creatureSurface(vec3 n,vec3 v,vec3 baseColor,float depth){
   int artwork=kind-70;
-  int tile=artwork>=18?4:artwork>=16?0:artwork;
+  bool kit=artwork>=20;
+  int tile=kit?(artwork==21?14:artwork==23?15:13):artwork>=18?4:artwork>=16?0:artwork;
   vec2 uv0=clamp(uv,.001,.999);
   bool hunt=tile==9;
   bool mask=tile==2;
@@ -314,8 +347,18 @@ vec3 creatureSurface(vec3 n,vec3 v,vec3 baseColor,float depth){
     float edge=smoothstep(.42,.551,abs(uv.x-.5));
     alb=mix(alb,back,edge);
   }
-  float grain=dot(alb,vec3(.25,.62,.13));
   float near=1.-smoothstep(3.,11.,depth);
+  // Keep the fine weave separate from large painted folds. The low-pass
+  // sample follows the UV chart, so the fibres stay fixed as the joint bends.
+  float detail=0.;
+  if(kit){
+    vec2 tileOrigin=vec2(float(artwork%2),float((artwork-20)/2));
+    vec2 address=(tileOrigin+.023+clamp(uv0,.001,.999)*.954)*.5;
+    vec3 low=textureLod(gearMap,address,3.25).rgb;
+    detail=clamp(dot(alb-low,vec3(.244,.66,.096)),-.164,.193)*near;
+    alb=alb*(artwork==20?1.32:artwork==21?1.14:artwork==22?1.03:1.26)+detail*.32;
+  }
+  float grain=dot(alb,vec3(.25,.62,.13));
 
   if(hunt){
     // Blend through the ears into the back of the skull, never across the eyes.
@@ -324,7 +367,8 @@ vec3 creatureSurface(vec3 n,vec3 v,vec3 baseColor,float depth){
   }
   float metallic=smoothstep(.03,.26,alb.r-alb.b)*smoothstep(.19,.52,grain);
   float relief=cloth?.0062:armor?.005:shell?.0048:hunt?.00032:.0023;
-  n=reliefNormal(n,grain,relief*near);
+  n=reliefNormal(n,grain+detail*(cloth?.53:1.04),relief*near);
+  bool skin=tile==0||tile==1||tile==12||hunt;
   float shade=shadows?visibility(p,n):1.;
   float incidence=clamp(dot(-v,n),0.,1.);
   float edge=pow(1.-incidence,3.);
@@ -341,7 +385,23 @@ vec3 creatureSurface(vec3 n,vec3 v,vec3 baseColor,float depth){
   float strength=clamp(.82+grain*.45,.82,1.23);
   vec3 warm=vec3(1.,.691,.378);
   vec3 cool=vec3(.583,.817,1.);
+  // A warm transmission edge on skin, a broad sky reflection on plates,
+  // and a grazing fabric sheen. Crevices retain their colour in backlight.
+  float rim=pow(1.-incidence,2.4)*smoothstep(-.41,.66,dot(n,sun));
+  if(skin){
+    light+=vec3(.18,.096,.059)*rim+.057*vec3(1.,.743,.64)*bounce;
+    gloss+=.097*smoothstep(.19,.58,grain);
+  }
   vec3 color=alb*baseColor*(hunt?1.12:armor?1.24:1.09)*light;
+  if(kit){
+    color*=1.+min(0.,detail)*.91;
+    gloss=clamp(gloss+detail*(armor?.97:.43),.06,.92);
+  }
+  if(cloth)color+=mix(vec3(.51,.68,.89),warm,day)*pow(1.-incidence,4.)*.116;
+  if(armor||shell){
+    float edgeWear=smoothstep(.26,.72,grain+.81*detail);
+    color+=cool*(.025+.119*edgeWear)*bounce;
+  }
   vec3 sheen=vec3(1.,.888,.792)*pow(max(0.,dot(reflection,key)),16.+36.*gloss)*.29;
   sheen+=cool*pow(max(0.,dot(reflection,fill)),26.)*.19;
   sheen+=warm*shade*pow(max(0.,dot(reflection,sun)),25.+24.*gloss)*.87;
@@ -355,6 +415,12 @@ vec3 creatureSurface(vec3 n,vec3 v,vec3 baseColor,float depth){
   }
   color+=sheen*gloss*strength*smoothstep(.009,.17,grain);
   color+=edge*mix(cool,warm,clamp(.4+n.x*.7,0.,1.))*(.10+.11*day+.17*gloss);
+  color+=rim*vec3(1.,.624,.316)*(.17+.22*gloss)*shade;
+  if(artwork==23){
+    float fissure=smoothstep(.093,.34,alb.r-alb.b)*smoothstep(.344,.71,alb.r);
+    color+=vec3(1.,.245,.036)*fissure*(.75+.24*sin(6.*clock-p.y*3.2));
+  }
+  if(artwork==21)color+=vec3(.676,.263,.044)*smoothstep(.15,.5,alb.r-alb.b);
   color*=ao;
   // Local emission follows the pigments. Retain the eyelids, dark pupils
   // and veins over the luminous core instead of overlaying opaque sprites.

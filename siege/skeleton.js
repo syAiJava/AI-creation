@@ -8,65 +8,278 @@ const types = [
   { name: "破城者", hp: 2110, speed: 1.42, scale: 1.78, reward: 1800, damage: 24, wind: 1.1 },
   { name: "变异猎手", hp: 91, speed: 2.91, scale: 1.025, reward: 195, damage: 12, wind: 0.38 },
 ];
+// Stride distance is one full left/right cycle in body lengths. A foot in
+// stance cancels the root's travel. Fast runners have a short flight phase.
+const fieldStride = { length: 2.76, stance: 0.249, lift: 0.342 };
+const strides = [
+  { length: 1.31, stance: 0.57, lift: 0.135, tilt: 0.194, swing: 0.48 },
+  { length: 1.98, stance: 0.36, lift: 0.266, tilt: 0.417, swing: 0.98 },
+  { length: 1.19, stance: 0.598, lift: 0.12, tilt: 0.199, swing: 0.39 },
+  { length: 1.37, stance: 0.554, lift: 0.15, tilt: 0.318, swing: 0.56 },
+  { length: 1.22, stance: 0.61, lift: 0.129, tilt: 0.246, swing: 0.47 },
+  { length: 1.86, stance: 0.386, lift: 0.231, tilt: 0.244, swing: 0.84 },
+];
+function smoothMotion(x) {
+  x = clamp(x);
+  return x * x * (3 - 2 * x);
+}
+// t runs from touchdown to the next touchdown. The return curve matches
+// both the position and ground speed at lift-off and at the heel strike.
+function bootPath(t, stride, side, amount, width, reach, lateral = 0) {
+  const contact = stride.stance;
+  const pass = clamp((t - contact) / (1 - contact));
+  const rise = Math.sin(PI * pass);
+  const lift = rise * rise * (1.32 - 0.64 * pass);
+  const swing = t - 0.5 * contact - pass * pass * (3 - 2 * pass);
+  const heel = smoothMotion(1 - Math.min(t / 0.096, (1 - t) / 0.115));
+  const push = smoothMotion((t - contact + 0.13) / 0.18) * smoothMotion((0.69 - pass) * 2.8);
+  const roll = (heel * 0.139 - push * 0.39) * amount * reach;
+  const c = Math.cos(roll),
+    sn = Math.sin(roll);
+  const pivot = roll > 0 ? 0.085 : -0.194;
+  // Roll about the heel or toe, not about the airborne ankle.
+  const advance = stride.length * amount * swing;
+  return {
+    x: side * (width + lift * 0.034 * amount) + lateral * advance,
+    y: 0.089 * c + pivot * sn + stride.lift * lift * amount,
+    z: reach * advance + 0.089 * sn + pivot * (1 - c),
+    roll,
+  };
+}
+
+// Solve both chains in the actor's local frame. Limit the pelvis height
+// before solving the knees so a long stride never pulls a boot off the floor.
+function settlePelvis(pelvis, feet, width) {
+  let ceiling = Infinity;
+  for (let i = 0; i < 2; i++) {
+    const f = feet[i],
+      s = i ? width : -width;
+    const dx = pelvis[9] + s * pelvis[0] - f.x;
+    const dz = pelvis[11] + s * pelvis[2] - f.z;
+    const maxHeight = f.y + Math.sqrt(Math.max(0.01, 0.822 ** 2 - dx * dx - dz * dz)) - s * pelvis[1];
+    ceiling = Math.min(ceiling, maxHeight);
+  }
+  const gap = Math.max(0, 0.046 - Math.abs(pelvis[10] - ceiling));
+  pelvis[10] = Math.min(pelvis[10], ceiling) - (gap * gap) / (4 * 0.046);
+}
+function plantedLegs(root, pelvis, feet, width) {
+  const thigh = 0.416,
+    shin = 0.409;
+  for (let i = 0; i < 2; i++) {
+    const s = i ? 1 : -1;
+    const f = feet[i];
+    const x = pelvis[9] + s * width * pelvis[0];
+    const y = pelvis[10] + s * width * pelvis[1];
+    const z = pelvis[11] + s * width * pelvis[2];
+    const dx = x - f.x,
+      dy = y - f.y,
+      dz = z - f.z;
+    const h = Math.sqrt(dx * dx + dy * dy) || 0.0001;
+    const d = Math.sqrt(h * h + dz * dz);
+    const a = dx / h,
+      b = dy / h;
+    const cos = clamp((d * d + thigh * thigh - shin * shin) / (2 * d * thigh), -1, 1);
+    const sin = Math.sqrt(1 - cos * cos);
+    const ly = (h * cos - dz * sin) / d,
+      lz = (dz * cos + h * sin) / d;
+    const ky = (h - thigh * ly) / shin,
+      kz = (dz - thigh * lz) / shin;
+    const hip = join(root, [b, -a, 0, a * ly, b * ly, lz, -a * lz, -b * lz, ly, x, y, z]);
+    const knee = join(root, [
+      b,
+      -a,
+      0,
+      a * ky,
+      b * ky,
+      kz,
+      -a * kz,
+      -b * kz,
+      ky,
+      x - thigh * a * ly,
+      y - thigh * b * ly,
+      z - thigh * lz,
+    ]);
+    const foot = at(root, f.x, f.y, f.z, f.roll, -s * 0.087);
+    feet[i] = { hip, knee, foot };
+  }
+  return feet;
+}
+
+// Wind-up, contact and recovery share a continuous timeline. The damage
+// frame stays authoritative, even for an interrupted attack or a slow boss.
+function attackPhase(e) {
+  if (e.wind > 0) return clamp(1 - e.wind / types[e.type].wind);
+  if (e.swipe > 0) return 2 - clamp(e.swipe / 0.319);
+  return 0;
+}
+function attackLayers(e) {
+  const hunter = e.type === 5,
+    boss = e.type === 4,
+    fast = hunter || e.type === 1;
+  const attack = attackPhase(e);
+  const wind = attack <= 1 ? attack : 0;
+  const recover = attack > 1 ? 2 - attack : 0;
+  const pivot = boss ? 0.67 : fast ? 0.49 : 0.55;
+  const load = smoothMotion(wind / pivot);
+  const release = smoothMotion((wind - pivot) / (1 - pivot));
+  const back = load * (1 - release);
+  const strike = Math.max(release, smoothMotion(recover), smoothMotion(e.dive || 0));
+  const follow = 16 * (recover * (1 - recover)) ** 2;
+  const coil = hunter && e.prime > 0 ? smoothMotion(1 - e.prime / 0.47) : 0;
+  const spring = hunter && e.lunge > 0 ? smoothMotion((0.39 - e.lunge) / 0.126) : 0;
+  const crouch = coil + (e.lunge > 0 ? 1 - spring : 0);
+  if (!e.unwind) return { back, strike, follow, crouch };
+  const w = smoothMotion(e.unwind);
+  return {
+    back: mix(back, e.fromBack, w),
+    strike: mix(strike, e.fromStrike, w),
+    follow: mix(follow, e.fromFollow, w),
+    crouch: mix(crouch, e.fromCrouch, w),
+  };
+}
+
+// Cancel damage immediately, but let the in-flight pose yield to the hit.
+// Capturing the individual weights avoids playing the wind-up backwards.
+function releaseAttack(e) {
+  if (e.wind || e.swipe || e.prime || e.lunge) {
+    const layers = attackLayers(e);
+    e.fromBack = layers.back;
+    e.fromStrike = layers.strike;
+    e.fromFollow = layers.follow;
+    e.fromCrouch = layers.crouch;
+    e.unwind = 1;
+  }
+  e.wind = e.swipe = e.prime = e.lunge = e.dive = 0;
+}
 function poseOf(e) {
-  const phase = e.step,
-    wave = Math.sin(phase),
-    side = Math.sin(e.id * 912.77);
+  const id = e.type,
+    stride = strides[id],
+    hunter = id === 5,
+    boss = id === 4;
+  const fast = hunter || id === 1,
+    heavy = id === 2 || boss,
+    spit = id === 3;
   const size = e.size,
-    fallen = clamp(e.dead / 0.46),
-    fall = Math.sin((fallen * PI) / 2);
-  const stumble = clamp(e.flinch / 0.2),
-    hunter = e.type === 5,
-    fast = e.type === 1 || hunter,
-    heavy = e.type === 2 || e.type === 4;
-  const unsteady = clamp((e.reel || 0) / 0.14);
-  const gait = clamp(e.gait) * (1 - fall) * (1 - 0.81 * unsteady);
-  const charge = e.wind > 0 ? 1 - e.wind / types[e.type].wind : 0;
-  const swing = clamp(e.swipe / 0.32),
+    phase = e.step,
+    cycle = phase / TAU;
+  const beat = phase - PI * stride.stance,
+    wave = Math.sin(beat),
+    drive = Math.cos(beat);
+  const offset = Math.sin(e.id * 912.77);
+  const lead = e.id & 1 ? 1 : -1;
+  const breath = Math.sin(phase * 0.61 + e.id * 1.27);
+  const fallen = clamp(e.dead / (heavy ? 0.53 : 0.455));
+  const fall = smoothMotion(fallen),
+    stand = 1 - fall;
+  const hitTime = e.hitZone === "head" ? 0.233 : 0.173;
+  const response = smoothMotion((hitTime - e.flinch + 0.003) / 0.068);
+  const stumble = response * smoothMotion(e.flinch / (hitTime - 0.046));
+  const unsteady = smoothMotion((e.reel || 0) / 0.124) * response;
+  const recoil = stumble * (e.hitForce || 0) * (boss ? 0.68 : 1);
+  const snap = recoil * (e.hitZone === "head" ? 1.25 : 0.43);
+  const front = e.hitFront ?? 1,
+    sidePull = (e.hitSide || 0) * recoil,
     hit = e.strike;
-  const recoil = stumble * (e.hitForce || 0),
-    snap = recoil * (e.hitZone === "head" ? 1.25 : 0.43);
-  const sidePull = (e.hitSide || 0) * recoil;
-  const front = e.hitFront ?? 1;
-  const telegraph = hunter && e.prime > 0 ? 1 - e.prime / 0.47 : 0;
-  const leap = hunter && e.lunge > 0 ? Math.sin((PI * e.lunge) / 0.39) : 0;
-  const spin = side * (0.03 + fall * 0.31) + 0.06 * wave * gait;
-  const hips = at(
+  const { back, strike, follow, crouch } = e.layers || attackLayers(e);
+  const leap = hunter ? e.air || 0 : 0;
+  const brace = clamp(back + strike + crouch + leap);
+  const gait = clamp(e.gait) * stand * (1 - 0.81 * unsteady) * (1 - 0.75 * brace);
+  const sway = wave * gait,
+    weight = drive * gait;
+  const bank = (e.bank || 0) * gait;
+  const hang = Math.sin(fallen * PI),
+    tuck = smoothMotion((fallen - 0.22) / 0.78);
+  let root = at(
     base,
     e.x,
-    0.91 * size -
-      fall * size * 0.73 +
-      (leap * 0.315 - telegraph * 0.196) * size +
-      Math.sin(fallen * PI) * (0.13 * size + (e.lift || 0)) -
-      unsteady * 0.029 * size +
-      0.028 * gait * size * Math.cos(phase * 2) -
+    (leap * 0.29 - fall * 0.69 + 0.13 * hang) * size +
+      hang * (e.lift || 0) -
       Math.max(0, e.dead - 1.86) * 0.55,
     e.z,
-    fall * (front < -0.36 ? -1.48 : 1.49) + 0.11 * recoil * front,
+    0,
     e.yaw,
-    fall * (side * 0.15 - (e.hitSide || 0) * 0.33) - 0.168 * sidePull,
+    0,
     size,
   );
+  const width = hunter ? 0.091 : 0.109;
+  const hips = at(
+    base,
+    weight * (heavy ? 0.044 : 0.032) + lead * (back - strike) * 0.035 - sidePull * 0.044,
+    0.88 +
+      (fast ? 0.057 : 0.035) * gait * (drive * drive - 0.59) +
+      0.006 * breath -
+      (unsteady * 0.057 + crouch * 0.192 + (boss ? 0.152 : 0.076) * strike + 0.044 * follow + 0.029 * back),
+    (back - strike * 1.34) * 0.053 + 0.029 * recoil * front,
+    0,
+    -0.145 * sway + lead * (back - strike) * 0.13,
+    -0.046 * weight - bank * 0.04 + 0.021 * offset,
+  );
+  const feet = [];
+  for (let i = 0; i < 2; i++) {
+    const s = i ? 1 : -1;
+    const u = cycle + (i ? 0 : 0.5);
+    const f = bootPath(
+      u - Math.floor(u),
+      stride,
+      s,
+      gait,
+      (hunter ? 0.114 : heavy ? 0.183 : 0.144) + 0.07 * brace,
+      1,
+    );
+    f.z +=
+      s * (0.061 * (1 - gait) + lead * (0.087 * brace - 0.229 * leap)) +
+      unsteady * front * 0.138 * s +
+      fall * (0.124 + 0.092 * s);
+    f.y += leap * (0.224 - s * lead * 0.058) + fall * (0.045 + s * offset * 0.02);
+    f.x += s * tuck * (0.116 + 0.072 * offset);
+    f.roll -= leap * (0.47 - s * lead * 0.193) + tuck * 0.19;
+    feet.push(f);
+  }
+  settlePelvis(hips, feet, width);
+  // Pivot the whole solved pose about the pelvis on a kill. Preserve the
+  // velocity and direction of the shot as the body settles.
+  if (fall > 0) {
+    const dir = front < -0.36 ? -1 : 1;
+    const center = at(
+      root,
+      hips[9],
+      hips[10],
+      hips[11],
+      dir * (fall * 1.49 + 0.063 * Math.sin(fallen * TAU)),
+      offset * 0.14 * fall,
+      fall * (offset * 0.19 - (e.hitSide || 0) * 0.33),
+    );
+    root = at(center, -hips[9], -hips[10], -hips[11]);
+  }
+  const legs = plantedLegs(root, hips, feet, width);
+  const hipWorld = join(root, hips);
+
+  const twist = lead * ((spit ? 0.14 : 0.38) * strike - 0.24 * back + 0.129 * follow);
+  const tilt =
+    -stride.tilt +
+    gait * (fast ? -0.062 : -0.023) +
+    0.041 * weight +
+    0.015 * breath +
+    0.31 * recoil * front -
+    0.259 * crouch -
+    0.365 * leap +
+    (boss ? 0.43 : spit ? 0.34 : 0.188) * back -
+    (boss ? 0.62 : spit ? 0.23 : 0.271) * strike -
+    0.085 * follow +
+    fall * (stride.tilt - 0.09);
   const torso = at(
-    hips,
+    hipWorld,
     0,
     0,
     0,
-    (hunter
-      ? -0.195 - 0.365 * leap - 0.261 * telegraph
-      : fast
-        ? -0.39
-        : e.type === 3
-          ? -0.31
-          : e.type === 4
-            ? -0.22
-            : -0.165) -
-      0.083 * wave * gait +
-      recoil * front * 0.31 -
-      0.16 * swing +
-      0.14 * charge,
-    -0.16 * wave * gait + spin * 0.55 + hit * 0.34 * stumble,
-    spin + hit * 0.16 * stumble,
+    tilt,
+    0.317 * sway + twist + 0.165 * bank + hit * 0.28 * stumble,
+    -0.094 * weight +
+      0.048 * offset +
+      lead * 0.126 * (back - strike) +
+      0.15 * hit * stumble -
+      0.19 * bank -
+      0.184 * sidePull,
     heavy ? 1.17 : 1,
     1,
     1,
@@ -76,75 +289,83 @@ function poseOf(e) {
     0,
     hunter ? 0.706 : 0.719,
     hunter ? -0.034 : -0.093,
-    (e.type === 3 ? 0.273 : fast ? 0.195 : 0.12) +
-      0.3 * leap +
-      0.21 * telegraph +
-      0.385 * snap * front +
-      0.093 * Math.sin(phase * 2),
-    0.05 * wave + hit * snap * 0.27,
-    side * 0.127 - hit * 0.3 * stumble,
+    -0.61 * tilt +
+      0.12 * leap +
+      0.34 * snap * front +
+      0.048 * gait * Math.sin(beat * 2 - 0.79) +
+      0.024 * breath +
+      0.12 * back,
+    -0.104 * sway - twist * 0.84 + bank * 0.15 + hit * snap * 0.21,
+    offset * 0.088 - hit * 0.28 * stumble + 0.061 * weight + sidePull * 0.12,
     heavy ? 0.826 : 0.922,
     0.92,
     0.922,
   );
-  const legs = [],
-    arms = [];
+  const arms = [];
   for (const s of [-1, 1]) {
-    const swingLeg = s * wave * gait;
-    const hip = at(
-      hips,
-      s * (hunter ? 0.091 : 0.109),
-      0,
-      0,
-      0.097 +
-        telegraph * 0.57 +
-        leap * (s * 0.93 - 0.4) +
-        swingLeg * (fast ? 0.84 : 0.59) +
-        unsteady * s * 0.26 * front +
-        fall * (0.29 + s * 0.22),
-      s * 0.09,
-      s * (0.082 + fall * 0.37),
-    );
-    const bend =
-      0.174 + 1.1 * telegraph + 0.53 * leap + Math.max(0, -s * Math.cos(phase)) * (fast ? 0.97 : 0.65) * gait;
-    const knee = at(hip, 0, -0.416, 0, -bend);
-    const foot = at(knee, 0, -0.409, 0, 0.096 + 0.3 * Math.max(0, -swingLeg), 0, -0.083 * s);
-    legs.push({ hip, knee, foot });
-    const reach = hunter
-      ? 0.483 - 0.939 * swingLeg - 0.87 * telegraph + leap * (0.985 + s * 0.39)
-      : (s > 0 ? 0.72 : 0.92) + s * side * 0.33 - swingLeg * (fast ? 1.22 : 0.61);
-    const lift = e.type === 4 ? charge * 2.41 : charge * 1.2;
-    const flail = hit === s ? stumble * 0.71 + recoil * (e.hitZone === "arm" ? 0.67 : 0.19) : 0;
+    // The elbow follows the clavicle, the wrist trails the forearm. The
+    // off arm counterbalances a swipe instead of duplicating the strike.
+    const attacking = lead === s || boss;
+    const counter = s * Math.sin(beat - 0.18) * gait;
+    const late = s * Math.sin(beat - 0.73) * gait;
+    const flail = hit === s ? stumble * 0.49 + recoil * (e.hitZone === "arm" ? 0.67 : 0.16) : 0;
+    const loose = fast ? 0.37 : heavy ? 0.485 : spit ? 0.46 : 0.708;
+    const rest = loose + 0.17 * s * offset + counter * stride.swing + breath * 0.04;
+    const loaded = boss ? 2.783 : spit ? 0.152 : attacking ? -0.44 : 1.112;
+    const contact = boss ? 1.357 : spit ? 0.085 : attacking ? 1.843 : -0.183;
+    const reach =
+      rest * (1 - back - strike) +
+      loaded * back +
+      contact * strike +
+      flail -
+      crouch * 0.957 +
+      leap * (1.127 + s * lead * 0.414) -
+      (attacking ? 0.49 : 0.21) * follow;
+    const spread = (attacking ? 0.64 : 0.136) * back + (spit ? 0.561 : 0.141) * strike;
     const shoulder = at(
       torso,
       s * (hunter ? 0.177 : 0.24),
-      hunter ? 0.462 : 0.48,
-      hunter ? 0.001 : 0.01,
-      reach + flail + lift + 0.57 * swing - fall * 1.21,
-      -s * 0.064,
+      (hunter ? 0.462 : 0.48) + 0.021 * s * weight + 0.042 * back + (attacking ? 0.023 : -0.028) * strike,
+      (hunter ? 0.001 : 0.01) - 0.029 * counter - (attacking ? 0.061 : -0.023) * strike,
+      mix(reach, 0.19 + offset * s * 0.36, tuck),
+      s * (-0.092 - 0.21 * back + (boss ? 0.129 : attacking ? 0.488 : -0.18) * strike + 0.244 * follow),
       s *
-        (0.19 +
-          0.46 * telegraph +
-          leap * 0.294 +
-          0.187 * Math.cos(phase + s) +
-          charge * 0.37 +
-          fall * 0.72 +
+        (0.179 +
+          0.08 * s * offset +
+          0.096 * late +
+          spread +
+          0.46 * crouch +
+          leap * 0.32 +
+          tuck * (0.58 + 0.21 * offset) +
           flail * 0.6),
     );
+    const flex = (fast ? 0.81 : 0.556) + 0.084 * s * offset + 0.28 * late + 0.051 * breath;
     const elbow = at(
       shoulder,
       0,
       -0.306,
       0,
-      (hunter ? 0.41 : 0.58) + 0.19 * Math.sin(s + phase) + s * 0.079 + stumble * 0.29,
+      mix(flex + 0.26 * back, attacking ? 0.131 : 0.571, strike) +
+        0.29 * stumble +
+        0.216 * follow -
+        0.235 * leap,
       0,
-      -s * 0.16,
+      -s * (0.213 + 0.112 * back),
     );
-    const hand = at(elbow, 0, -0.261, 0, -0.35 - 0.31 * Math.cos(phase), s * 1.06, s * 0.19);
+    const hand = at(
+      elbow,
+      0,
+      -0.261,
+      0,
+      -0.341 - 0.247 * s * gait * Math.sin(beat - 1.283) - 0.14 * back + 0.414 * strike,
+      s * (1.048 - 0.357 * strike),
+      s * (0.19 + 0.089 * breath),
+    );
     arms.push({ shoulder, elbow, hand });
   }
-  return { hips, torso, head, legs, arms };
+  return { hips: hipWorld, torso, head, legs, arms };
 }
+
 // Broad phase first, then ray/sphere intersection along each animated segment.
 // Padding is deliberately small, so an aimed shot cannot hit through concrete.
 function targetsOf(e) {

@@ -386,6 +386,10 @@ class Outbreak {
       yaw: Math.atan2(x - this.player.x, z - this.player.z),
       step: v * TAU,
       gait: 0.95,
+      bank: 0,
+      air: 0,
+      dive: 0,
+      unwind: 0,
       speed: base.speed * (0.892 + 0.208 * this.rng()) * (1 + Math.min(0.72, (this.wave - 1) * 0.048)),
       dead: 0,
       flinch: 0,
@@ -445,7 +449,7 @@ class Outbreak {
       y = cross(z, x);
     const eye = [
       p.x,
-      1.59 + p.walk * 0.022 * Math.cos(2 * p.bob) - 0.09 * Math.sin(clamp(p.dash / 0.168) * PI),
+      1.59 - p.walk * 0.016 * Math.cos(2 * (p.bob - PI * fieldStride.stance)) - 0.09 * Math.sin(clamp(p.dash / 0.168) * PI),
       p.z,
     ];
     const fov =
@@ -640,8 +644,7 @@ class Outbreak {
       const dist = Math.hypot(e.x - p.x, e.z - p.z);
       if (e.dead || dist > 9) continue;
       e.frozen = e.type === 4 ? 0.57 : 2.32;
-      e.wind = 0;
-      e.swipe = 0;
+      releaseAttack(e);
       this.wound(
         e,
         this.perks.has("vortex") && !e.heavy ? e.hp : boosted ? 136 : 68,
@@ -945,11 +948,7 @@ class Outbreak {
     this.impact(e, zone, where, dir, impulse, side, dead);
     e.glow = 0.09;
     e.slowed = zone === "leg" ? 1.48 : Math.max(e.slowed, 0.145);
-    if (!e.heavy && impulse >= 7) e.wind = 0;
-    if (dead || e.frozen || impulse >= 7) {
-      e.prime = 0;
-      e.lunge = 0;
-    }
+    if (dead || e.frozen || (!e.heavy && impulse >= 7)) releaseAttack(e);
     const reaction = zone === "pulse" ? "ice" : e.heavy && !crit && zone !== "blast" ? "hard" : "flesh";
     this.spray(where, dir, reaction, crit ? 22 : dead ? 15 : 8);
     if (zone !== "pulse" && zone !== "blast") {
@@ -1127,10 +1126,9 @@ class Outbreak {
     const dir = Math.max(1, Math.hypot(u.x, u.z));
     p.aim = damp(p.aim, u.ads && !p.reload && !p.equip && !p.dash ? 1 : 0, 17, dt);
     const move = clamp(Math.hypot(u.x, u.z));
-    p.walk = damp(p.walk, move, 12, dt);
+    const startX = p.x, startZ = p.z;
     p.sideStep = damp(p.sideStep || 0, u.x / dir, 12, dt);
     p.forwardStep = damp(p.forwardStep || 0, u.z / dir, 12, dt);
-    p.bob += dt * p.walk * (u.sprint ? 11.7 : 9.23);
     p.tilt = damp(p.tilt, -u.x * 0.72, 12, dt);
     const speed = (u.sprint && !u.ads && !u.fire ? 7.5 : 5.3) * (1 - p.aim * 0.39);
     const dodge = Math.min(dt, p.dash),
@@ -1141,6 +1139,9 @@ class Outbreak {
     p.z += p.dz * dodge * 22.8 + ((u.z * c - u.x * s) * speed * remain) / dir;
     p.dash -= dodge;
     resolveWalls(p, 0.326);
+    const travel = Math.min(speed * move * remain, Math.hypot(p.x - startX, p.z - startZ));
+    p.bob += travel * TAU / fieldStride.length;
+    p.walk = damp(p.walk, dt > 0 ? travel / (speed * dt) : 0, 12, dt);
     if (previous > 0) {
       if (previous > p.loadTime * 0.43 && p.reload <= p.loadTime * 0.43) this.event("insert");
       if (previous > 0.21 && p.reload <= 0.21) this.event("bolt");
@@ -1177,6 +1178,11 @@ class Outbreak {
     const kind = types[e.type],
       boss = e.type === 4;
     if (e.dead) e.dead += dt;
+    if(e.unwind > 0){
+      e.unwind = Math.max(0, e.unwind - dt / (e.heavy ? 0.27 : 0.197));
+      if(!e.unwind) e.fromBack=e.fromStrike=e.fromFollow=e.fromCrouch=0;
+    }
+    if (e.air && !e.lunge) e.air = Math.max(0, e.air - dt * 7);
     for (const name of ["flinch", "glow", "swipe", "slowed", "frozen", "wait", "voice", "reel", "brace"])
       e[name] = Math.max(e[name] - dt, 0);
     e.x += e.vx * dt;
@@ -1219,6 +1225,14 @@ class Outbreak {
           e.wait = 0.79;
           this.damage(kind.damage, e.x, e.z);
         }
+        // The warning locks the trajectory. A close target shortens the
+        // visible arc without changing travel time, reach or damage.
+        e.air =
+          smoothMotion((0.39 - e.lunge) / 0.126) *
+          smoothMotion(e.lunge / 0.16) *
+          smoothMotion((d - 1.07) / 1.73);
+        // Reach forward on the way down, before contact starts recovery.
+        e.dive = e.lunge && !blocked ? clamp((2.91 - d) / 1.84) : 0;
         if (!e.lunge) e.route = 0;
         return;
       }
@@ -1268,7 +1282,9 @@ class Outbreak {
       e.wind = kind.wind;
     }
     const walk = !e.wind && (!targetInRange || d > range * 0.82);
-    e.gait = damp(e.gait, walk ? 1 : 0, 9, dt);
+    const startX = e.x,
+      startZ = e.z;
+    let distance = 0;
     if (walk) {
       e.route -= dt;
       if (e.route <= 0) {
@@ -1283,10 +1299,12 @@ class Outbreak {
       const speed = e.speed * (e.slowed ? 0.52 : 1) * rage * stride;
       e.x += Math.sin(heading) * speed * dt;
       e.z += Math.cos(heading) * speed * dt;
-      e.step += (speed * 3.17 + 0.69) * dt;
-      e.yaw += deltaAngle(heading + PI, e.yaw) * clamp(dt * 10);
+      distance = speed * dt;
+      const turn = deltaAngle(heading + PI, e.yaw);
+      e.bank = damp(e.bank, clamp(turn, -1, 1), 8, dt);
+      e.yaw += turn * clamp(dt * 10);
     } else {
-      e.step += dt;
+      e.bank = damp(e.bank, 0, 8, dt);
       e.yaw += deltaAngle(face, e.yaw) * clamp(dt * 13);
     }
     const safe = 0.394 + e.radius;
@@ -1295,6 +1313,11 @@ class Outbreak {
       e.z -= (dz * (safe - d)) / d;
     }
     resolveWalls(e, e.radius);
+    // Drive footsteps from resolved travel, not velocity commands, gun
+    // knockback or the push that separates a tightly packed crowd.
+    const moved = Math.min(distance, Math.hypot(e.x - startX, e.z - startZ));
+    e.gait = damp(e.gait, distance ? moved / distance : 0, 13, dt);
+    e.step += (moved * TAU) / (e.size * strides[e.type].length) + (1 - e.gait) * dt * 2.16;
   }
   feedWave(reserve = 0) {
     if (this.surge) feedSurge(this, reserve);

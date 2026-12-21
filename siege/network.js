@@ -145,8 +145,10 @@ class TeamView extends Outbreak {
         next.pose = poseOf(next);
         return next;
       }
-      const { x, z, yaw, step } = e;
-      Object.assign(e, next, { x, z, yaw, step, to: next });
+      const { x, z, yaw, step, gait, bank, air } = e;
+      const layers = e.layers || attackLayers(e);
+      next.layers = attackLayers(next);
+      Object.assign(e, next, { x, z, yaw, step, gait, bank, air, layers, to: next });
       return e;
     });
     this.bosses = this.enemies.filter((e) => e.type === 4 && e.hp > 0);
@@ -157,7 +159,8 @@ class TeamView extends Outbreak {
       const before = this.actors.find((s) => s.id === a.id);
       const p = { ...to };
       if (a.id !== this.id && before && !reset && before.connected && before.p.hp && to.hp) {
-        for (const key of ["x", "z", "yaw", "pitch", "bob", "walk", "rotor"]) p[key] = before.p[key];
+        for (const key of ["x", "z", "yaw", "pitch", "bob", "walk", "rotor", "sideStep", "forwardStep"])
+          p[key] = before.p[key];
         if (a.shots > before.shots) p.flash = 0.056;
       }
       return { ...member, ...a, connected: a.connected && !!member, p, to };
@@ -228,11 +231,23 @@ class TeamView extends Outbreak {
       e.z = mix(e.z, n.z, f);
       e.step = mix(e.step, n.step, f);
       e.yaw += deltaAngle(n.yaw, e.yaw) * f;
+      e.gait = mix(e.gait, n.gait, f);
+      e.bank = mix(e.bank, n.bank, f);
+      e.air = mix(e.air, n.air, f);
+      // Blend pose weights across wind-up, contact and interruption.
+      // Damage, warning rings and health still come from the latest tick.
+      const a = e.layers,
+        b = n.layers;
+      a.back = mix(a.back, b.back, f);
+      a.strike = mix(a.strike, b.strike, f);
+      a.follow = mix(a.follow, b.follow, f);
+      a.crouch = mix(a.crouch, b.crouch, f);
       e.pose = poseOf(e);
     }
     for (const m of this.allies) {
       const p = m.p;
-      for (const k of ["x", "z", "pitch", "bob", "walk"]) p[k] = mix(p[k], m.to[k], f);
+      for (const k of ["x", "z", "pitch", "bob", "walk", "sideStep", "forwardStep"])
+        p[k] = mix(p[k], m.to[k], f);
       for (const k of ["yaw", "rotor"]) p[k] += deltaAngle(m.to[k], p[k]) * f;
       p.flash = Math.max(0, p.flash - dt);
     }
