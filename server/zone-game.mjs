@@ -643,7 +643,10 @@ export class SquadGame extends Outbreak {
       s.shots++;
       this.tracers.at(-1).actor = s.id;
     }
-    if (name === "hit") s.hits++;
+    if (name === "hit") {
+      s.hits++;
+      s.lastHit = value;
+    }
     if (name === "alert") this.warned = s.id;
     if (this.events.length < 96) this.events.push([s.id, name, value]);
   }
@@ -755,6 +758,7 @@ export class SquadGame extends Outbreak {
         revives: s.revives,
         shots: s.shots,
         hits: s.hits,
+        lastHit: s.lastHit,
         down: s.down,
         aid: s.aid,
         ion: s.ion,

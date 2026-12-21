@@ -771,6 +771,23 @@ const squad = (() => {
       command("vote", { round: action.round, wave: action.wave, pick });
   }
   let previousInput = "";
+  function checkProgress(view, reply, now) {
+    if (view !== action || !connected || leaving || reply.round !== view.round || !active) return;
+    // Compare two server ticks, not device clocks. Give a short burst time to
+    // drain. If the stream keeps replaying old poses, ask for the latest one
+    // through the normal seat recovery path, preserving the current round.
+    if (!reply.ended && !(reply.tick - view.seenTick >= 150)) {
+      view.behindSince = 0;
+      return;
+    }
+    if (!view.behindSince) view.behindSince = now;
+    if (now - view.behindSince < (reply.ended ? 400 : 800)) return;
+    if (!reply.ended && view.lastRefresh && now - view.lastRefresh < 8000) return;
+    view.behindSince = 0;
+    view.lastRefresh = now;
+    connected = false;
+    stream();
+  }
   function send() {
     if (leaving || !connected || !action.online || !action.synced || action.phase === "upgrade" || flights >= 4)
       return;
@@ -799,11 +816,14 @@ const squad = (() => {
     if (idling && pattern === previousInput && performance.now() - lastInput < 185) return;
     previousInput = pattern;
     const time = (lastInput = performance.now());
+    const view = action;
     flights++;
-    api("input", action.packet())
-      .then(() => {
-        if (key !== token || gen !== generation) return;
-        lag = lag ? lag * 0.85 + (performance.now() - time) * 0.15 : performance.now() - time;
+    api("input", view.packet())
+      .then((reply) => {
+        if (key !== token || gen !== generation || view !== action) return;
+        const now = performance.now();
+        lag = lag ? lag * 0.85 + (now - time) * 0.15 : now - time;
+        checkProgress(view, reply, now);
       })
       .catch((e) => {
         if (key === token && gen === generation && e.message === "expired") reset("expired");

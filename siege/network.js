@@ -64,6 +64,7 @@ class TeamView extends Outbreak {
     return {
       round: this.round,
       wave: this.wave,
+      seen: this.seenTick,
       seq,
       x: u.x,
       z: u.z,
@@ -130,6 +131,11 @@ class TeamView extends Outbreak {
   }
   receive(data, room, force = false) {
     const reset = force || !this.synced || data.state.wave !== this.wave;
+    // Slower links get fewer intermediate poses. Spread the blend across
+    // that interval without delaying recoil, aiming, hit markers or damage.
+    const gap = reset ? 0 : data.tick - this.seenTick;
+    this.blendRate = gap > 5 ? Math.max(9, 115 / gap) : 23;
+    this.seenTick = data.tick;
     // Packets contain only the simulation fields exported by the server.
     Object.assign(this, data.state);
     this.time = this.clock;
@@ -167,6 +173,16 @@ class TeamView extends Outbreak {
     });
     this.allies = this.actors.filter((s) => s.id !== this.id && s.connected);
     const own = this.actors.find((a) => a.id === this.id);
+    // A skipped frame may have held our only impact cue. Recover one real
+    // confirmed hit, never replay a burst or an old hit after reconnecting.
+    let events = data.events;
+    if (
+      !reset &&
+      own.lastHit &&
+      own.hits > this.me?.hits &&
+      !events.some(([id, name]) => id === this.id && name === "hit")
+    )
+      events = [...events, [this.id, "hit", own.lastHit]];
     this.me = own;
     this.streakTime = Math.max(0, 0.88 - (this.clock - (own.lastKill ?? -1)));
     this.lastHead = own.headshot;
@@ -191,7 +207,7 @@ class TeamView extends Outbreak {
       if (pool.length > limit) pool.splice(0, pool.length - limit);
     }
     if (reset) this.interpolate(1);
-    for (const [id, name, value, dir, kind, count] of data.events) {
+    for (const [id, name, value, dir, kind, count] of events) {
       if (name === "spray") {
         this.spray(value, dir, kind, id === this.id ? count : Math.ceil(count * 0.54));
         continue;
@@ -223,7 +239,7 @@ class TeamView extends Outbreak {
     }
   }
   interpolate(dt) {
-    const f = clamp(1 - Math.exp(-23 * dt));
+    const f = clamp(1 - Math.exp(-(this.blendRate || 23) * dt));
     for (const e of this.enemies) {
       const n = e.to;
       if (!n) continue;

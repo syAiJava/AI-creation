@@ -505,7 +505,26 @@ try {
   await listen(fourth);
   await until(() => fourth.chan.frame?.actors[3].connected, "reconnect");
   await send(fourth, "ready", { generation: fourth.generation - 1 }, 409);
-  for (let seq = 4; seq <= 44; seq++) {
+  // Hold the fourth seat's receipt well behind. Only its stream should
+  // slow down. A fresh receipt restores the normal update rate. The test
+  // also covers peers sending the old input shape without receipts.
+  await until(() => fourth.chan.frame.tick >= 105, "server ticks");
+  const status = await input(fourth, 3, { seen: 0 });
+  assert(status.tick >= 105 && status.round === 1 && !status.ended);
+  const ticksSince = (u, t) => [...u.chan.history.values()].map((v) => JSON.parse(v).tick).filter((k) => k > t);
+  // During the initial countdown multiple ticks share clock zero.
+  await until(() => captain.chan.frame.state.clock > 1.45, "countdown ended");
+  const endTick = captain.chan.frame.tick;
+  const late = ticksSince(fourth, endTick - 75);
+  const normal = ticksSince(captain, endTick - 75);
+  assert(normal.length > late.length * 2 && late.length >= 1);
+  assert(late.slice(1).every((v, i) => v - late[i] >= 30));
+  await input(fourth, 4, { seen: fourth.chan.frame.tick });
+  await input(fourth, 3, { seen: 0 }); // A stale command cannot turn back the receipt.
+  await until(() => fourth.chan.frame.tick >= endTick + 15, "fresh input");
+  assert(ticksSince(fourth, endTick).length >= 2);
+  console.log("PASS slow seat pacing, current control replies, recovery and legacy peers");
+  for (let seq = 5; seq <= 45; seq++) {
     await Promise.all(users.map((u) => input(u, seq)));
     if (users.every((u) => u.chan.frame.state.kills >= 8 && u.chan.frame.actors.every((a) => a.shots > 0)))
       break;

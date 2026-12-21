@@ -75,8 +75,33 @@ function broadcast(r) {
   for (const m of r.members) deliver(m, chunk, true);
 }
 function world(r) {
-  const chunk = line(r.game.snapshot(r.round));
-  for (const m of r.members) deliver(m, chunk);
+  const frame = r.game.snapshot(r.round);
+  frame.tick = r.ticks;
+  const chunk = line(frame);
+  for (const m of r.members) {
+    const link = m.pipe;
+    if (!link) continue;
+    // A reverse proxy can accept writes while a phone is still rendering
+    // seconds-old frames. Pace only that stream, never the room simulation.
+    // Each snapshot stands alone. Never thin a vote or a phase transition.
+    if (
+      link.round === r.round &&
+      frame.mode === "play" &&
+      link.mode === frame.mode &&
+      frame.state.wave === link.wave &&
+      link.seen !== undefined
+    ) {
+      const lag = r.ticks - link.seen;
+      const spacing = lag >= 102 ? 30 : lag >= 69 ? 15 : lag >= 48 ? 10 : 0;
+      if (r.ticks - link.last < spacing) continue;
+    }
+    if (link.round !== r.round) link.seen = undefined;
+    link.round = r.round;
+    link.last = r.ticks;
+    link.wave = frame.state.wave;
+    link.mode = frame.mode;
+    deliver(m, chunk);
+  }
 }
 function stop(m, reason) {
   const link = m.pipe;
@@ -357,10 +382,18 @@ export function createZone(json) {
     if (op === "ping") return json(res, 200, { ok: true });
     if (op === "input" || op === "vote") {
       if (r.game && r.round === data.round) {
-        if (op === "input") r.game.command(m.id, data);
-        else if (!r.game.vote(m.id, data.pick, data.wave))
+        if (op === "input") {
+          r.game.command(m.id, data);
+          const link = m.pipe;
+          if (link.round === r.round && number(data.seen, link.last))
+            link.seen = Math.max(link.seen ?? 0, data.seen);
+        } else if (!r.game.vote(m.id, data.pick, data.wave))
           return json(res, 409, { error: "state" });
       }
+      // A short control reply can overtake a congested streamed response.
+      // Report the live position without coupling game rules to any receipt.
+      if (op === "input" && data.seen !== undefined && data.round === r.round)
+        return json(res, 200, { ok: true, round: r.round, tick: r.ticks, ended: !r.game });
       return json(res, 200, { ok: true });
     }
     if (r.game) return json(res, 409, { error: "playing" });

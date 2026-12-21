@@ -105,9 +105,25 @@ def browser_squad(browser, url):
             # The retry must recover that exact room and seat without user input.
             p.add_init_script("""{
               const request = window.fetch.bind(window);
-              window.admissions = 0;
+              window.admissions = window.liveStreams = 0;
               window.fetch = async (url, init) => {
                 const response = await request(url, init);
+                // Stall the first stream only. Short input replies can still
+                // report how far the simulation has advanced behind it.
+                if (url === '/api/siege' && JSON.parse(init.body).op === 'stream' && response.ok &&
+                    ++window.liveStreams === 1) {
+                  const source = response.body.getReader();
+                  const slow = new ReadableStream({
+                    async pull(out) {
+                      const chunk = await source.read();
+                      if (window.stall && !init.signal.aborted)
+                        await new Promise(done => init.signal.addEventListener('abort', done, {once:true}));
+                      if (init.signal.aborted || chunk.done) out.close();
+                      else out.enqueue(chunk.value);
+                    }
+                  });
+                  return new Response(slow);
+                }
                 if (url === '/api/siege' && ['host','join'].includes(JSON.parse(init.body).op)
                     && ++window.admissions === 1 && response.ok) {
                   await response.text();
@@ -175,14 +191,44 @@ def browser_squad(browser, url):
             )
         # Keep one player's menu open as the other clears a wave. Slow GPU
         # readbacks must not turn the vote into a forced menu dismissal.
+        host.evaluate("window.stall = true; window.stoppedAt = action.seenTick; window.since = performance.now()")
+        wait(host, """window.liveStreams === 2 && squad.status().connected &&
+            action.seenTick >= window.stoppedAt + 150 && action.synced""")
+        assert host.evaluate("performance.now() - window.since < 8000")
+        assert guest.evaluate("window.liveStreams === 1 && action.teamSize === 2")
+        assert host.evaluate("squad.status().id === 1 && action.round === 1 && action.goal === 544")
+        print("PASS overdue world stream replaced, same seat and round, other player uninterrupted")
         if host.evaluate("action.mode === 'play'"):
             host.keyboard.press("p")
         host.locator("#exit").wait_for(state="visible")
         if guest.evaluate("action.mode === 'paused'"):
             guest.tap("#resume")
+        guest.evaluate("""() => {
+          const game = action, receive = game.receive, event = game.event;
+          // Drop only a single update's own hit events. Keep the real actor
+          // counters from the server and verify one cue at the correct level.
+          let cues = [];
+          game.event = function (name, value) {
+            if (name === "hit") cues.push(value);
+            return event.call(this, name, value);
+          };
+          game.receive = function(data, ...args) {
+            const own = data.actors.find(a => a.id === this.id);
+            cues = [];
+            const dropped = own.hits > this.hits && !window.recovery;
+            if (dropped)
+              data.events = data.events.filter(([id, name]) => id !== this.id || name !== "hit");
+            receive.call(this, data, ...args);
+            if (dropped) window.recovery = [cues.slice(), own.lastHit];
+          };
+        }""")
         guest.tap("#cycleLock")
         guest.tap("#cycleAuto")
         wait(host, "action.actors[1].hits>0 && action.kills>0")
+        wait(guest, "!!window.recovery")
+        cues, level = guest.evaluate("window.recovery")
+        assert cues == [level] and 1 <= level <= 4
+        print("PASS one correct hit cue when an intermediate effect is skipped")
         guest.evaluate("window.advanceTime(40)")
         assert guest.evaluate("scene.r.gl.getError()===0 && !el('fireteam').hidden")
         assert guest.inner_text("#sweepCount").endswith(" / 544")
