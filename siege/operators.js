@@ -71,12 +71,13 @@ function operatorParts(r, id, lightweight = false) {
     n = lightweight ? 16 : 36;
   const skin = hunter ? "c7b6d6" : ice ? "ffe1d5" : "ffd5bd",
     hair = hunter ? "422750" : ice ? "cbd7eb" : "241923";
+  const surface = hunter ? mat.hunterSkin : mat.skin;
   const leather = hunter ? "241127" : "171924",
     lining = ice ? "294f83" : hunter ? "46103f" : "610b22";
-  const accent = hunter ? "ff3aa9" : ice ? "b9e9ff" : "e4a64a",
+  const accent = hunter ? "e4b385" : ice ? "b9e9ff" : "e4a64a",
     jewel = hunter ? "fa139e" : ice ? "43bfff" : "da1834";
   const fabric = hunter ? mat.chitin : ice ? mat.satin : mat.silk;
-  const metal = hunter ? mat.light : mat.gilt,
+  const metal = hunter ? mat.gilt : mat.gilt,
     fabricTint = ice ? "c1ddff" : "ffffff";
   function part(fn) {
     const s = new Shape();
@@ -153,17 +154,17 @@ function operatorParts(r, id, lightweight = false) {
         (u, v) => {
           const a = (u - 0.5) * PI + (front ? 0 : PI);
           const p = facePoint(a, v);
-          const tx = 0.5 + p[0] * 5.85,
-            ty = (0.077 - p[1]) / 0.194;
+          const tx = 0.5 + p[0] * (hunter ? 6.12 : 5.85),
+            ty = hunter ? (0.078 - p[1]) / 0.19 : (0.077 - p[1]) / 0.194;
           return [...p, tx, ty];
         },
         front ? "ffffff" : skin,
-        front ? (hunter ? mat.mutant : ice ? mat.frost : mat.iris) : mat.skin,
+        front ? (hunter ? mat.mutant : ice ? mat.frost : mat.iris) : surface,
       );
     }
     for (const d of [-1, 1]) {
-      s.oval(base, d * 0.092, -0.006, 0.002, 0.016, 0.034, 0.015, skin, mat.skin);
-      s.oval(base, d * 0.097, -0.008, -0.006, 0.01, 0.019, 0.009, hunter ? "966597" : "e79483", mat.skin);
+      s.oval(base, d * 0.092, -0.006, 0.002, 0.016, 0.034, 0.015, skin, surface);
+      s.oval(base, d * 0.097, -0.008, -0.006, 0.01, 0.019, 0.009, hunter ? "966597" : "e79483", surface);
       gem(s, d * 0.099, -0.034, -0.009, 0.0055);
       pipe(
         s,
@@ -270,18 +271,6 @@ function operatorParts(r, id, lightweight = false) {
       strand(s, stray, 0.0025, shade(hair, 1.24), mat.hair, 0.73, 4, 15);
       if (hunter) {
         spike(s, [d * 0.074, 0.055, 0.012], [d * 0.17, 0.187, 0.118], 0.034);
-        s.oval(base, d * 0.041, 0.026, -0.092, 0.015, 0.004, 0.005, "ff3e84", mat.light, 7);
-        for (let i = 0; i < 3; i++)
-          pipe(
-            s,
-            [
-              [d * (0.071 - i * 0.012), 0.007 - i * 0.004, -0.072 - i * 0.009],
-              [d * (0.068 - i * 0.016), -0.015 - i * 0.01, -0.081 - i * 0.006],
-              [d * (0.059 - i * 0.017), -0.043 - i * 0.009, -0.077 - i * 0.01],
-            ],
-            i === 1 ? accent : lining,
-            0.0019,
-          );
       }
     }
     if (!hunter) {
@@ -415,8 +404,8 @@ function operatorParts(r, id, lightweight = false) {
   const torso = part((s) => {
     const ranges = [
       -0.023, 0.013, 0.04, 0.106, 0.125, 0.154, 0.176, 0.198, 0.216, 0.23, 0.25, 0.265, 0.279, 0.297, 0.311,
-      0.327, 0.345, 0.36, 0.377, 0.39, 0.405, 0.42, 0.436, 0.45, 0.459, 0.475, 0.485, 0.494, 0.503, 0.51,
-      0.52, 0.543, 0.573, 0.617, 0.658,
+      0.327, 0.345, 0.36, 0.377, 0.39, 0.405, 0.42, 0.436, 0.45, 0.459, 0.475, 0.485, 0.494, 0.503, 0.51, 0.52,
+      0.543, 0.573, 0.617, 0.658,
     ];
     patchMesh(
       s,
@@ -433,7 +422,7 @@ function operatorParts(r, id, lightweight = false) {
         return [...p, u, v, shade(skin, 1 - ao)];
       },
       skin,
-      mat.skin,
+      surface,
       true,
     );
     for (const d of [-1, 1]) {
@@ -505,7 +494,7 @@ function operatorParts(r, id, lightweight = false) {
         for (const i of [4, 9, 13]) s.oval(base, ...anchors[i], 0.004, 0.005, 0.004, accent, metal, 6);
       }
     }
-    s.oval(base, 0, 0.154, -0.082, 0.004, 0.006, 0.003, shade(skin, 0.64), mat.skin);
+    s.oval(base, 0, 0.154, -0.082, 0.004, 0.006, 0.003, shade(skin, 0.64), surface);
     // Collar clasp and ID pendant.
     shell(
       s,
@@ -536,6 +525,29 @@ function operatorParts(r, id, lightweight = false) {
     }
     if (hunter) {
       for (const d of [-1, 1]) {
+        pipe(
+          s,
+          [
+            [d * 0.049, 0.551, -0.032],
+            [d * 0.045, 0.53, -0.063],
+            [d * 0.028, 0.501, -0.089],
+            [0, 0.483, -0.105],
+          ],
+          accent,
+          0.002,
+        );
+        for (let j = 0; j < 3; j++) {
+          const y = 0.122 + j * 0.043;
+          const spine = [
+            [d * 0.131, y + 0.08, 0.009, 0.39],
+            [d * 0.136, y + 0.04, -0.041, 0.95],
+            [d * 0.109, y, -0.068, 0.57],
+            [d * 0.061, y - 0.038, -0.087, 0.015],
+          ];
+          prong(s, spine, 0.021, "b290df", mat.chitin, 0.45, 6, 7);
+        }
+      }
+      for (const d of [-1, 1]) {
         s.oval(base, d * 0.17, 0.483, 0, 0.081, 0.064, 0.099, fabricTint, mat.chitin, 12);
         for (let i = 0; i < 3; i++)
           spike(
@@ -547,7 +559,7 @@ function operatorParts(r, id, lightweight = false) {
       }
       for (let j = 0; j < 6; j++) {
         spike(s, [0, 0.497 - 0.048 * j, 0.063], [0, 0.633 - 0.05 * j, 0.265 - 0.018 * j], 0.031);
-        gem(s, 0, 0.49 - 0.046 * j, -0.104, 0.007, jewel);
+        if (j === 0) gem(s, 0, 0.484, -0.109, 0.012, jewel);
       }
     }
   });
@@ -647,7 +659,7 @@ function operatorParts(r, id, lightweight = false) {
       [0.031, 0.168, 0.12, 0.012],
     ]);
     shell(s, liningShape, n, lining, mat.leather);
-    shell(s, briefs.slice(4), n, skin, mat.skin);
+    shell(s, briefs.slice(4), n, skin, surface);
     for (const d of [-1, 1]) {
       const panel = (u, v) => {
         const a = (u - 0.5) * PI;
@@ -720,7 +732,7 @@ function operatorParts(r, id, lightweight = false) {
       ],
       rings,
       skin,
-      mat.skin,
+      surface,
     );
     shell(
       s,
@@ -897,7 +909,7 @@ function operatorParts(r, id, lightweight = false) {
       ],
       rings,
       skin,
-      mat.skin,
+      surface,
     );
     shell(
       s,
@@ -972,10 +984,32 @@ function operatorParts(r, id, lightweight = false) {
       ],
       rings,
       skin,
-      mat.flexArm,
+      hunter ? mat.hunterArm : mat.flexArm,
     );
   });
   const lower = part((s) => {
+    if (hunter) {
+      for (const d of [-1, 1]) {
+        const blade = [
+          [d * 0.012, -0.248, -0.018, 0.16],
+          [d * 0.034, -0.172, -0.027, 0.94],
+          [d * 0.042, -0.104, -0.017, 0.86],
+          [d * 0.061, -0.037, -0.007, 0.42],
+          [d * 0.073, 0.019, 0.033, 0.02],
+        ];
+        prong(s, blade, 0.022, "edd3ff", mat.chitin, 0.61, 7, 9);
+        prong(
+          s,
+          blade.map(([x, y, z, w]) => [x, y, z - 0.012 * w, w]),
+          0.0026,
+          "eaaf74",
+          mat.gilt,
+          0.8,
+          4,
+          7,
+        );
+      }
+    }
     shell(
       s,
       [
@@ -1025,7 +1059,7 @@ function operatorParts(r, id, lightweight = false) {
         5,
       );
       if (hunter) spike(s, [x, tip, -0.032], [x * 1.9, tip - 0.092, -0.113], 0.014);
-      else s.oval(base, x, tip, -0.035, 0.007, 0.009, 0.013, skin, mat.skin, 6);
+      else s.oval(base, x, tip, -0.035, 0.007, 0.009, 0.013, skin, surface, 6);
     }
     strand(
       s,
@@ -1220,7 +1254,7 @@ function operatorRenderer(r) {
       put(rig.stocking, hinge(hip, knee));
       put(rig.calf, knee);
       put(rig.foot, foot);
-      if (i === 1) put(rig.holster, hip);
+      if (i === 1 && id !== 2) put(rig.holster, hip);
       put(jacket ? rig.sleeve : rig.upper, shoulder);
       put(rig.forearm, hinge(shoulder, elbow));
       put(rig.lower, elbow);

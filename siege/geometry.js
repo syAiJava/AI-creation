@@ -101,10 +101,6 @@ const mat = {
   stone: 2,
   steel: 3,
   cloth: 4,
-  face: 5,
-  scream: 6,
-  shirt: 7,
-  vest: 8,
   sign: 9,
   light: 10,
   glow: 11,
@@ -123,10 +119,6 @@ const mat = {
   shattered: 26,
   caution: 27,
   shutter: 28,
-  feral: 29,
-  devil: 30,
-  hazmat: 31,
-  carapace: 32,
   iris: 33,
   frost: 34,
   crimson: 35,
@@ -134,13 +126,11 @@ const mat = {
   hair: 37,
   silk: 38,
   lace: 39,
-  chitin: 40,
   skin: 41,
   hosiery: 42,
   gilt: 43,
   satin: 44,
   leather: 45,
-  mutant: 46,
   visor: 48,
   flexArm: 49,
   flexLeg: 50,
@@ -152,16 +142,35 @@ const mat = {
   pulse: 56,
   aurora: 57,
   lacquer: 58,
-  ghoul: 60,
-  viper: 61,
-  tyrant: 62,
-  basalt: 63,
   blued: 64,
   rubber: 65,
   weave: 66,
   stamp: 67,
   roundLens: 68,
   weathered: 69,
+  // Each group of four corresponds to one artist-authored atlas panel.
+  infected: 70,
+  predator: 71,
+  rebreather: 72,
+  cobra: 73,
+  fieldJacket: 74,
+  rescueSuit: 75,
+  cuirass: 76,
+  venom: 77,
+  tyrant: 78,
+  mutant: 79,
+  caldera: 80,
+  chitin: 81,
+  hide: 82,
+  twill: 83,
+  shell: 84,
+  horn: 85,
+  guard: 86,
+  scavenger: 87,
+  patrolCoat: 88,
+  cowl: 89,
+  hunterSkin: 46,
+  hunterArm: 59,
 };
 class Shape {
   constructor() {
@@ -216,17 +225,14 @@ class Shape {
     this.quad(m, [q, p, P, Q], shade(c, 0.83), k);
   }
   // Cross sections: [height, x radius, z radius, z offset, x offset]. Blend
-  // normals between neighbouring profiles. The nine front-facing sections
-  // of a head or uniform use the corresponding part of the character atlas.
+  // normals between neighbouring profiles.
   profile(m, layers, count, c, k = 0, front = 0, frontTint = "ffffff", smooth = true) {
     const low = layers[0][0],
       height = layers.at(-1)[0] - low;
     const rings = layers.map(([y, rx, rz = rx, dz = 0, dx = 0]) =>
       Array.from({ length: count }, (_, i) => {
         const a = (TAU * i) / count;
-        const face = front === mat.face || front === mat.scream || front === mat.feral || front === mat.devil;
-        const ridge = face && i === 0 ? Math.max(0, 1 - Math.abs(y - 0.013) * 15) * 0.028 : 0;
-        return point(m, dx + rx * Math.sin(a), y, dz - rz * Math.cos(a) - ridge);
+        return point(m, dx + rx * Math.sin(a), y, dz - rz * Math.cos(a));
       }),
     );
     const norms = rings.map((ring, j) =>
@@ -248,10 +254,7 @@ class Shape {
         for (let t = 0; t < 4; t++) {
           const u = 0.5 + 0.5 * Math.sin((TAU * (a + UV[t][0])) / count);
           const level = layers[j - UV[t][1]][0];
-          const v =
-            front === mat.face || front === mat.scream || front === mat.feral || front === mat.devil
-              ? clamp((0.142 - level) / 0.267)
-              : 1 - (level - low) / height;
+          const v = 1 - (level - low) / height;
           this.vertex(p[t], n || ns[t], face ? frontTint : c, u, v, face ? front : k);
         }
         this.indices.push(first, first + 1, first + 2, first + 2, first + 3, first);

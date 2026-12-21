@@ -43,17 +43,17 @@ flat out int kind;
 void main(){
   int surface=int(uvKind.z+.5);
   mat3 basis=mat3(ax,ay,az);
-  if(surface==49||surface==50){
+  if(surface==49||surface==50||surface==59){
     // Flex meshes use the hinge axis and the two bone directions. Integrate
     // the interpolated tangent for a smooth elbow/knee in both render passes.
-    float h=surface==49?.067:.089;
+    float h=surface==50?.089:.067;
     float w=clamp(.5+.5*pos.y/h,0.,1.);
     float arc=h*w*w+max(0.,pos.y-h);
     vec3 y=normalize(mix(az,ay,w));
     vec3 z=cross(ax,y);
     basis=mat3(ax,y*length(ax),z);
     p=origin+az*pos.y+(ay-az)*arc+ax*pos.x+z*pos.z;
-    surface-=8;
+    surface=surface==59?46:surface-8;
   }else p=basis*pos+origin;
 #ifdef DEPTH
   gl_Position=vec4(sunlight(p),1.);
@@ -265,6 +265,126 @@ vec3 weaponSurface(vec3 n,vec3 v,vec3 tintBase,vec2 tex){
   float high=max(max(lit.r,lit.g),lit.b);
   return lit/(1.+.69*max(high-.842,0.));
 }
+// Head and breastplate maps use their own UV charts. The lower four
+// panels of the tall sheet wrap around sleeves, horns and limbs. Keep
+// derivatives continuous across the seam and leave space for coarse mips.
+vec3 creatureTex(int tile,vec2 st) {
+  if(tile>=4&&tile<=7)return atlas(strainMap,st,tile-4);
+  bool actor=tile<4||tile>=16;
+  tile=tile<4?tile:tile>=16?tile-12:tile-8;
+  vec2 cell=vec2(float(tile%2),float(tile/2));
+  vec2 stepUV=vec2(.5,.25);
+  vec2 addr=(cell+.017+.966*st)*stepUV;
+  vec2 dx=dFdx(st)*stepUV*.966,dy=dFdy(st)*stepUV*.966;
+  return actor?textureGrad(actors,addr,dx,dy).rgb:textureGrad(mutantMap,addr,dx,dy).rgb;
+}
+float spot(vec2 a,vec2 radius){
+  vec2 w=a/radius;
+  return exp(-dot(w,w));
+}
+vec3 creatureSurface(vec3 n,vec3 v,vec3 baseColor,float depth){
+  int artwork=kind-70;
+  int tile=artwork>=18?4:artwork>=16?0:artwork;
+  vec2 uv0=clamp(uv,.001,.999);
+  bool hunt=tile==9;
+  bool mask=tile==2;
+  bool armor=mask||tile==6||tile==14;
+  bool volcanic=tile==8||tile==10;
+  bool venom=tile==3||tile==7;
+  bool shell=tile==11||tile==15||venom||volcanic;
+  bool cloth=tile==13||tile==4||tile==5;
+  if(hunt&&uv.y<.041)uv0.y=.041+.39*(.041-uv.y);
+  vec3 alb=creatureTex(artwork,uv0);
+  if(tile<4||tile==8){
+    vec2 extra=.5+vec2(materialPoint.x*2.52+materialPoint.z*.52,materialPoint.z*2.17+materialPoint.y*1.05);
+    extra=clamp(extra,.008,.992);
+    vec3 skin=creatureTex(artwork==17?13:mask?14:tile==0?12:15,extra);
+    skin*=mask?vec3(.91,.84,.75):tile==0?vec3(.914,.917,.925):venom?vec3(.41,.63,.65):volcanic?vec3(.41,.35,.43):vec3(.94,.446,.394);
+    if(artwork==16)skin*=vec3(.53,.66,.99);
+    if(artwork==17)skin*=vec3(.37,.39,.43);
+    float blend=max(smoothstep(.406,.52,abs(uv.x-.5)),1.-smoothstep(.005,.094,uv.y));
+    alb=mix(alb,skin,blend);
+  }
+  if((tile>=4&&tile<=7)||tile==10){
+    vec2 wrap=vec2(.5+.476*sin((uv.x-.5)*2.67),clamp(uv.y*.88+.063,.013,.997));
+    vec3 back=creatureTex(cloth?13:armor?14:15,wrap);
+    back*=tile==4?vec3(.86,.84,.82):tile==5?vec3(1.53,.683,.229):tile==6?vec3(.69,.705,.78):tile==7?vec3(.344,.607,.68):vec3(.363,.288,.351);
+    if(artwork==18)back*=vec3(.38,.48,.66);
+    if(artwork==19)back*=vec3(.66,.691,.56);
+    float edge=smoothstep(.42,.551,abs(uv.x-.5));
+    alb=mix(alb,back,edge);
+  }
+  float grain=dot(alb,vec3(.25,.62,.13));
+  float near=1.-smoothstep(3.,11.,depth);
+
+  if(hunt){
+    // Blend through the ears into the back of the skull, never across the eyes.
+    float fade=smoothstep(.405,.51,abs(uv.x-.5));
+    alb=mix(alb,vec3(.751,.636,.785),fade);
+  }
+  float metallic=smoothstep(.03,.26,alb.r-alb.b)*smoothstep(.19,.52,grain);
+  float relief=cloth?.0062:armor?.005:shell?.0048:hunt?.00032:.0023;
+  n=reliefNormal(n,grain,relief*near);
+  float shade=shadows?visibility(p,n):1.;
+  float incidence=clamp(dot(-v,n),0.,1.);
+  float edge=pow(1.-incidence,3.);
+  vec3 reflection=reflect(v,n);
+  vec3 key=normalize(vec3(-.56,.67,-.54));
+  vec3 fill=normalize(vec3(.78,.44,-.37));
+  float bounce=smoothstep(-.69,.97,dot(n,key));
+  float day=clamp(dot(n,sun),0.,1.)*shade;
+  float sky=.5+.5*n.y;
+  vec3 light=mix(vec3(.41,.421,.502),vec3(.68,.731,.838),sky);
+  light+=vec3(.48,.407,.354)*bounce+vec3(.63,.468,.285)*day;
+  float ao=.84+.16*smoothstep(.04,1.4,p.y);
+  float gloss=cloth?.12:armor?.7+.13*metallic:shell?.54:hunt?.29:.215;
+  float strength=clamp(.82+grain*.45,.82,1.23);
+  vec3 warm=vec3(1.,.691,.378);
+  vec3 cool=vec3(.583,.817,1.);
+  vec3 color=alb*baseColor*(hunt?1.12:armor?1.24:1.09)*light;
+  vec3 sheen=vec3(1.,.888,.792)*pow(max(0.,dot(reflection,key)),16.+36.*gloss)*.29;
+  sheen+=cool*pow(max(0.,dot(reflection,fill)),26.)*.19;
+  sheen+=warm*shade*pow(max(0.,dot(reflection,sun)),25.+24.*gloss)*.87;
+  if(armor||shell){
+    float roll=reflection.y+.24*reflection.x-.12*reflection.z;
+    vec3 env=mix(vec3(.044,.056,.088),vec3(.207,.314,.442),smoothstep(-.14,.75,roll));
+    env+=cool*exp(-abs(roll-.44)*14.)*.23;
+    vec3 coat=armor?mix(vec3(.82,.94,1.),vec3(1.,.663,.295),metallic):mix(cool,vec3(1.),.47);
+    sheen+=coat*env*(.29+.54*edge);
+    if(armor)sheen*=coat;
+  }
+  color+=sheen*gloss*strength*smoothstep(.009,.17,grain);
+  color+=edge*mix(cool,warm,clamp(.4+n.x*.7,0.,1.))*(.10+.11*day+.17*gloss);
+  color*=ao;
+  // Local emission follows the pigments. Retain the eyelids, dark pupils
+  // and veins over the luminous core instead of overlaying opaque sprites.
+  vec3 hot=vec3(1.,.285,.033);
+  vec3 green=vec3(.68,1.,.055);
+  float beat=.92+.08*sin(4.9*clock+p.y*2.);
+  if(tile<4||tile==8||hunt){
+    vec2 pupil=tile==3?vec2(.255,.195):tile==2?vec2(.234,.213):
+      tile==8?vec2(.264,.263):hunt?vec2(.266,.265):vec2(.236,.249);
+    vec2 off=vec2(abs(uv0.x-.5),uv0.y)-pupil;
+    vec3 fire=artwork==16?vec3(.30,.69,1.):hunt?vec3(1.,.101,.415):venom?green:hot;
+    float iris=spot(off,mask?vec2(.145,.059):vec2(.072,.052));
+    float chroma=artwork==16?alb.b-alb.r:venom?alb.g-alb.b:hunt?alb.r-alb.g:alb.r-alb.b;
+    float pigment=smoothstep(.063,.31,chroma);
+    color+=fire*beat*iris*(.17+pigment*(mask?1.19:1.13));
+    color+=alb*iris*.23;
+  }
+  if(volcanic){
+    float ember=smoothstep(.19,.60,alb.r-alb.b)*smoothstep(.395,.893,alb.r);
+    color+=vec3(1.,.251,.018)*ember*(.46+.37*beat);
+  }
+  if(venom){
+    float acid=smoothstep(.212,.61,alb.g-alb.b)*smoothstep(.32,.77,alb.g);
+    color+=green*acid*beat*.73;
+  }
+  if(tile==6)color+=hot*smoothstep(.39,.77,alb.r-alb.b)*.91;
+  if(tile==11)color+=vec3(1.,.116,.62)*smoothstep(.22,.57,alb.r-alb.g)*beat*.63;
+  float peak=max(color.r,max(color.g,color.b));
+  return color/(1.+.62*max(peak-.9,0.));
+}
 void main(){
   vec3 n=normalize(N);
   vec3 d=hand?p:p-eye;
@@ -336,174 +456,151 @@ void main(){
     frag=vec4(max(vec3(0.),lit),opacity);
     return;
   }
-  vec3 a=abs(n);
-  vec2 plane=materialUV();
-  vec3 shine=vec3(0.);
-  float reflectance=.025;
-  if((kind>=1&&kind<=4)||kind==20||kind==69){
-    int tile=(kind==20||kind==69)?2:kind-1;
-    float scale=tile==0?.176:(tile==1?.23:(tile==2?.64:1.8));
-    vec2 st=plane*scale*(hand?2.5:1.);
-    vec3 m=atlas(materials,st,tile);
-    float grain=dot(m,vec3(.3,.5,.2));
-    if(tile==0){
-      float wet=noiseAt(plane*.039);
-      float grit=noiseAt(plane*vec2(.27,.64));
-      float puddle=smoothstep(.552,.684,wet+.112*grain+(grit-.5)*.086);
-      c*=mix(m*1.68,vec3(.141,.17,.2)+m*.32,puddle);
-      n=reliefNormal(n,grain+.15*grit,mix(.019,.0018,puddle));
-      vec3 refl=reflect(v,n);
-      reflectance=.063+puddle*.28;
-      vec3 env=mist(refl)*.21;
-      if(shadows){
-        vec3 sunsetSky=reflectedSky(refl,2.6+1.4*(1.-puddle));
-        env=env*.48+sunsetSky*.32;
+  vec3 col;
+  if(kind>=70)col=creatureSurface(n,v,c,depth);
+  else {
+    vec2 plane=materialUV();
+    vec3 shine=vec3(0.);
+    float reflectance=.025;
+    if((kind>=1&&kind<=4)||kind==20||kind==69){
+      int tile=(kind==20||kind==69)?2:kind-1;
+      float scale=tile==0?.176:(tile==1?.23:(tile==2?.64:1.8));
+      vec2 st=plane*scale*(hand?2.5:1.);
+      vec3 m=atlas(materials,st,tile);
+      float grain=dot(m,vec3(.3,.5,.2));
+      if(tile==0){
+        float wet=noiseAt(plane*.039);
+        float grit=noiseAt(plane*vec2(.27,.64));
+        float puddle=smoothstep(.552,.684,wet+.112*grain+(grit-.5)*.086);
+        c*=mix(m*1.68,vec3(.141,.17,.2)+m*.32,puddle);
+        n=reliefNormal(n,grain+.15*grit,mix(.019,.0018,puddle));
+        vec3 refl=reflect(v,n);
+        reflectance=.063+puddle*.28;
+        vec3 env=mist(refl)*.21;
+        if(shadows){
+          vec3 sunsetSky=reflectedSky(refl,2.6+1.4*(1.-puddle));
+          env=env*.48+sunsetSky*.32;
+        }
+        float streak=pow(max(0.,dot(refl,lightDir)),119.);
+        shine=(env+sunset*1.04*streak)*puddle*(1.-abs(v.y));
+      }else if(tile==1){
+        c*=m*1.65;
+        if(shadows)n=reliefNormal(n,grain,.009);
+      }else if(kind==69){
+        // Heat darkening along the sill and chipped paint expose bare steel.
+        float scab=noiseAt(plane*.65)+grain*.61;
+        float rust=smoothstep(.63,.782,scab);
+        float soot=smoothstep(.19,.98,p.y+grain*.2);
+        c=mix(c*(.64+m*2.31),m*vec3(1.31,.84,.49),rust)*(.54+.46*soot);
+        n=reliefNormal(n,grain,.005);
+        reflectance=.34-.2*rust;
+        vec3 refl=reflect(v,n);
+        shine=reflectedSky(refl,4.4)*reflectance*(.17+pow(1.-abs(dot(v,n)),3.));
       }
-      float streak=pow(max(0.,dot(refl,lightDir)),119.);
-      shine=(env+sunset*1.04*streak)*puddle*(1.-abs(v.y));
-    }else if(tile==1){
-      c*=m*1.65;
-      if(shadows)n=reliefNormal(n,grain,.009);
-    }else if(kind==69){
-      // Heat darkening along the sill and chipped paint expose bare steel.
-      float scab=noiseAt(plane*.65)+grain*.61;
-      float rust=smoothstep(.63,.782,scab);
-      float soot=smoothstep(.19,.98,p.y+grain*.2);
-      c=mix(c*(.64+m*2.31),m*vec3(1.31,.84,.49),rust)*(.54+.46*soot);
-      n=reliefNormal(n,grain,.005);
-      reflectance=.34-.2*rust;
-      vec3 refl=reflect(v,n);
-      shine=reflectedSky(refl,4.4)*reflectance*(.17+pow(1.-abs(dot(v,n)),3.));
+      else if(tile==2){
+        c*=.44+m*2.14;
+        reflectance=kind==20?.61:.24;
+      }else c*=.29+m*2.27;
+    }else if(kind==9){
+      vec4 s=texture(signs,uv);
+      if(s.a<.45) discard;
+      c*=s.rgb;
+    }else if(kind==14){
+      c*=vec3(.65,.87,.99)+noiseAt(plane*.15)*.37;
+      reflectance=.85;
+      vec3 ray=reflect(v,n);
+      shine=mix(vec3(.039,.069,.093),mist(ray)*.33,smoothstep(0.,1.,abs(v.y)));
+      if(shadows)shine+=reflectedSky(ray,3.55)*(.081+.201*max(0.,ray.y));
     }
-    else if(tile==2){
-      c*=.44+m*2.14;
-      reflectance=kind==20?.61:.24;
-    }else c*=.29+m*2.27;
-  }else if(kind>=5&&kind<=8){
-    c*=atlas(actors,clamp(uv,.001,.999),kind-5)*1.32;
-    if(kind==7){
-       vec2 q=uv-vec2(.27,.38);
-       float f=noiseAt(uv*1.13);
-       float stain=smoothstep(.21,.48,f-length(q*vec2(1.84,.75))+.06*sin(27.*uv.x));
-       c*=mix(vec3(1.),vec3(.58,.176,.14),stain);
+    vec2 tex=clamp(uv,.001,.999);
+    float facing=max(0.,dot(-v,n));
+    float edge=pow(1.-facing,2.8);
+    if(kind==21||kind==23){
+      vec3 enamel=atlas(armoryMap,plane*vec2(5.3,6.),kind-21);
+      c*=.32+enamel*1.93;
+      reflectance=kind==23?.13:.42;
+      vec3 rv=reflect(v,n);
+      shine=vec3(.31,.4,.54)*smoothstep(.08,.65,rv.y)*.23+edge*vec3(.11,.15,.19);
+    }else if(kind>=25&&kind<=28){
+      c*=atlas(districtMap,tex,kind-25)*(kind==27?1.56:1.27);
+      reflectance=kind==26?.32:.06;
+      if(kind==26)shine+=vec3(.065,.123,.171)*edge;
+    }else if(kind>=33&&kind<=36){
+      vec3 face=atlas(operatorsMap,tex,kind-33);
+      if(kind==33||kind==34){
+        float fade=smoothstep(.41,.518,abs(uv.x-.5));
+        face=mix(face,(kind==34?vec3(1.,.854,.793):vec3(.99,.81,.736)),fade);
+      }
+      c*=face*(kind==35||kind==36?1.22:1.);
+      reflectance=kind==35||kind==36?.12:.036;
+    }else if(kind==37){
+      float hair=atlas(atelierMap,vec2(uv.x,tex.y),0).r;
+      c*=.51+hair*1.25;
+      float band=1.-abs(n.y+.2*v.y-.34);
+      shine+=(pow(max(0.,band),10.)*.26+.24*edge)*(.13+hair)*vec3(.72,.84,1.);
+      reflectance=.07;
+    }else if(kind==38||kind==44){
+      vec3 silk=atlas(atelierMap,tex,1);
+      c*=kind==38?silk*1.28:mix(vec3(.28,.48,.76),vec3(.81,.94,1.),smoothstep(.044,.4,silk.r-.34*silk.g));
+      reflectance=.24;
+      shine+=c*.06;
+    }else if(kind==39){
+      float net=atlas(atelierMap,vec2(uv.x,tex.y),2).r;
+      c*=.15+net*1.32;reflectance=.07;
+    }else if(kind==42){
+      float sheen=pow(facing,1.2);
+      c*=mix(vec3(.14,.15,.21),vec3(.54,.47,.47),sheen);
+      c*=.94+.12*noiseAt(plane*4.8);
+      reflectance=.087;
+    }else if(kind==43||kind==45){
+      reflectance=kind==43?.46:.115;
+      c*=kind==43?(hand?.86:1.13):.78+.47*noiseAt(plane*6.);
+      shine+=c*(kind==43?.13:.045);
     }
-  }else if(kind==9){
-    vec4 s=texture(signs,uv);
-    if(s.a<.45) discard;
-    c*=s.rgb;
-  }else if(kind==14){
-    c*=vec3(.65,.87,.99)+noiseAt(plane*.15)*.37;
-    reflectance=.85;
-    vec3 ray=reflect(v,n);
-    shine=mix(vec3(.039,.069,.093),mist(ray)*.33,smoothstep(0.,1.,abs(v.y)));
-    if(shadows)shine+=reflectedSky(ray,3.55)*(.081+.201*max(0.,ray.y));
-  }
-  vec2 tex=clamp(uv,.001,.999);
-  float facing=max(0.,dot(-v,n));
-  float edge=pow(1.-facing,2.8);
-  if(kind>=60&&kind<=63){
-    vec3 hide=atlas(mutantMap,kind==63?plane*2.32:tex,kind-60);
-    c*=hide*(kind==63?1.29:1.43);
-    vec3 fire=kind==61?vec3(.52,1.,.034):vec3(1.,.227,.041);
-    float heat=kind==61?hide.g-hide.r*.48:hide.r-hide.b*.85;
-    shine+=fire*smoothstep(.28,.74,heat)*(.58+.32*sin(clock*4.7+1.2*p.y));
-    reflectance=kind==60?.061:.19;
-    if(kind<63){
-      vec2 q=(abs(tex-vec2(.5,.283))-vec2(.216,0.))*vec2(1.,1.5);
-      float eyeLight=exp(-dot(q,q)*200.);
-      shine+=fire*eyeLight*(.82+.18*sin(clock*5.));
+    vec3 light=hand?normalize(vec3(-.52,.88,.17)):sun;
+    float diffuse=clamp(dot(n,light),0.,1.);
+    float shade=(shadows&&!hand)?visibility(p,n):1.;
+    float sky=.5+.5*n.y;
+    vec3 rim=vec3(.155,.187,.21)*pow(1.-abs(dot(n,v)),3.)*(.27+.73*sky);
+    vec3 ambient=vec3(.416,.506,.59)*(.62+.64*sky);
+    float spec=pow(max(dot(reflect(v,n),light),0.),hand?27.:13.);
+    vec3 sunlit=vec3(1.05,.805,.58)*(diffuse*.84+spec*reflectance*1.14)*shade;
+    float ao=hand?1.:.68+.32*smoothstep(0.,1.75,p.y);
+    if(kind==1)ao=1.;
+    col=c*(ambient+sunlit)*ao+rim*reflectance*2.+shine+spec*reflectance*shade*.47;
+    if(hand){
+      col+=rim*.37+c*.093;
+      float high=max(max(col.r,col.g),col.b);
+      col/=1.+max(0.,high-.77)*.51;
     }
-  }else if(kind==21||kind==23){
-    vec3 enamel=atlas(armoryMap,plane*vec2(5.3,6.),kind-21);
-    c*=.32+enamel*1.93;
-    reflectance=kind==23?.13:.42;
-    vec3 rv=reflect(v,n);
-    shine=vec3(.31,.4,.54)*smoothstep(.08,.65,rv.y)*.23+edge*vec3(.11,.15,.19);
-  }else if(kind>=25&&kind<=28){
-    c*=atlas(districtMap,tex,kind-25)*(kind==27?1.56:1.27);
-    reflectance=kind==26?.32:.06;
-    if(kind==26)shine+=vec3(.065,.123,.171)*edge;
-  }else if(kind>=29&&kind<=32){
-    vec3 beast=atlas(strainMap,tex,kind-29);
-    c*=beast*1.45;
-    shine+=smoothstep(.58,.98,beast.r)*vec3(1.,.27,.04)*(.56-beast.g*.36);
-    reflectance=kind==31?.09:.175;
-  }else if((kind>=33&&kind<=36)||kind==46){
-    vec3 face=atlas(operatorsMap,tex,kind==46?1:kind-33);
+    bool skin=kind==41||kind==33||kind==34;
     if(kind==46){
-      face=mix(vec3(.113,.019,.187),vec3(.855,.79,.954),dot(face,vec3(.33,.45,.22)));
-      vec2 eyes=(abs(tex-vec2(.5,.247))-vec2(.253,0.))*vec2(1.,2.2);
-      float glow=exp(-dot(eyes,eyes)*230.);
-      shine+=vec3(.83,.044,.29)*glow;
+      // Cool skylight, warm transmitted rim and feathering at the wrists.
+      vec3 key=normalize(vec3(-.44,.64,-.67));
+      float soft=smoothstep(-.59,1.,dot(key,n));
+      float grain=noiseAt(uv*vec2(1.8,3.1));
+      float filigree=smoothstep(.78,.98,grain)*.068;
+      vec3 satin=mix(vec3(.387,.351,.482),vec3(.927,.828,.949),soft);
+      col=c*satin*(.972+.056*grain)+vec3(.51,.183,.617)*edge*.34;
+      col+=vec3(.301,.126,.196)*diffuse*shade+vec3(.804,.235,.561)*filigree;
     }
-    if(kind==33||kind==34||kind==46){
-      float fade=smoothstep(.41,.518,abs(uv.x-.5));
-      face=mix(face,kind==46?vec3(.78,.66,.84):(kind==34?vec3(1.,.854,.793):vec3(.99,.81,.736)),fade);
-    }
-    c*=face*(kind==35||kind==36?1.22:1.);
-    reflectance=kind==35||kind==36?.12:.036;
-  }else if(kind==37){
-    float hair=atlas(atelierMap,vec2(uv.x,tex.y),0).r;
-    c*=.51+hair*1.25;
-    float band=1.-abs(n.y+.2*v.y-.34);
-    shine+=(pow(max(0.,band),10.)*.26+.24*edge)*(.13+hair)*vec3(.72,.84,1.);
-    reflectance=.07;
-  }else if(kind==38||kind==44){
-    vec3 silk=atlas(atelierMap,tex,1);
-    c*=kind==38?silk*1.28:mix(vec3(.28,.48,.76),vec3(.81,.94,1.),smoothstep(.044,.4,silk.r-.34*silk.g));
-    reflectance=.24;
-    shine+=c*.06;
-  }else if(kind==39){
-    float net=atlas(atelierMap,vec2(uv.x,tex.y),2).r;
-    c*=.15+net*1.32;reflectance=.07;
-  }else if(kind==40){
-    vec3 scales=atlas(atelierMap,tex,3);
-    c*=scales*1.45;
-    shine+=vec3(1.,.1,.67)*smoothstep(.33,.76,scales.r)*(.7+.3*sin(clock*6.));
-    reflectance=.24;
-  }else if(kind==42){
-    float sheen=pow(facing,1.2);
-    c*=mix(vec3(.14,.15,.21),vec3(.54,.47,.47),sheen);
-    c*=.94+.12*noiseAt(plane*4.8);
-    reflectance=.087;
-  }else if(kind==43||kind==45){
-    reflectance=kind==43?.46:.115;
-    c*=kind==43?(hand?.86:1.13):.78+.47*noiseAt(plane*6.);
-    shine+=c*(kind==43?.13:.045);
-  }
-  vec3 light=hand?normalize(vec3(-.52,.88,.17)):sun;
-  float diffuse=clamp(dot(n,light),0.,1.);
-  float shade=(shadows&&!hand)?visibility(p,n):1.;
-  float sky=.5+.5*n.y;
-  vec3 rim=vec3(.155,.187,.21)*pow(1.-abs(dot(n,v)),3.)*(.27+.73*sky);
-  vec3 ambient=vec3(.416,.506,.59)*(.62+.64*sky);
-  float spec=pow(max(dot(reflect(v,n),light),0.),hand?27.:13.);
-  vec3 sunlit=vec3(1.05,.805,.58)*(diffuse*.84+spec*reflectance*1.14)*shade;
-  float ao=hand?1.:.68+.32*smoothstep(0.,1.75,p.y);
-  if(kind==1)ao=1.;
-  vec3 col=c*(ambient+sunlit)*ao+rim*reflectance*2.+shine+spec*reflectance*shade*.47;
-  if(hand){
-    col+=rim*.37+c*.093;
-    float high=max(max(col.r,col.g),col.b);
-    col/=1.+max(0.,high-.77)*.51;
-  }
-  bool skin=kind==41||kind==33||kind==34||kind==46;
-  if(skin||studio){
-    vec3 key=normalize(vec3(-.44,.69,-.58));
-    float warm=smoothstep(-.65,1.,dot(key,n));
-    float cool=smoothstep(-.1,1.,dot(normalize(vec3(.83,.13,.52)),n));
-    float gloss=pow(max(0.,dot(reflect(v,n),key)),21.);
-    vec3 wrap=vec3(.46,.535,.66)+vec3(.62,.527,.443)*warm;
-    vec3 outer=vec3(.35,.619,.895)*edge*cool+vec3(.94,.45,.168)*edge*max(0.,-n.x);
-    if(studio) {
-      if(kind==41)wrap*=vec3(.909,.872,.857);
-      if(kind==33||kind==34)wrap*=vec3(1.095,1.076,1.046);
-      col=c*wrap*(skin?1.:.95)+outer*(skin?.6:.84)+shine;
-      col+=gloss*(skin?.039:reflectance*.65)*vec3(1.,.94,.85);
-      if(kind==0||kind==21)col*=.83+.17*smoothstep(0.,1.,p.y);
-    }else{
-      vec3 soft=vec3(.68,.686,.73)+vec3(.43,.322,.25)*diffuse*shade;
-      col=c*soft+rim*.38+shine+.051*spec*shade;
+    if(skin||studio){
+      vec3 key=normalize(vec3(-.44,.69,-.58));
+      float warm=smoothstep(-.65,1.,dot(key,n));
+      float cool=smoothstep(-.1,1.,dot(normalize(vec3(.83,.13,.52)),n));
+      float gloss=pow(max(0.,dot(reflect(v,n),key)),21.);
+      vec3 wrap=vec3(.46,.535,.66)+vec3(.62,.527,.443)*warm;
+      vec3 outer=vec3(.35,.619,.895)*edge*cool+vec3(.94,.45,.168)*edge*max(0.,-n.x);
+      if(studio) {
+        if(kind==41)wrap*=vec3(.909,.872,.857);
+        if(kind==33||kind==34)wrap*=vec3(1.095,1.076,1.046);
+        col=c*wrap*(skin?1.:.95)+outer*(skin?.6:.84)+shine;
+        col+=gloss*(skin?.039:reflectance*.65)*vec3(1.,.94,.85);
+        if(kind==0||kind==21)col*=.83+.17*smoothstep(0.,1.,p.y);
+      }else{
+        vec3 soft=vec3(.68,.686,.73)+vec3(.43,.322,.25)*diffuse*shade;
+        col=c*soft+rim*.38+shine+.051*spec*shade;
+      }
     }
   }
   if(!hand&&!studio)for(int i=0;i<3;i++){

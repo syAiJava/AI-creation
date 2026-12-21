@@ -8,6 +8,9 @@ for (const file of [
   "geometry",
   "level",
   "skeleton",
+  "operators",
+  "anatomy",
+  "infected",
   "metalwork",
   "carbine",
   "receivers",
@@ -17,6 +20,60 @@ for (const file of [
 ]) {
   const name = path.join(__dirname, "../siege/", file + ".js");
   vm.runInThisContext(fs.readFileSync(name, "utf8"), { filename: name });
+}
+// Walk every model once at both distances, then break the two removable
+// head plates. Mesh data and instance transforms are the actual GPU inputs.
+{
+  const batches = new Set();
+  const renderer = {
+    aspect: 1.6,
+    mesh(shape) {
+      const { data, indices } = shape;
+      assert.ok(data.length && data.length % 12 === 0 && data.every(Number.isFinite));
+      assert.ok(indices.length % 3 === 0 && indices.every((i) => i >= 0 && i < data.length / 12));
+      const kinds = new Set();
+      for (let i = 11; i < data.length; i += 12) kinds.add(data[i]);
+      return { kinds, count: indices.length };
+    },
+    put(batch, m, tint) {
+      assert(m.length === 12 && m.every(Number.isFinite) && rgb(tint).every(Number.isFinite));
+      batches.add(batch);
+    },
+  };
+  const draw = infectedModels(renderer, operatorRenderer(renderer));
+  const sample = (type, id, distance, plate = 0) => {
+    batches.clear();
+    const g = new Outbreak(() => {}, 67);
+    g.start(1, false, true);
+    g.enemies = [];
+    const e = g.spawn(type, 0, -8);
+    e.id = id;
+    e.plate = plate;
+    draw(
+      g,
+      { eye: [0, 1.6, -8 - distance], z: [0, 0, 1], x: [1, 0, 0], fov: 1.156 },
+      { sprite() {}, ground() {}, line() {} },
+    );
+    const kinds = new Set(Array.from(batches).flatMap((b) => [...b.kinds]));
+    return { kinds, count: Array.from(batches).reduce((n, b) => n + b.count, 0) };
+  };
+  for (const [id, face, coat] of [
+    [0, mat.infected, mat.fieldJacket],
+    [1, mat.guard, mat.patrolCoat],
+    [2, mat.scavenger, mat.cowl],
+  ]) {
+    const close = sample(0, id, 2),
+      far = sample(0, id, 19);
+    for (const model of [close, far]) assert(model.kinds.has(face) && model.kinds.has(coat));
+    assert(far.count < close.count * 0.5);
+  }
+  assert(sample(1, 7, 3).kinds.has(mat.predator));
+  assert(sample(2, 7, 3, 60).kinds.has(mat.rebreather));
+  assert(!sample(2, 7, 3).kinds.has(mat.rebreather));
+  assert(sample(3, 7, 3).kinds.has(mat.venom));
+  assert(sample(4, 7, 3, 60).count > sample(4, 7, 3).count);
+  assert(sample(5, 7, 3).kinds.has(mat.mutant));
+  console.log("PASS infected close and distance meshes, three outfits and breakable plates");
 }
 function tick(g, ticks) {
   for (let i = 0; i < ticks; i++) g.step(1 / 120);
@@ -203,8 +260,7 @@ function run(seed, weapon, endless) {
         if (!e.dead) {
           const r = sub(point(e.pose.head, 0, 0.03, 0), v.eye),
             d = Math.hypot(...r);
-          const score =
-            d + 0.78 * Math.abs(deltaAngle(Math.atan2(r[0], r[2]), p.yaw)) - (e.type === 3 ? 2 : 0);
+          const score = d + 0.78 * Math.abs(deltaAngle(Math.atan2(r[0], r[2]), p.yaw)) - (e.type === 3 ? 2 : 0);
           if (score < best && levelDistance(v.eye, unit(r)) > d - 0.14) {
             preferred = r;
             best = score;

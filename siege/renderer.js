@@ -79,7 +79,7 @@ class Renderer {
       texture(i < 3 ? i : i + 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.generateMipmap(gl.TEXTURE_2D);
-      if (anis && (i === 0 || i === 3 || i === 4 || i === 6 || i === 9 || i === 11))
+      if (anis && (i === 0 || i === 1 || i === 3 || i === 4 || i === 6 || i === 9 || i === 11))
         gl.texParameterf(
           gl.TEXTURE_2D,
           anis.TEXTURE_MAX_ANISOTROPY_EXT,
