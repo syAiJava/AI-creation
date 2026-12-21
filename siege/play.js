@@ -22,7 +22,9 @@ function simulate(seconds) {
 function renderFrame() {
   if (!scene || action.mode === "squad" || !innerWidth || !innerHeight) return;
   if (!aspectCache || scene.r.viewportWidth !== innerWidth || scene.r.viewportHeight !== innerHeight) {
-    scene.r.resize(innerWidth, innerHeight, ["wardrobe", "armory"].includes(action.mode) ? 1 : scale);
+    const studio = action.mode === "wardrobe" || action.mode === "armory";
+    const reserve = !studio && config.quality === "auto" ? (touchMode ? 0.87 : 1) : undefined;
+    scene.r.resize(innerWidth, innerHeight, studio ? 1 : scale, reserve);
     aspectCache = scene.r.aspect;
   }
   const frame = scene.draw(action, config.quality !== "low" && scale > 0.68);
@@ -30,6 +32,18 @@ function renderFrame() {
     updateHUD(action, frame);
     if (action.online) squad.hud(action, frame);
   }
+}
+function adjustQuality(speed) {
+  // A short gap between groups of enemies shouldn't turn shadows back on.
+  const before = scale;
+  fastSpans = speed >= 57 ? fastSpans + 1 : 0;
+  if (speed < 32) scale = scale > 0.78 ? 0.67 : 0.55;
+  else if (speed < 43) scale = Math.max(0.55, scale - 0.11);
+  else if (fastSpans >= 2) {
+    scale = Math.min(touchMode ? 0.87 : 1, scale + 0.06);
+    fastSpans = 0;
+  }
+  if (scale !== before) aspectCache = 0;
 }
 function animate(t) {
   frameRequest = 0;
@@ -46,11 +60,7 @@ function animate(t) {
     perfSpan += delta;
     perfSamples++;
     if (perfSpan > 1.7) {
-      const speed = perfSamples / perfSpan;
-      const before = scale;
-      if (speed < 43) scale = Math.max(0.55, scale - 0.11);
-      else if (speed >= 57) scale = Math.min(touchMode ? 0.87 : 1, scale + 0.045);
-      if (scale !== before) aspectCache = 0;
+      adjustQuality(perfSamples / perfSpan);
       perfSpan = 0;
       perfSamples = 0;
     }

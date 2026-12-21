@@ -1,13 +1,13 @@
 """Run the 3D game as an offline file and over the packaged Node server."""
-from pathlib import Path
 import json
 import subprocess
 import tempfile
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
+from saves import CHROMIUM, ROOT, api, build, service, wait
 from squad import browser_squad
-from saves import ROOT, CHROMIUM, build, service, api, wait
 
 
 def state(page):
@@ -109,6 +109,47 @@ def browser_round(browser, url, touch):
         return [gl.getError(), reds.size, scene.r.draws];
     }""")
     assert pixels[0] == 0 and pixels[1] > 50 and pixels[2] > 0, (pixels, errors)
+    # Replaying a fixed pose at the same resolution must produce the same
+    # pixels, whether the canvas is dedicated to that size or shared by the
+    # automatic quality levels. The reticle must stay centered in both cases.
+    quality = page.evaluate("""() => {
+      const r = scene.r, gl = r.gl, saved = config.quality;
+      const read = () => {
+        renderFrame();
+        const data = new Uint8Array(r.drawWidth*r.drawHeight*4);
+        gl.readPixels(0,0,r.drawWidth,r.drawHeight,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        return data;
+      };
+      try {
+        const reference = read();
+        config.quality = 'auto';
+        chooseQuality();
+        renderFrame();
+        const w = canvas.width, h = canvas.height;
+        adjustQuality(29);
+        const next = read();
+        const same = next.length===reference.length && next.every((v,i)=>v===reference[i]);
+        let stable = true, centered = true, levels = [];
+        for(const fps of [60,46,59,60,25,25,58,60]){
+          adjustQuality(fps);
+          renderFrame();
+          levels.push(round2(scale));
+          const rect=canvas.getBoundingClientRect(), view=gl.getParameter(gl.VIEWPORT);
+          stable &&= canvas.width===w && canvas.height===h && view[0]===0 && view[1]===0 &&
+            view[2]===r.drawWidth && view[3]===r.drawHeight;
+          centered &&= Math.abs(rect.left+rect.width*view[2]/w/2-innerWidth/2)<1 &&
+            Math.abs(rect.bottom-rect.height*view[3]/h/2-innerHeight/2)<1;
+        }
+        return [same,stable,centered,levels,gl.getError()];
+      } finally {
+        config.quality=saved;
+        chooseQuality();
+        renderFrame();
+      }
+    }""")
+    assert quality == [True,True,True,[.67,.67,.67,.73,.55,.55,.55,.61],0], quality
+    assert page.evaluate("!canvas.style.transform && scene.r.drawWidth===canvas.width")
+    print("PASS stable auto quality, matching pixels, centered aim and delayed resolution recovery")
     # Rotate a mixed crowd past a real radar, checking the pixels and the
     # priority markers separately. Offscreen labels can reappear on a turn.
     ui = page.evaluate("""() => {
@@ -146,14 +187,15 @@ def browser_round(browser, url, touch):
           a[0]>210 && a[1]<145, b[1]>205 && b[0]<165, h[2]>195 && h[0]>200,
           moved[0]>210 && moved[1]<145, hidden && !label.hidden && label.textContent==='123',
           visible(3.5,1,6,1.39), !visible(7,1,1,1.39), !visible(0,1,-6,1.39),
-          crewView(v,1,true)(2.25,1,1,1.39)];
+          crewView(v,1,true)(2.25,1,1,1.39), !visible(0,-7,2,1.72),
+          !visible(0,7,2,1.72), visible(0,.5,1,1.72)];
       } finally {
         config.digits=o;
         lastRadar=-1;
         renderFrame();
       }
     }""")
-    assert ui == [True, 5, 3, 2] + [True] * 9, ui
+    assert ui == [True, 5, 3, 2] + [True] * 12, ui
     print("PASS batched crowd radar, special markers, label reentry and camera edge shadows")
     # Force a second palette allocation, mix live/dead actors and keep the
     # very last actor in high detail even when every earlier one is closer.

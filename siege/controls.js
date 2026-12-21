@@ -18,6 +18,7 @@ let freshCapture = false,
 let scale = 1,
   perfSamples = 0,
   perfSpan = 0,
+  fastSpans = 0,
   transition = 0;
 const solo = new Outbreak((name, value) => {
   audioFX.cue(name, value);
@@ -59,6 +60,7 @@ function chooseQuality() {
   aspectCache = 0;
   perfSamples = 0;
   perfSpan = 0;
+  fastSpans = 0;
 }
 function optionChanged() {
   action.assist = config.assist;

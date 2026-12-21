@@ -92,7 +92,7 @@ function infectedModels(r) {
     candidates = [],
     history = new WeakMap();
   const rank = (a, b) => a.score - b.score || a.e.id - b.e.id;
-  return (game, frame, fx) => {
+  return (game, frame, fx, inView) => {
     const slope = Math.tan(frame.fov * 0.5);
     const range = Math.min(18, 3.7 / slope),
       horizontal = slope * r.aspect;
@@ -196,6 +196,9 @@ function infectedModels(r) {
         }
         continue;
       }
+      // The pelvis follows a falling body more closely than its simulation
+      // origin. Preserve contact effects, attack warnings and large bosses.
+      if (id < 4 && !e.wind && inView && !inView(b.hips[9], b.hips[10], b.hips[11], 1.72 * e.size)) continue;
       const variant = id === 0 ? e.id % 3 : 0,
         model = variant ? 4 + variant : id;
       const detail = near || id === 4;

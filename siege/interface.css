@@ -95,6 +95,8 @@ svg {
   height: 100%;
 }
 #view {
+  position: fixed;
+  transform-origin: left bottom;
   display: block;
   touch-action: none;
   outline: none;

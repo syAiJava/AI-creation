@@ -231,21 +231,20 @@ function worldEffects(r) {
   };
 }
 
-// A teammate and their gun have different extents. Test each one in its
-// own pose so a muzzle entering the edge of the view never disappears.
-// Include the entire swept volume of its sun shadow down to street level.
+// Check the body, weapon or fallen pose in its own bounding sphere.
+// Retain casters whose shadow can reach the viewport at street level.
 function crewView(frame, aspect, shadows) {
-  const { eye, x, z } = frame;
-  const slope = aspect * Math.tan(frame.fov / 2);
-  const side = (sign) => unit(offset([z[0] * slope, z[1] * slope, z[2] * slope], x, sign));
-  const planes = [z, side(-1), side(1)].map((n) => {
-    // Project along the sun direction in shaders.js from the highest
-    // weapon tip to the ground, retaining casters just outside the view.
-    const shadow = shadows ? Math.max(0, (-2.8 / 0.568) * (n[0] * 0.494 + n[1] * 0.568 + n[2] * 0.658)) : 0;
-    return [n[0], n[1], n[2], dot(eye, n) - shadow];
+  const { eye, x, y, z } = frame;
+  const v = Math.tan(frame.fov / 2), h = v * aspect;
+  const side = (axis, sign, slope) => unit(offset([z[0] * slope, z[1] * slope, z[2] * slope], axis, sign));
+  const planes = [z, side(x, -1, h), side(x, 1, h), side(y, -1, v), side(y, 1, v)].map((n) => {
+    const shadow = shadows ? Math.max(0, -(n[0] * 0.494 + n[1] * 0.568 + n[2] * 0.658) / 0.568) : 0;
+    return [n[0], n[1], n[2], dot(eye, n), shadow];
   });
   return (px, py, pz, radius) => {
-    for (const n of planes) if (px * n[0] + py * n[1] + pz * n[2] + radius < n[3]) return false;
+    const height = Math.max(2.8, py + radius);
+    for (const n of planes)
+      if (px * n[0] + py * n[1] + pz * n[2] + radius + height * n[4] < n[3]) return false;
     return true;
   };
 }
@@ -267,8 +266,8 @@ function sceneRenderer(canvas, images) {
       const view = game.camera(r.aspect);
       fx.frame = view;
       street(game, view, fx);
-      mob(game, view, fx);
-      const inView = game.allies?.length && crewView(view, r.aspect, shadows && r.hasDepth);
+      const inView = crewView(view, r.aspect, shadows && r.hasDepth);
+      mob(game, view, fx, inView);
       for (const mate of game.allies || []) {
         const p = mate.p;
         const dist = Math.hypot(p.x - view.eye[0], p.z - view.eye[2]);

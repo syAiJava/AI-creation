@@ -125,7 +125,8 @@ class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.list = [];
     this.lights = new Float32Array(9);
-    this.quality = 1;
+    this.drawWidth = canvas.width;
+    this.drawHeight = canvas.height;
     this.draws = 0;
     this.last = null;
   }
@@ -224,17 +225,26 @@ class Renderer {
     if (dye) batch.data.set(rgb(dye), start);
     else batch.data[start + 1] = batch.data[start + 2] = 1;
   }
-  resize(w, h, res = 1) {
+  resize(w, h, res = 1, reserve = res) {
     this.viewportWidth = w;
     this.viewportHeight = h;
-    const ratio = Math.min(devicePixelRatio || 1, 1.75, Math.sqrt(2380000 / (w * h))) * res;
-    const width = Math.round(w * ratio),
-      height = Math.round(h * ratio);
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width;
-      this.canvas.height = height;
-    }
-    this.aspect = width / height;
+    // Resizing a live multisampled canvas waits for the previous GPU work.
+    // Keep one backing store for automatic quality. Draw in its lower left
+    // corner and present just that rectangle, independently of the HUD.
+    const ratio = Math.min(devicePixelRatio || 1, 1.75, Math.sqrt(2380000 / (w * h)));
+    const size = Math.max(res, reserve);
+    const width = Math.max(1, Math.round(w * ratio * size));
+    const height = Math.max(1, Math.round(h * ratio * size));
+    const canvas = this.canvas;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    this.drawWidth = Math.max(1, Math.round(w * ratio * res));
+    this.drawHeight = Math.max(1, Math.round(h * ratio * res));
+    this.aspect = this.drawWidth / this.drawHeight;
+    canvas.style.transform =
+      this.drawWidth === width && this.drawHeight === height
+        ? ""
+        : `scale(${width / this.drawWidth}, ${height / this.drawHeight})`;
   }
   paint(frame, withShadows) {
     const gl = this.gl;
@@ -295,7 +305,7 @@ class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     };
     if (shadows) depthPass(false);
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.viewport(0, 0, this.drawWidth, this.drawHeight);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.bindVertexArray(null);
     setup(this.sky);
@@ -313,7 +323,7 @@ class Renderer {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     if (shadows && this.list.some((b) => b.n && b.pass === "hand")) {
       depthPass(true);
-      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.viewport(0, 0, this.drawWidth, this.drawHeight);
       gl.useProgram(this.world.program);
     }
     gl.uniform1i(this.world.hand, 1);
