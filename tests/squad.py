@@ -3,6 +3,69 @@
 from saves import wait
 
 
+def shared_hall(host, guest, url):
+    # The original invitation-only room is gone. Enter through the IP landing
+    # page with a different browser profile, without using a code or a link.
+    guest.goto(url + "/")
+    guest.tap("#squadLink")
+    guest.wait_for_url("**/3d/#squad", wait_until="domcontentloaded")
+    guest.locator("#squadBrowse").wait_for(state="visible")
+    wait(guest, "squad.status()?.directory?.ready")
+    for p in (host, guest):
+        wait(p, "squad.status().directory.ready && !squad.status().directory.count")
+        assert p.is_hidden("#roomCode") and p.is_disabled("#quickJoin")
+        assert p.is_visible("#createRoom") and not p.is_checked("#privateRoom")
+    guest.tap("#toggleInvite")
+    assert guest.is_visible("#roomCode")
+    guest.tap("#toggleInvite")
+    assert guest.is_hidden("#roomCode")
+    # Exercise the snapshot fallback and reconnect to the live directory.
+    guest.evaluate("""() => {
+      const fetch = window.fetch;
+      window.fetch = (url, init) => {
+        if (url === '/api/siege' && JSON.parse(init.body).op === 'watch') {
+          window.fetch = fetch;
+          return Promise.reject(new TypeError('stream blocked'));
+        }
+        return fetch(url, init);
+      };
+    }""")
+    guest.tap("#refreshRooms")
+    wait(guest, "el('linkStatus').textContent.includes('大厅在线')")
+    guest.tap("#refreshRooms")
+    wait(guest, "el('linkStatus').textContent.includes('实时更新')")
+    host.fill("#roomTitle", "北区突围")
+    host.click('#difficultyPicker [data-difficulty="hard"]')
+    host.click("#createRoom")
+    wait(host, "squad.status().connected")
+    assert host.is_hidden("#copyCode")
+    wait(guest, "squad.status().directory.open===1 && el('roomCount').textContent==='1'")
+    assert guest.inner_text("#openCount") == "1"
+    row = guest.locator(".publicRoom")
+    assert row.count() == 1 and "北区突围" in row.inner_text() and "困难" in row.inner_text()
+    assert host.inner_text("#codeLabel") not in row.inner_text()
+    assert row.locator(".roomNumber").inner_text() in host.inner_text("#waitingAccess")
+    guest.tap("#openRooms")
+    row.tap()
+    wait(host, "squad.status().members.length===2")
+    wait(guest, "squad.status().connected && squad.status().difficulty==='hard'")
+    assert guest.is_hidden("#copyCode")
+    guest.tap("#squadBack")
+    wait(guest, "squad.status().directory?.open===1 && squad.status().rooms[0].count===1")
+    assert guest.get_attribute("#openRooms", "aria-pressed") == "true"
+    guest.tap("#quickJoin")
+    wait(guest, "squad.status().connected && squad.status().members.length===2")
+    host.click("#squadBack")
+    wait(guest, "squad.status().owner===squad.status().id")
+    wait(host, "squad.status().directory?.open===1 && squad.status().rooms[0].count===1")
+    guest.tap("#squadBack")
+    for p in (host, guest):
+        wait(p, "squad.status().directory?.ready && squad.status().directory.count===0")
+        assert p.is_visible("#noRooms") and p.is_disabled("#quickJoin")
+        assert not p.evaluate("sessionStorage.getItem('frostfire.zone07.seat')")
+    print("PASS shared hall, stream recovery, one-tap join, quick join, exit, host transfer and removal")
+
+
 def browser_squad(browser, url):
     errors = []
     host = browser.new_page(viewport={"width": 960, "height": 560})
@@ -119,6 +182,7 @@ def browser_squad(browser, url):
         wait(guest, "action.mode==='squad' && !el('squadBrowse').hidden")
         guest.tap("#squadBack")
         assert guest.evaluate("action.mode==='title' && !action.online && !sessionStorage.getItem('frostfire.zone07.seat')")
+        shared_hall(host, guest, url)
         assert not errors, errors
         print("PASS shooter room UI, deep link, prepare, loadout, desktop/touch co-op, host exit and seat cleanup")
     finally:

@@ -50,7 +50,7 @@ window.addEventListener("hashchange", followRoom);
       <b>进入地牢 <svg viewBox="0 0 32 18" aria-hidden="true"><path d="M1 9h29m-8-8 8 8-8 8"/></svg></b>
     </div>
   </a>
-  <a href="/3d/" id="siege" class="tile cinder" aria-keyshortcuts="2" aria-labelledby="secondGame secondDesc">
+  <div class="tile cinder">
     <img src="art/cinder.webp" alt="" draggable="false" fetchpriority="high">
     <div class="veil"></div>
     <div class="corner">
@@ -61,9 +61,17 @@ window.addEventListener("hashchange", followRoom);
       <div class="kicker">QUARANTINE ZONE</div>
       <h2 id="secondGame">封锁区 <em>07</em></h2>
       <p id="secondDesc">生化生存 <i></i> 无尽尸潮 <i></i> <span id="partySize">单人或组队</span></p>
-      <b>进入战区 <svg viewBox="0 0 32 18" aria-hidden="true"><path d="M1 9h29m-8-8 8 8-8 8"/></svg></b>
+      <div class="entryActions">
+        <a href="/3d/" id="siege" aria-keyshortcuts="2" aria-labelledby="secondGame secondDesc">
+          <b>进入战区 <svg viewBox="0 0 32 18" aria-hidden="true"><path d="M1 9h29m-8-8 8 8-8 8"/></svg></b>
+        </a>
+        <a href="/3d/#squad" id="squadLink" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1ZM16 4a3.5 3.5 0 0 1 0 7m2 2q4 0 4 6v1h-4"/></svg>
+          组队大厅
+        </a>
+      </div>
     </div>
-  </a>
+  </div>
 </main>
 <footer>
   <span class="keyboard"><kbd>1</kbd><kbd>2</kbd> 快速进入</span>

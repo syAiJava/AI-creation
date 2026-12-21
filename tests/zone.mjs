@@ -367,13 +367,48 @@ async function until(check, label) {
 }
 const privateRoom = await send(null, "host", { name: "队长", private: true, mode: "classic" });
 assert.equal(privateRoom.room.difficulty, "normal");
+await listen(privateRoom);
 assert(!(await send(null, "list")).rooms.some((r) => r.code === privateRoom.room.code));
+await send(null, "join", { name: "游客", code: privateRoom.room.code, directory: true }, 404);
+const watcher = new AbortController();
+const response = await fetch(api, {
+  method: "POST",
+  signal: watcher.signal,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ op: "watch" }),
+});
+assert.match(response.headers.get("content-type"), /application\/x-ndjson/);
+assert.equal(response.headers.get("x-accel-buffering"), "no");
+let directory, watchError;
+(async () => {
+  let text = "";
+  for await (const part of response.body.pipeThrough(new TextDecoderStream())) {
+    const lines = (text + part).split("\n");
+    text = lines.pop();
+    for (const row of lines) {
+      if (!row) continue;
+      assert(!row.includes(privateRoom.room.code));
+      const { rooms } = JSON.parse(row);
+      for (const r of rooms) {
+        assert(Object.keys(r).every((key) =>
+          ["code", "number", "title", "mode", "difficulty", "phase", "count", "wave"].includes(key)));
+      }
+      directory = rooms;
+    }
+  }
+})().catch((e) => { watchError = e; });
+const listed = (check) => until(() => {
+  if (watchError) throw watchError;
+  return directory && check(directory);
+}, "room directory update");
+await listed((rooms) => rooms.length === 0);
 for (const difficulty of [null, [], 1, "constructor", "impossible"]) {
   const reply = await send(null, "host", { name: "队长", mode: "surge", difficulty }, 400);
   assert.equal(reply.error, "difficulty");
 }
 await send(null, "join", { code: privateRoom.room.code, name: "朋友", ticket: "expired" }, 404);
-await send(privateRoom, "leave", { generation: 0 });
+await send(privateRoom, "leave");
+privateRoom.chan.abort.abort();
 assert.equal((await send(privateRoom, "ping", {}, 401)).error, "expired");
 await send(null, "host", { name: "<html>", mode: "surge" }, 400);
 const booking = { name: "重试", mode: "classic", attempt: "a".repeat(48) };
@@ -412,6 +447,20 @@ users.push(captain);
 const { code, ticket } = captain.room;
 try {
   await listen(captain);
+  await listed((rooms) => rooms.length === 1 && rooms[0].code === code && rooms[0].count === 1);
+  const firstNumber = directory[0].number;
+  assert.equal(firstNumber, captain.room.number);
+  assert(firstNumber > 0);
+  const other = await send(null, "host", { name: "队员", mode: "classic" });
+  await listen(other);
+  await listed((rooms) => rooms.length === 2 && rooms[1].number !== firstNumber);
+  other.chan.abort.abort();
+  await listed((rooms) => rooms.length === 1 && rooms[0].number === firstNumber);
+  await send(null, "join", { code: other.room.code, name: "过路人", directory: true }, 404);
+  await listen(other);
+  await listed((rooms) => rooms.length === 2 && rooms[1].number === other.room.number);
+  await send(other, "leave");
+  other.chan.abort.abort();
   assert(
     (await send(null, "list")).rooms.some((r) => r.code === code && r.count === 1 && r.difficulty === "hell"),
   );
@@ -423,12 +472,14 @@ try {
     await listen(u);
   }
   const [, second, third, fourth] = users;
+  await listed((rooms) => rooms.length === 1 && rooms[0].count === 4 && rooms[0].phase === "waiting");
   assert.equal((await send(null, "join", { name: "第五名", code }, 409)).error, "full");
   await send(second, "start", {}, 403);
   await send(captain, "start", {}, 409);
   for (const u of users.slice(1)) await send(u, "ready", { ready: true });
   await send(captain, "start", { difficulty: "normal" });
   await until(() => users.every((u) => u.chan.frame?.actors.length === 4), "opening frame");
+  await listed(([r]) => r?.phase === "playing" && r.wave === 1 && r.number === firstNumber);
   assert.equal((await send(null, "join", { name: "迟到", code }, 409)).error, "playing");
   const input = (u, seq, extra = {}) =>
     send(u, "input", { wave: 1, round: 1, seq, lock: "head", auto: true, ...extra });
@@ -476,6 +527,7 @@ try {
   assert.equal(third.chan.frame.state.teamSize, 3);
   assert.equal(third.chan.frame.state.goal, 4500);
   assert.equal(third.chan.room.difficulty, "hell");
+  await listed(([r]) => r?.count === 3 && r.phase === "playing" && r.number === firstNumber);
   console.log(
     "PASS public/private rooms, 4 streams, reject 5th, readiness, authoritative input, reconnect, identical battle frames, owner transfer",
   );
@@ -486,3 +538,6 @@ try {
   }
 }
 assert(!(await send(null, "list")).rooms.some((r) => r.code === code));
+await listed((rooms) => rooms.length === 0);
+watcher.abort();
+console.log("PASS live directory, private isolation, disconnection, reconnect, full and active rooms, last exit");

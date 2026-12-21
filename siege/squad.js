@@ -56,7 +56,10 @@ const squad = (() => {
     flights = 0,
     lastLayout = "",
     lastRoster = "",
-    listRequest = 0,
+    listRequest = null,
+    nextWatch = 0,
+    onlyOpen = false,
+    listReady = false,
     listError = false;
   let forceSync = false,
     oldMode = "",
@@ -143,7 +146,11 @@ const squad = (() => {
         body: JSON.stringify({ op, generation, ...data }),
         signal: signal || controller.signal,
       });
-      if (res.ok && op === "stream") return res.body.getReader();
+      if (
+        res.ok &&
+        (op === "stream" || (op === "watch" && res.headers.get("content-type")?.includes("application/x-ndjson")))
+      )
+        return res.body.getReader();
       if (res.status === 502 || res.status === 504) throw new TypeError("gateway");
       const result = await res.json();
       if (!res.ok) throw new Error(result?.error || "unavailable");
@@ -168,6 +175,7 @@ const squad = (() => {
       if (!ticker) ticker = setInterval(tick, 65);
       lastLayout = "";
     } else {
+      stopList();
       clearInterval(ticker);
       ticker = 0;
       locationHash("");
@@ -177,7 +185,12 @@ const squad = (() => {
   function showRoom(inRoom) {
     show("squadBrowse", !inRoom);
     show("squadReady", inRoom);
-    label(el("teamBackText"), inRoom ? "离开房间" : "返回主界面");
+    label(el("teamBackText"), inRoom ? "退出到大厅" : "返回主界面");
+  }
+  function revealInvite(on) {
+    show("inviteEntry", on);
+    el("toggleInvite").setAttribute("aria-expanded", on);
+    if (on && !invitation) el("roomCode").focus({ preventScroll: true });
   }
   function browse() {
     if (!lobby || action.mode !== "squad") toggleLobby(true);
@@ -185,78 +198,142 @@ const squad = (() => {
     showRoom(false);
     if (!invitation) locationHash("#squad");
     el("roomMode").value = config.endless ? "endless" : config.surge ? "surge" : "classic";
+    el("privateRoom").checked = false;
     preview();
     el("roomCode").value = invitation?.code || "";
     el("joinCode").classList.toggle("invited", !!invitation);
+    revealInvite(!!invitation);
     if (!el("missionImg").getAttribute("src")) el("missionImg").src = el("cover").src;
     el("squad").scrollTop = 0;
+    rooms = [];
+    listError = listReady = false;
+    showList();
     refresh();
   }
+  const joinable = (r) => r.phase === "waiting" && r.count < 4;
+  function joinPublic(r) {
+    enter("join", { code: r.code, directory: true });
+  }
+  function roomRow(r) {
+    const row = document.createElement("button");
+    row.className = "publicRoom";
+    row.dataset.code = r.code;
+    row.dataset.difficulty = r.difficulty || "normal";
+    row.innerHTML =
+      '<span class="roomNumber"></span><span class="roomMark">' +
+      icon(r.mode === "classic" ? "shield" : r.mode === "surge" ? "fire" : "infinite") +
+      '</span><span class="roomName"><b></b><small><em></em><span></span></small></span>' +
+      '<span class="slots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' +
+      '<strong></strong><span class="roomAction"><b></b><small></small></span>';
+    label(row.querySelector(".roomNumber"), r.number ? num(r.number, 3) : "");
+    label(row.querySelector("b"), r.title);
+    label(row.querySelector("em"), difficulties[row.dataset.difficulty].name);
+    label(row.querySelector("small span"), modes[r.mode]);
+    row.onclick = () => joinPublic(r);
+    return row;
+  }
   function showList() {
-    const available = rooms.filter((r) => r.phase === "waiting" && r.count < 4);
-    label(el("roomCount"), num(rooms.length));
-    el("quickJoin").disabled = !available.length || opening;
-    show("noRooms", !rooms.length);
-    if (!rooms.length) {
-      label(el("emptyTitle"), listError ? "暂时无法连接组队服务" : "还没有公开房间");
-      label(
-        el("emptyHint"),
-        listError ? "点击刷新重试，或返回主界面玩单人模式" : "创建第一支小队，或输入好友的房间码",
-      );
+    const open = rooms.filter(joinable);
+    const visible = onlyOpen ? open : rooms;
+    label(el("roomCount"), listReady ? rooms.length : "—");
+    label(el("openCount"), listReady ? open.length : "—");
+    el("allRooms").setAttribute("aria-pressed", !onlyOpen);
+    el("openRooms").setAttribute("aria-pressed", onlyOpen);
+    el("quickJoin").disabled = !open.length || opening;
+    show("noRooms", !visible.length);
+    show("clearRoomFilter", !visible.length && rooms.length > 0);
+    if (!visible.length) {
+      const [title, hint] = listError
+        ? ["暂时无法连接组队服务", "点击刷新重试，或返回主界面玩单人模式"]
+        : !listReady
+          ? ["正在搜索公开房间", "其他玩家创建的公开房间会自动出现在这里"]
+          : rooms.length
+            ? ["暂时没有空位", "房间已满或正在战斗，有空位时会自动更新"]
+            : ["还没有公开房间", "创建公开房，其他玩家就能在这里直接加入"];
+      label(el("emptyTitle"), title);
+      label(el("emptyHint"), hint);
     }
+    // Keep the same buttons and focus when other rooms change or advance a wave.
     const box = el("roomList");
-    const fingerprint = JSON.stringify(rooms);
-    if (box.dataset.view === fingerprint) return;
-    box.dataset.view = fingerprint;
-    box.replaceChildren(
-      ...rooms.map((r) => {
-        const row = document.createElement("button");
-        const underway = r.phase === "playing";
-        row.className = "publicRoom";
-        row.dataset.code = r.code;
-        row.dataset.difficulty = r.difficulty || "normal";
-        row.disabled = underway || r.count >= 4;
-        row.innerHTML =
-          '<span class="roomMark">' +
-          icon(r.mode === "classic" ? "shield" : r.mode === "surge" ? "fire" : "infinite") +
-          '</span><span class="roomName"><b></b><small><em></em><span></span></small></span><span class="slots"><i></i><i></i><i></i><i></i></span><strong></strong><span class="roomAction"></span>';
-        label(row.querySelector("b"), r.title);
-        label(row.querySelector("em"), difficulties[row.dataset.difficulty].name);
-        label(row.querySelector("small span"), modes[r.mode] + " · " + r.code);
-        [...row.querySelectorAll("i")].forEach((n, i) => n.classList.toggle("filled", i < r.count));
-        label(row.querySelector("strong"), r.count + " / 4");
-        label(
-          row.querySelector(".roomAction"),
-          underway ? "第 " + r.wave + " 波" : r.count === 4 ? "已满" : "加入",
-        );
-        row.onclick = () => enter("join", { code: r.code });
-        return row;
-      }),
+    const old = new Map([...box.children].map((n) => [n.dataset.code, n]));
+    for (const [index, r] of visible.entries()) {
+      const row = old.get(r.code) || roomRow(r);
+      old.delete(r.code);
+      row.disabled = !joinable(r) || opening;
+      row.dataset.state = r.phase === "playing" ? "playing" : r.count === 4 ? "full" : "open";
+      [...row.querySelectorAll("i")].forEach((n, i) => n.classList.toggle("filled", i < r.count));
+      label(row.querySelector("strong"), r.count + " / 4");
+      const playing = r.phase === "playing";
+      label(row.querySelector(".roomAction b"), playing ? "战斗中" : r.count === 4 ? "已满" : "加入");
+      label(row.querySelector(".roomAction small"), playing ? "第 " + r.wave + " 波" : "");
+      if (box.children[index] !== row) box.insertBefore(row, box.children[index] || null);
+    }
+    for (const row of old.values()) row.remove();
+  }
+  function updateDirectory(result, live) {
+    if (!Array.isArray(result.rooms)) throw new Error("unavailable");
+    rooms = result.rooms.sort(
+      (a, b) => Number(joinable(b)) - Number(joinable(a)) || a.number - b.number,
     );
+    listError = false;
+    listReady = true;
+    el("refreshRooms").disabled = false;
+    service(live ? "实时更新" : "大厅在线", true);
+    showList();
+  }
+  function stopList() {
+    listRequest?.abort();
+    listRequest = null;
+    el("refreshRooms").disabled = false;
+  }
+  async function readFeed(reader, signal, consume, heartbeat) {
+    const decoder = new TextDecoder();
+    let rest = "";
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done || signal.aborted) break;
+      heartbeat?.();
+      const rows = (rest + decoder.decode(value, { stream: true })).split("\n");
+      rest = rows.pop();
+      for (const row of rows) if (row && !signal.aborted) consume(JSON.parse(row));
+    }
   }
   async function refresh() {
-    if (!lobby || token) return;
-    const id = ++listRequest;
+    if (!lobby || token || opening || document.hidden) return;
+    stopList();
+    const task = (listRequest = new AbortController());
     lastPoll = performance.now();
     el("refreshRooms").disabled = true;
+    if (!listReady) service("正在连接大厅", false);
+    const watch = lastPoll >= nextWatch;
     try {
-      const result = await api("list", {}, null, "");
-      if (id !== listRequest || !lobby || token) return;
-      if (!Array.isArray(result.rooms)) throw Error();
-      rooms = result.rooms.sort(
-        (a, b) => +(a.phase === "playing" || a.count === 4) - +(b.phase === "playing" || b.count === 4),
-      );
-      listError = false;
-      service("大厅在线", true);
+      const result = await request(watch ? "watch" : "list", {}, task.signal, "");
+      if (task !== listRequest) return;
+      if (result.read) {
+        await readFeed(result, task.signal, (data) => updateDirectory(data, true),
+          () => { lastPoll = performance.now(); });
+        if (task === listRequest) throw new Error("offline");
+      } else {
+        if (watch) nextWatch = performance.now() + 30000;
+        updateDirectory(result, false);
+      }
     } catch {
-      if (id !== listRequest || !lobby || token) return;
+      if (task !== listRequest) return;
+      // A proxy may cut or buffer a live stream. Recover a fresh snapshot
+      // immediately and poll until we can subscribe again.
+      if (watch) {
+        nextWatch = performance.now() + 30000;
+        return refresh();
+      }
+      listReady = false;
       listError = true;
       rooms = [];
       service("连接中断", false);
+      showList();
     } finally {
-      if (id === listRequest) {
-        showList();
-        el("refreshRooms").disabled = false;
+      if (task === listRequest) {
+        stopList();
+        lastPoll = performance.now();
       }
     }
   }
@@ -298,6 +375,8 @@ const squad = (() => {
       return teamNotice("请先输入昵称");
     }
     opening = true;
+    stopList();
+    showList();
     el("squadBack").disabled = true;
     el("createRoom").disabled = el("joinCode").disabled = true;
     audioFX.activate();
@@ -316,10 +395,14 @@ const squad = (() => {
       displayRoom();
       stream();
     } catch (e) {
-      explain(e);
-      refresh();
+      if (opts.directory && e.message === "missing") teamNotice("房间已关闭，请选择其他房间");
+      else explain(e);
     } finally {
       opening = false;
+      if (!token) {
+        showList();
+        refresh();
+      }
       el("squadBack").disabled = false;
       el("createRoom").disabled = el("joinCode").disabled = false;
     }
@@ -336,7 +419,9 @@ const squad = (() => {
         num(id) +
         '</span><span class="crossBox">' +
         icon("add") +
-        "</span><b>邀请队友</b><small>空闲席位</small>";
+        (room.private
+          ? "</span><b>邀请队友</b><small>空闲席位</small>"
+          : "</span><b>等待加入</b><small>点击邀请好友</small>");
       tile.onclick = () => copy(link(), "邀请链接");
       return tile;
     }
@@ -398,6 +483,7 @@ const squad = (() => {
   }
   function preview() {
     const mode = el("roomMode").value;
+    label(el("createLabel"), el("privateRoom").checked ? "创建私密房" : "创建公开房");
     label(el("missionSize"), squadGoal(mode, 0, difficulty));
     label(el("missionBoss"), bossBrief(mode, difficulty));
     el("missionBoss").dataset.difficulty = difficulty;
@@ -431,7 +517,9 @@ const squad = (() => {
       label(el("waitingTier"), difficulties[tier].name);
       label(el("teamBrief"), bossBrief(room.mode, tier) + (tier === "normal" ? "" : "同时来袭"));
       label(el("waitingMode"), modes[room.mode]);
-      label(el("waitingAccess"), room.private ? "邀请制" : "公开房间");
+      show("copyCode", room.private);
+      const access = room.number ? "公开房 " + num(room.number, 3) : "公开房间";
+      label(el("waitingAccess"), room.private ? "私密房" : access);
       label(el("waitingGoal"), squadGoal(room.mode, room.count, tier));
       label(el("codeLabel"), room.code);
       show("lastMatch", !!room.result);
@@ -465,7 +553,9 @@ const squad = (() => {
       !connected
         ? "正在连接房间"
         : room.count < 2
-          ? "再邀请 1 位队友即可出发"
+          ? room.private
+            ? "再邀请 1 位队友即可出发"
+            : "已在大厅公开，等待队友加入"
           : all
             ? owner
               ? "全员就绪"
@@ -528,7 +618,7 @@ const squad = (() => {
       document.body.classList.add("squadPlay");
       el("pause").setAttribute("aria-label", "小队菜单");
       label(el("break").querySelector("h2"), "小队作战中");
-      label(el("exit"), "退出小队");
+      label(el("exit"), "退出到大厅");
       show("retry", false);
       show("supplyMenu", true);
       audioFX.score?.reset();
@@ -606,15 +696,7 @@ const squad = (() => {
     lastPacket = performance.now();
     try {
       const reader = await api("stream", {}, abort.signal);
-      const decoder = new TextDecoder();
-      let rest = "";
-      while (active === abort) {
-        const { done, value } = await reader.read();
-        if (done || active !== abort) break;
-        const rows = (rest + decoder.decode(value, { stream: true })).split("\n");
-        rest = rows.pop();
-        for (const row of rows) if (row && active === abort) message(JSON.parse(row));
-      }
+      await readFeed(reader, abort.signal, message);
     } catch (error) {
       if (abort !== active || !token) return;
       if (error.message === "expired") return reset("expired");
@@ -697,7 +779,10 @@ const squad = (() => {
     if (leaving) return;
     const now = performance.now();
     if (!token) {
-      if (lobby && !el("refreshRooms").disabled && now - lastPoll > 4400) refresh();
+      if (lobby && !opening && !document.hidden) {
+        if (listRequest && now - lastPoll > (listReady ? 13000 : 6000)) listRequest.abort();
+        if (!listRequest && now - lastPoll > 4400) refresh();
+      }
       return;
     }
     if (active && now - lastPacket > 8500) active.abort();
@@ -834,6 +919,12 @@ const squad = (() => {
       round: room?.round,
       phase: room?.phase || "browse",
       rooms: token ? undefined : rooms,
+      directory: token ? undefined : {
+        ready: listReady,
+        count: rooms.length,
+        open: rooms.filter(joinable).length,
+        onlyOpen,
+      },
       result: room?.result,
       ping: Math.round(lag),
       delay: battle?.delay,
@@ -879,7 +970,7 @@ const squad = (() => {
         difficulty = button.dataset.difficulty;
         preview();
       };
-    el("roomMode").onchange = preview;
+    el("roomMode").onchange = el("privateRoom").onchange = preview;
     preview();
     el("createRoom").onclick = () =>
       enter("host", {
@@ -888,6 +979,7 @@ const squad = (() => {
         title: el("roomTitle").value.trim(),
         private: el("privateRoom").checked,
       });
+    el("toggleInvite").onclick = () => revealInvite(el("inviteEntry").hidden);
     el("roomCode").oninput = (e) => {
       e.target.value = e.target.value
         .toUpperCase()
@@ -904,11 +996,21 @@ const squad = (() => {
       if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return teamNotice("请输入 6 位房间码");
       enter("join", { code, ticket: invitation?.code === code ? invitation.ticket : undefined });
     };
+    for (const id of ["allRooms", "openRooms", "clearRoomFilter"]) {
+      el(id).onclick = () => {
+        onlyOpen = id === "openRooms";
+        el("roomList").scrollTop = 0;
+        showList();
+      };
+    }
     el("quickJoin").onclick = () => {
-      const r = rooms.find((r) => r.count < 4 && r.phase === "waiting");
-      if (r) enter("join", { code: r.code });
+      const best = rooms.filter(joinable).sort((a, b) => b.count - a.count)[0];
+      if (best) joinPublic(best);
     };
-    el("refreshRooms").onclick = refresh;
+    el("refreshRooms").onclick = () => {
+      nextWatch = 0;
+      refresh();
+    };
     el("copyCode").onclick = () => copy(room.code, "房间码");
     el("inviteTeam").onclick = () => copy(link(), "邀请链接");
     el("manualCopy").querySelector("button").onclick = () => el("manualCopy").close();
@@ -924,16 +1026,26 @@ const squad = (() => {
       if (me === room.owner) return command("start");
       command("ready", { ready: !room.members.find((m) => m.id === me).ready });
     };
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopList();
+      else if (lobby && !token) refresh();
+    });
     window.addEventListener("pagehide", () => {
+      stopList();
       active?.abort();
       active = null;
       connected = false;
     });
     window.addEventListener("pageshow", (e) => {
       if (e.persisted && token) stream();
+      else if (e.persisted && lobby) refresh();
     });
-    window.addEventListener("offline", () => active?.abort());
+    window.addEventListener("offline", () => {
+      active?.abort();
+      listRequest?.abort();
+    });
     window.addEventListener("online", () => {
+      nextWatch = 0;
       if (token && !connected) stream();
       else if (lobby && !token) refresh();
     });
@@ -959,7 +1071,7 @@ const squad = (() => {
     invitation = match[1] ? { code: match[1].toUpperCase(), ticket: match[2] } : null;
     browse();
     if (invitation) {
-      teamNotice("房间码已填好，确认昵称后点击加入房间", 4500);
+      teamNotice("收到好友邀请，点击「加入房间」即可进队", 4500);
       el("joinCode").focus({ preventScroll: true });
     }
   }

@@ -244,12 +244,15 @@ def lobby_round(browser, url, local):
     for width, height in ((320, 568), (390, 844), (844, 390), (1366, 768)):
         page.set_viewport_size({"width": width, "height": height})
         assert page.evaluate("""() => document.body.scrollWidth<=innerWidth &&
-           [...document.querySelectorAll('main a')].every(el=>{
+           [...document.querySelectorAll('main a:not([hidden])')].every(el=>{
               const rect=el.getBoundingClientRect()
               return rect.bottom<=innerHeight+1 && rect.left>=0 && rect.right<=innerWidth+1 &&
-                     el.contains(document.elementFromPoint(rect.left+20,rect.top+45))
+                     el.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))
             })"""), (width, height)
     assert not errors, errors
+    assert page.is_hidden("#squadLink") == local
+    if not local:
+        assert page.get_attribute("#squadLink", "href") == "/3d/#squad"
     page.tap("#siege")
     page.wait_for_url("**/Frostfire-3D.html" if local else "**/3d/", timeout=12000)
     page.go_back()

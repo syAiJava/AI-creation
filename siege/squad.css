@@ -246,10 +246,47 @@ body[data-screen="squad"] #view {
   padding: 0 var(--pad);
   border-bottom: 1px solid var(--border);
 }
-.roomIndex b {
-  font: 800 0.86em/1 var(--type);
+.roomTabs {
+  display: flex;
+  align-self: stretch;
+  gap: clamp(18px, 2.3vw, 38px);
+}
+.roomTabs button {
+  position: relative;
+  font-size: clamp(16px, 1.32vw, 22px);
+  font-weight: 800;
+  color: var(--steel);
+  gap: .6em;
+  white-space: nowrap;
+}
+.roomTabs button[aria-pressed="true"] {
+  color: white;
+}
+.roomTabs button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--ice);
+  box-shadow: 0 -3px 14px #3ecfe456;
+}
+.roomTabs b {
   color: var(--ice);
-  margin-left: 0.5em;
+  font: 750 1.08em / 1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#openRooms b {
+  color: #87edb9;
+}
+.roomTabs button:hover, #clearRoomFilter, #toggleInvite:hover, #toggleInvite[aria-expanded="true"] {
+  color: var(--ice);
+}
+#clearRoomFilter {
+  margin-top: .45em;
+  font-size: 14px;
+  font-weight: 700;
 }
 #refreshRooms {
   color: var(--steel);
@@ -259,7 +296,9 @@ body[data-screen="squad"] #view {
 }
 #roomList {
   overflow-y: auto;
-  max-height: 48vh;
+  height: 0;
+  flex: 1 1 auto;
+  min-height: 165px;
   scrollbar-width: thin;
   overscroll-behavior: contain;
 }
@@ -272,11 +311,42 @@ body[data-screen="squad"] #view {
   justify-content: flex-start;
   text-align: left;
   gap: clamp(12px, 1.45vw, 28px);
-  padding: clamp(12px, 2vh, 23px) var(--pad);
+  padding: clamp(8px, 1vh, 17px) var(--pad);
   border-bottom: 1px solid var(--border);
 }
-.publicRoom:hover:enabled {
-  background: #78e5fc0f;
+.publicRoom:hover:enabled, .publicRoom:focus-visible {
+  background: linear-gradient(100deg, #24657780, #11374d94);
+  box-shadow: inset 3px 0 var(--ice);
+  outline-offset: -2px;
+}
+.roomNumber {
+  color: #90acbe;
+  font: 700 .83em / 1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .06em;
+}
+.roomNumber:empty {
+  display: none;
+}
+.publicRoom:disabled {
+  opacity: 1;
+  color: #bfccd5;
+  filter: none;
+  background: #040c1238;
+}
+button.publicRoom[data-state="playing"] .roomAction {
+  color: #ffcd8c;
+  border-color: #f1bb7240;
+  background: #bd783213;
+  line-height: 1.18;
+  padding: .16em 0;
+}
+.roomAction small:not(:empty) {
+  display: block;
+  font-weight: 650;
+  margin-top: .13em;
+  font-size: max(10px, .77em);
+  color: #fac282;
 }
 .roomMark {
   display: grid;
@@ -322,7 +392,7 @@ body[data-screen="squad"] #view {
   background: var(--ice);
 }
 .publicRoom strong {
-  font: 800 0.92em/1 var(--type);
+  font: 750 0.96em/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 .roomAction {
@@ -419,11 +489,24 @@ body[data-screen="squad"] #view {
   }
 }
 .roomJoin {
+  justify-content: space-between;
   gap: 10px;
   margin-top: auto;
   border-top: 1px solid var(--border);
   padding: clamp(15px, 2.35vh, 28px) var(--pad);
   background: #020c1233;
+}
+#toggleInvite {
+  color: var(--steel);
+  gap: .52em;
+  font-size: clamp(13px, 1.04vw, 17px);
+  font-weight: 650;
+  min-height: var(--field);
+}
+#inviteEntry {
+  display: flex;
+  gap: 10px;
+  padding: 0 var(--pad) var(--pad);
 }
 #squad #roomCode {
   flex: 1;
@@ -448,6 +531,21 @@ body[data-screen="squad"] #view {
   color: #f3fafa;
   background: #a6c3d411;
   font-size: clamp(14px, 1.05vw, 18px);
+}
+#quickJoin {
+  padding-inline: 1.7em;
+  color: #031b25;
+  background: linear-gradient(105deg, #b0f6fa, #61d3ed);
+  border: 0;
+  transition: filter .2s;
+}
+#quickJoin:enabled:hover {
+  filter: brightness(1.13);
+}
+#quickJoin:disabled {
+  background: #243746;
+  color: #b7cbd6;
+  filter: none;
 }
 #joinCode,
 #inviteTeam {
@@ -1227,8 +1325,8 @@ body[data-screen="squad"] #view {
   .roomIndex {
     min-height: 37px;
   }
-  .roomIndex h3 {
-    font-size: 15px !important;
+  .roomTabs button {
+    font-size: 14px;
   }
   #refreshRooms {
     font-size: 12px;
@@ -1263,7 +1361,7 @@ body[data-screen="squad"] #view {
     font-size: 11px;
   }
   #roomList {
-    max-height: calc(100dvh - 196px);
+    min-height: 95px;
   }
   .missionArt {
     min-height: 50px;
@@ -1422,8 +1520,8 @@ body[data-screen="squad"] #view {
   .newSettings {
     padding-inline: 9px;
   }
-  #quickJoin {
-    display: none;
+  .roomNumber {
+    font-size: 11px;
   }
   .teamKit button {
     font-size: 11px;
@@ -1488,6 +1586,19 @@ body[data-screen="squad"] #view {
     --pad: 14px;
     --gap: 14px;
   }
+  .teamShell:has(#squadBrowse:not([hidden])) {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  #squadBrowse, #squadBrowse .lobbyGrid {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .publicBoard {
+    flex: 1;
+  }
   .teamShell {
     width: min(92vw, 460px);
     padding-top: max(14px, env(safe-area-inset-top));
@@ -1530,7 +1641,6 @@ body[data-screen="squad"] #view {
     height: 37px;
   }
   .lobbyGrid {
-    grid-template-columns: minmax(0, 1fr);
     min-height: 0;
   }
   .roomEmpty {
@@ -1554,11 +1664,11 @@ body[data-screen="squad"] #view {
     font-size: 16px;
   }
   .publicRoom {
-    padding: 12px var(--pad);
+    padding: 9px var(--pad);
     gap: 12px;
   }
   #roomList {
-    max-height: 26vh;
+    min-height: 88px;
   }
   .roomName b {
     font-size: 15px;
@@ -1572,7 +1682,10 @@ body[data-screen="squad"] #view {
   }
   .roomJoin {
     gap: 7px;
-    padding: 12px;
+    padding: 9px 12px;
+  }
+  .newSettings h3 {
+    display: none;
   }
   #squad #roomCode {
     font-size: 16px;
@@ -1753,7 +1866,7 @@ body[data-screen="squad"] #view {
     min-height: 38px;
   }
   .roomJoin {
-    padding: 9px;
+    padding: 6px 9px;
   }
   .missionArt {
     min-height: 70px;
@@ -1797,7 +1910,6 @@ body[data-screen="squad"] #view {
   }
 }
 @media (max-width: 365px) {
-  #quickJoin,
   .teamName span,
   .teamKit button svg {
     display: none;
@@ -1824,8 +1936,40 @@ body[data-screen="squad"] #view {
   .missionArt {
     min-height: 52px;
   }
-  .newSettings h3 {
-    display: none;
+}
+@media (max-width: 740px), (max-height: 540px) {
+  .roomTabs {
+    gap: 15px;
+  }
+  .roomTabs button {
+    font-size: 14px;
+    gap: .4em;
+  }
+  #quickJoin {
+    padding: 0 1.15em;
+    gap: .45em;
+  }
+  #toggleInvite, #refreshRooms {
+    font-size: 12px;
+  }
+  #inviteEntry {
+    gap: 7px;
+  }
+}
+@media (max-width: 370px) {
+  .roomNumber {
+    font-size: 11px;
+  }
+  .publicRoom {
+    gap: 7px;
+  }
+}
+@media (min-width: 541px) and (max-width: 605px) {
+  .roomTabs {
+    gap: 10px;
+  }
+  .roomTabs button {
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2120,20 +2264,26 @@ body[data-screen="squad"] #view {
   }
 }
 @media (max-width: 540px) and (max-height: 740px) {
-  .newSettings h3 {
-    display: none;
-  }
   .missionArt {
     min-height: 58px;
     padding-block: 7px;
   }
 }
 @media (max-width: 540px) and (max-height: 635px) {
+  #squadBrowse .publicRoom {
+    padding-block: 4px;
+  }
+  #squadBrowse .roomName b {
+    font-size: 14px;
+  }
+  #squadBrowse .roomName small {
+    margin-top: 0;
+  }
   .roomEmpty .radarSketch {
     display: none;
   }
   .newSettings {
-    gap: 8px;
+    gap: 7px;
   }
 }
 

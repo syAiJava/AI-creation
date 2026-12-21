@@ -29,6 +29,7 @@ function loadout(data) {
 function description(r) {
   return {
     code: r.code,
+    number: r.number,
     title: r.title,
     mode: r.mode,
     difficulty: r.difficulty,
@@ -83,11 +84,14 @@ function stop(m, reason) {
   m.pipe = null;
   link.out.end(line({ kind: reason }));
 }
-function connect(m, req, res) {
-  stop(m, "replaced");
+function streamHeaders(res) {
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
   res.setHeader("Cache-Control", "no-store, no-transform");
   res.setHeader("X-Accel-Buffering", "no");
+}
+function connect(m, req, res) {
+  stop(m, "replaced");
+  streamHeaders(res);
   res.setHeader("Vary", "Accept-Encoding");
   // Per-line flush is important on the HTTP-only reverse proxy as well as LAN.
   const compressed = /(?:^|,\s*)gzip(?:,|$)/i.test(
@@ -125,7 +129,51 @@ function connect(m, req, res) {
 export function createZone(json) {
   const rooms = new Map(),
     seats = new Map(),
-    rates = new Map();
+    rates = new Map(),
+    viewers = new Map();
+  function publicNumber() {
+    // Stable while the room is alive. Hidden rooms never reserve a display number.
+    const used = new Set([...rooms.values()].map((r) => r.number));
+    let n = 1;
+    while (used.has(n)) n++;
+    return n;
+  }
+  function listed(r) {
+    // Preserve seats for a reconnect, but don't send newcomers to an empty room.
+    return !r.private && r.members.some((m) => m.pipe);
+  }
+  function directory() {
+    const visible = [];
+    for (const r of rooms.values()) {
+      if (listed(r)) visible.push(description(r));
+    }
+    return { rooms: visible };
+  }
+  function watch(res, ip) {
+    // An ordinary list request remains available to older clients and as a
+    // fallback when the proxy or browser can't keep a stream open.
+    if (viewers.size >= 128 || [...viewers.values()].filter((v) => v.ip === ip).length >= 12)
+      return json(res, 200, directory());
+    streamHeaders(res);
+    const last = line(directory());
+    viewers.set(res, { ip, last });
+    res.once("close", () => viewers.delete(res));
+    res.write(last);
+  }
+  let keepalive = 0;
+  // Coalesce joins, departures, reconnects and wave changes. Only public fields
+  // enter this stream. It has no player token, roster, ticket or game snapshot.
+  const updates = setInterval(() => {
+    if (!viewers.size) return;
+    const next = line(directory());
+    keepalive = (keepalive + 1) % 24;
+    for (const [res, viewer] of viewers) {
+      if (viewer.last === next && keepalive) continue;
+      if (res.writableNeedDrain) res.destroy();
+      else if (!res.destroyed) res.write(viewer.last === next ? "\n" : next);
+      viewer.last = next;
+    }
+  }, 250).unref();
   function code() {
     let value;
     do {
@@ -235,12 +283,8 @@ export function createZone(json) {
         !Object.hasOwn(difficulties, difficulty))
     )
       return json(res, 400, { error: "difficulty" });
-    if (op === "list") {
-      const list = [...rooms.values()]
-        .filter((r) => !r.private)
-        .map(description);
-      return json(res, 200, { rooms: list });
-    }
+    if (op === "list") return json(res, 200, directory());
+    if (op === "watch") return watch(res, ip);
     if (op === "host" || op === "join") {
       if (m) return json(res, 409, { error: "seated" });
       // A gateway can lose the reply after a seat was assigned. Return that
@@ -273,6 +317,7 @@ export function createZone(json) {
         return json(res, 400, { error: "title" });
       const r = {
         code: code(),
+        number: data.private === true ? undefined : publicNumber(),
         ticket: randomBytes(8).toString("hex"),
         title: data.title?.trim() || "第七行动组",
         private: data.private === true,
@@ -290,7 +335,11 @@ export function createZone(json) {
     }
     if (op === "join") {
       const r = rooms.get(data.code);
-      if (!r || (data.ticket !== undefined && r.ticket !== data.ticket))
+      if (
+        !r ||
+        (data.directory === true && !listed(r)) ||
+        (data.ticket !== undefined && r.ticket !== data.ticket)
+      )
         return json(res, 404, { error: "missing" });
       return enter(r, data, res);
     }
@@ -382,6 +431,9 @@ export function createZone(json) {
   }, 3000).unref();
 
   function close() {
+    clearInterval(updates);
+    for (const res of viewers.keys()) res.end();
+    viewers.clear();
     clearInterval(loop);
     clearInterval(cleanup);
     for (const m of seats.values()) stop(m, "shutdown");

@@ -291,24 +291,72 @@ b svg {
   width: 1.7em;
   transition: transform 0.32s;
 }
-.tile:is(:hover, :focus-visible) {
+.cinder .copy {
+  align-self: stretch;
+}
+.entryActions {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(8px, 1.1vw, 18px);
+  margin-top: clamp(20px, 4vh, 42px);
+}
+.entryActions a {
+  text-decoration: none;
+}
+#siege {
+  min-width: 0;
+}
+#siege b {
+  margin-top: 0;
+  max-width: 100%;
+  height: 100%;
+  white-space: nowrap;
+}
+#siege:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+#squadLink {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.53em;
+  font-size: clamp(15px, min(1.3vw, 2vh), 20px);
+  font-weight: 800;
+  letter-spacing: .06em;
+  border: 1px solid #ffda9d99;
+  background: #27160dda;
+  color: #ffdaa3;
+  white-space: nowrap;
+  padding-inline: 1.32em;
+}
+#squadLink:is(:hover, :focus-visible) {
+  color: #fff;
+  border-color: #fff1d7;
+  background: #723512ee;
+}
+.tile:is(:hover, :focus-visible, :focus-within) {
   transform: translateY(-4px);
 }
-.tile:is(:hover, :focus-visible) img {
+.tile:is(:hover, :focus-visible, :focus-within) img {
   transform: scale(1.05);
 }
-.tile:is(:hover, :focus-visible):before {
+.tile:is(:hover, :focus-visible, :focus-within):before {
   border: 2px solid var(--glow);
 }
-.tile:is(:hover, :focus-visible):after {
+.tile:is(:hover, :focus-visible, :focus-within):after {
   background-position:
     left bottom,
     100% -10%;
 }
-.tile:is(:hover, :focus-visible) b {
+.tile:is(:hover, :focus-visible, :focus-within) b {
   filter: brightness(1.13);
 }
-.tile:is(:hover, :focus-visible) b svg {
+.tile:is(:hover, :focus-visible, :focus-within) b svg {
   transform: translateX(0.4em);
 }
 footer {
@@ -465,6 +513,30 @@ kbd {
     padding: 0.58em 1em;
     width: 9.6em;
     margin-top: 1em;
+  }
+}
+@media (max-aspect-ratio: .96), (max-width: 940px), (max-height: 540px) {
+  .entryActions {
+    margin-top: 1em;
+  }
+  #squadLink {
+    font-size: 14px;
+    padding-inline: 1em;
+  }
+}
+@media (max-width: 768px), (max-height: 430px) {
+  #siege b, #squadLink {
+    padding-inline: .88em;
+    font-size: 13px;
+    gap: .4em;
+  }
+  #siege b {
+    width: 9.6em;
+  }
+}
+@media (max-width: 610px) and (orientation: landscape), (max-width: 340px) {
+  #squadLink svg {
+    display: none;
   }
 }
 @media (max-width: 490px) {
