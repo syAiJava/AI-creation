@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { constants, createGzip } from "node:zlib";
 import { SquadGame } from "./zone-game.mjs";
+import { difficulties } from "./zone-rules.mjs";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const modes = ["classic", "surge", "endless"];
@@ -30,6 +31,7 @@ function description(r) {
     code: r.code,
     title: r.title,
     mode: r.mode,
+    difficulty: r.difficulty,
     phase: r.game ? "playing" : "waiting",
     count: r.members.length,
     wave: r.game?.wave,
@@ -224,6 +226,15 @@ export function createZone(json) {
       return json(res, 400, { error: "json" });
     }
     const op = data?.op;
+    // Existing clients did not send a difficulty. Only a new host can set it.
+    const difficulty =
+      data?.difficulty === undefined ? "normal" : data.difficulty;
+    if (
+      op === "host" &&
+      (typeof difficulty !== "string" ||
+        !Object.hasOwn(difficulties, difficulty))
+    )
+      return json(res, 400, { error: "difficulty" });
     if (op === "list") {
       const list = [...rooms.values()]
         .filter((r) => !r.private)
@@ -244,6 +255,9 @@ export function createZone(json) {
             seat.generation !== 0 ||
             seat.admission !== op ||
             seat.name !== data.name ||
+            (op === "host" &&
+              (difficulty !== seat.room.difficulty ||
+                data.mode !== seat.room.mode)) ||
             (op === "join" && seat.room.code !== data.code) ||
             (data.ticket !== undefined && data.ticket !== seat.room.ticket)
           )
@@ -263,6 +277,7 @@ export function createZone(json) {
         title: data.title?.trim() || "第七行动组",
         private: data.private === true,
         mode: data.mode,
+        difficulty,
         members: [],
         owner: null,
         game: null,
@@ -316,7 +331,12 @@ export function createZone(json) {
         return json(res, 409, { error: "ready" });
       if ([...rooms.values()].filter((room) => room.game).length >= 4)
         return json(res, 503, { error: "busy" });
-      r.game = new SquadGame(r.members, r.mode, randomInt(0x100000000));
+      r.game = new SquadGame(
+        r.members,
+        r.mode,
+        randomInt(0x100000000),
+        r.difficulty,
+      );
       r.result = null;
       r.round++;
       r.ticks = r.debt = 0;

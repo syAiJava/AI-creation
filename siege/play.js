@@ -97,9 +97,24 @@ window.render_game_to_text = () => {
     waveTotal: g.waveTotal,
     teamSize: g.teamSize || 1,
     goal: g.goal,
+    difficulty: g.difficulty,
+    bossCount: g.bossCount,
+    bossKills: g.bossKills,
+    bosses: g.bosses?.map((b) => ({
+      id: b.id,
+      slot: b.bossSlot,
+      name: bossNames[b.bossSlot],
+      stage: b.stage,
+      hp: b.hp,
+      max: b.max,
+      plate: b.plate,
+      plateMax: b.plateMax,
+      x: round2(b.x),
+      z: round2(b.z),
+    })),
     boss:
       g.boss?.hp > 0
-        ? { stage: g.chiefStage || 1, hp: g.boss.hp, max: g.boss.max, plate: g.boss.plate }
+        ? { stage: g.boss.stage || g.chiefStage || 1, hp: g.boss.hp, max: g.boss.max, plate: g.boss.plate }
         : null,
     limit: g.endless ? null : g.waveLimit,
     surge: !!g.surge,

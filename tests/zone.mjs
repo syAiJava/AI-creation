@@ -72,6 +72,147 @@ for (const n of [2, 3, 4]) {
 }
 console.log("PASS team quotas for all modes, grace period, permanent exit and no phantom kills");
 
+// Difficulty is fixed for the room. All counts are integer budgets, including
+// the bosses themselves, even on a late departure or in the second endless cycle.
+for (const [tier, classic, surge, group] of [
+  ["normal", 181, 1000, 1],
+  ["hard", 217, 1200, 2],
+  ["hell", 272, 1500, 3],
+]) {
+  for (const size of [2, 3, 4]) {
+    for (const mode of ["classic", "surge", "endless"]) {
+      const run = new SquadGame(members.slice(0, size), mode, 1234, tier);
+      const goal = mode === "endless" ? null : (mode === "surge" ? surge : classic) * size;
+      assert.equal(run.goal, goal);
+      for (let w = 1; w <= (mode === "endless" ? 12 : run.waveLimit); w++) {
+        if (w > 1) run.nextWave();
+        const finale = w % run.waveLimit === 0;
+        assert.equal(run.goal, goal);
+        assert.equal(run.bossPending, finale ? group : run.surge && w % 3 === 0 ? 1 : 0);
+        run.kills += run.waveTotal;
+        run.enemies.length = 0;
+      }
+      if (goal) assert.equal(run.kills, goal);
+    }
+  }
+}
+// A full lane must not split a boss group over successive server ticks.
+for (const [tier, count] of [
+  ["hard", 2],
+  ["hell", 3],
+]) {
+  const finale = new SquadGame(members, "surge", 31, tier);
+  finale.wave = 5;
+  finale.enemies.length = 0;
+  finale.nextWave();
+  while (finale.enemies.length < 109 - count) finale.spawnNext();
+  finale.queued = count;
+  finale.remaining = 109;
+  finale.feedWave();
+  assert.equal(finale.bosses.length, 0);
+  assert.equal(finale.bossPending, count);
+  const last = finale.enemies.at(-1);
+  finale.wound(last, last.max, "body", [last.x, 2, last.z], [0, 0, 1], 4);
+  finale.feedWave();
+  assert.equal(finale.bosses.length, count);
+  assert.equal(finale.queued, 0);
+  assert.equal(finale.enemies.filter((e) => !e.dead).length, 108);
+}
+const swarm = new SquadGame(members, "surge", 1234, "hell");
+swarm.wave = 5;
+swarm.enemies.length = 0;
+swarm.kills = 4308;
+swarm.nextWave();
+assert.equal(swarm.goal, 6000);
+swarm.kills += swarm.queued - 4;
+swarm.remaining = swarm.enemies.length + 4;
+swarm.queued = 4;
+swarm.retire(4);
+assert.equal(swarm.queued, 3);
+swarm.feedWave();
+assert.equal(swarm.bosses.length, 3);
+assert.equal(swarm.queued, 0);
+const rulers = swarm.bosses.slice();
+assert.deepEqual(
+  rulers.map((b) => b.bossSlot),
+  [0, 1, 2],
+);
+assert.equal(new Set(rulers.map((b) => b.x + "/" + b.z)).size, 3);
+rulers[1].hp = Math.floor(rulers[1].max * 0.55);
+rulers[0].plate = Math.round(rulers[0].plateMax * 0.32);
+swarm.feedWave();
+assert.deepEqual(
+  rulers.map((b) => b.stage),
+  [1, 2, 1],
+);
+const before = rulers.map((b) => [b.max, b.hp / b.max, b.plate / b.plateMax]);
+swarm.retire(3);
+for (const [i, b] of rulers.entries()) {
+  assert.equal(b.max, Math.round((before[i][0] * 2) / 3));
+  assert(Math.abs(b.hp / b.max - before[i][1]) < 0.001);
+  assert(Math.abs(b.plate / b.plateMax - before[i][2]) < 0.001);
+}
+const warning = (swarm.danger = { boss: true });
+for (const [i, b] of rulers.entries()) {
+  swarm.wound(b, b.max * 2, "body", [b.x, 2, b.z], [0, 0, 1], 4);
+  assert.equal(swarm.bossKills, i + 1);
+  assert.equal(swarm.boss, rulers[i + 1] || null);
+  assert.equal(swarm.danger, i === 2 ? null : warning);
+  assert.equal(swarm.chiefStage, [2, 1, 0][i]);
+  assert.equal(swarm.goal, swarm.kills + swarm.remaining);
+}
+console.log(
+  "PASS three room tiers, full wave budgets, simultaneous spawns, independent armor, exit and kill order",
+);
+
+const hell = new SquadGame(members, "surge", 150, "hell");
+const seen = new Set();
+let together = 0;
+for (let i = 0; i < 36000; i++) {
+  if (i % 6 === 0) {
+    for (const { id, p } of hell.crew) {
+      const actions = [];
+      if (p.charge >= 100) actions.push([i + 1, "rage"]);
+      if (!p.pulseCd && hell.enemies.some((e) => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 5.4))
+        actions.push([i + 2, "pulse"]);
+      hell.command(id, { wave: hell.wave, seq: i + 1, lock: "head", auto: true, actions });
+    }
+  }
+  hell.step(1 / 60, 1);
+  if (i % 5 === 0) {
+    const { state, enemies } = hell.snapshot(1);
+    assert.equal(state.difficulty, "hell");
+    assert.equal(state.goal, 6000);
+    const alive = hell.enemies.filter((e) => !e.dead).length;
+    assert.equal(state.remaining, state.queued + alive);
+    assert(state.queued >= 0 && alive <= 108);
+    if (hell.wave === 6 && hell.bosses.length) {
+      if (!together) assert.equal(hell.bosses.length, 3);
+      if (hell.bosses.length === 3) together++;
+      for (const b of hell.bosses) {
+        const wire = enemies.find((a) => a[0] === b.id);
+        assert.deepEqual(wire.slice(-2), [b.bossSlot * 100, b.stage * 100]);
+        seen.add(b.bossSlot + "." + b.stage);
+      }
+    }
+  }
+  if (hell.mode === "upgrade") {
+    for (const m of members) assert(hell.vote(m.id, 0, hell.wave));
+    hell.step(1 / 60, 1);
+  }
+  if (hell.mode === "won" || hell.mode === "dead") break;
+}
+assert(together >= 60); // at least five seconds with all three bosses in play
+assert.equal(seen.size, 9);
+assert.equal(hell.mode, "won");
+assert.equal(hell.summary().bossKills, 4);
+assert.equal(hell.summary().kills, 6000);
+assert.equal(
+  hell.crew.reduce((total, s) => total + s.kills, 0),
+  6000,
+);
+console.log("PASS four head locks with abilities, 6,000 kills and all nine final boss phases");
+
 // Inspect a late exit at the boundary between the last reserve and the boss.
 const raid = new SquadGame(members, "surge", 13);
 raid.wave = 5;
@@ -225,7 +366,12 @@ async function until(check, label) {
   }
 }
 const privateRoom = await send(null, "host", { name: "队长", private: true, mode: "classic" });
+assert.equal(privateRoom.room.difficulty, "normal");
 assert(!(await send(null, "list")).rooms.some((r) => r.code === privateRoom.room.code));
+for (const difficulty of [null, [], 1, "constructor", "impossible"]) {
+  const reply = await send(null, "host", { name: "队长", mode: "surge", difficulty }, 400);
+  assert.equal(reply.error, "difficulty");
+}
 await send(null, "join", { code: privateRoom.room.code, name: "朋友", ticket: "expired" }, 404);
 await send(privateRoom, "leave", { generation: 0 });
 assert.equal((await send(privateRoom, "ping", {}, 401)).error, "expired");
@@ -234,6 +380,7 @@ const booking = { name: "重试", mode: "classic", attempt: "a".repeat(48) };
 await send(null, "host", { ...booking, attempt: "bad" }, 400);
 const [original, duplicate] = await Promise.all([send(null, "host", booking), send(null, "host", booking)]);
 assert.deepEqual(duplicate, original);
+await send(null, "host", { ...booking, difficulty: "hard" }, 409);
 assert(!JSON.stringify(original).includes(booking.attempt));
 const guest = { name: "同伴", code: original.room.code, attempt: "b".repeat(48) };
 await send(null, "join", { ...guest, attempt: booking.attempt }, 409);
@@ -252,16 +399,26 @@ try {
 } finally {
   seated.chan.abort.abort();
 }
-console.log("PASS retry lost admission replies without duplicate rooms or seats, reject reused connected seats");
-const captain = await send(null, "host", { ...members[0], mode: "surge", title: "北区救援" });
+console.log(
+  "PASS retry lost admission replies without duplicate rooms or seats, reject reused connected seats",
+);
+const captain = await send(null, "host", {
+  ...members[0],
+  mode: "surge",
+  difficulty: "hell",
+  title: "北区救援",
+});
 users.push(captain);
 const { code, ticket } = captain.room;
 try {
   await listen(captain);
-  assert((await send(null, "list")).rooms.some((r) => r.code === code && r.count === 1));
+  assert(
+    (await send(null, "list")).rooms.some((r) => r.code === code && r.count === 1 && r.difficulty === "hell"),
+  );
   await send(captain, "start", {}, 409);
   for (const member of members.slice(1)) {
-    const u = await send(null, "join", { ...member, code, ticket });
+    const u = await send(null, "join", { ...member, code, ticket, difficulty: "hard" });
+    assert.equal(u.room.difficulty, "hell");
     users.push(u);
     await listen(u);
   }
@@ -270,7 +427,7 @@ try {
   await send(second, "start", {}, 403);
   await send(captain, "start", {}, 409);
   for (const u of users.slice(1)) await send(u, "ready", { ready: true });
-  await send(captain, "start");
+  await send(captain, "start", { difficulty: "normal" });
   await until(() => users.every((u) => u.chan.frame?.actors.length === 4), "opening frame");
   assert.equal((await send(null, "join", { name: "迟到", code }, 409)).error, "playing");
   const input = (u, seq, extra = {}) =>
@@ -286,7 +443,7 @@ try {
   const old = fourth.chan;
   old.abort.abort();
   await until(() => !captain.chan.frame.actors[3].connected, "disconnect");
-  assert.equal(captain.chan.frame.state.goal, 4000);
+  assert.equal(captain.chan.frame.state.goal, 6000);
   await listen(fourth);
   await until(() => fourth.chan.frame?.actors[3].connected, "reconnect");
   await send(fourth, "ready", { generation: fourth.generation - 1 }, 409);
@@ -303,8 +460,9 @@ try {
   const reference = captain.chan.history.get(common);
   for (const u of users) assert.equal(u.chan.history.get(common), reference);
   const shared = JSON.parse(reference);
-  assert.equal(shared.state.goal, 4000);
-  assert.equal(shared.state.waveTotal, 288);
+  assert.equal(shared.state.difficulty, "hell");
+  assert.equal(shared.state.goal, 6000);
+  assert.equal(shared.state.waveTotal, 432);
   assert(shared.state.kills >= 8 && shared.actors.every((a) => a.shots > 0));
   assert.equal(
     shared.state.kills,
@@ -316,7 +474,8 @@ try {
     "migration",
   );
   assert.equal(third.chan.frame.state.teamSize, 3);
-  assert.equal(third.chan.frame.state.goal, 3000);
+  assert.equal(third.chan.frame.state.goal, 4500);
+  assert.equal(third.chan.room.difficulty, "hell");
   console.log(
     "PASS public/private rooms, 4 streams, reject 5th, readiness, authoritative input, reconnect, identical battle frames, owner transfer",
   );

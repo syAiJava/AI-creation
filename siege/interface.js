@@ -226,6 +226,37 @@ function sizePool(root, n, tag) {
   while (root.childElementCount < n) root.append(document.createElement(tag));
   for (let i = n; i < root.childElementCount; i++) root.children[i].hidden = true;
 }
+const bossNames = bossProfiles.map((b) => b.name);
+function drawPack(g) {
+  const box = el("pack");
+  // Keep slots stable after a kill, including when resuming a dropped connection.
+  if (box.childElementCount !== g.bossCount) {
+    box.replaceChildren(
+      ...bossNames.slice(0, g.bossCount).map((name, slot) => {
+        const row = document.createElement("div");
+        row.className = "chief" + slot;
+        row.innerHTML =
+          "<b></b><em></em><div><div class='line'><i></i></div><div class='line'><i></i></div></div><span></span>";
+        label(row.firstChild, name);
+        return row;
+      }),
+    );
+  }
+  for (let i = 0; i < g.bossCount; i++) {
+    const b = g.bosses.find((v) => v.bossSlot === i);
+    const row = box.children[i];
+    row.classList.toggle("fallen", !b);
+    row.classList.toggle("tracked", !!b && b === g.target?.e);
+    row.classList.toggle("winding", b?.wind > 0);
+    const health = b ? b.hp / b.max : 0;
+    const armor = b?.plate ? b.plate / b.plateMax : 0;
+    const [, stage, bars, state] = row.children;
+    label(stage, b ? ["", "Ⅰ", "Ⅱ", "Ⅲ"][b.stage] : "");
+    bars.firstChild.firstChild.style.transform = "scaleX(" + clamp(health) + ")";
+    bars.lastChild.firstChild.style.transform = "scaleX(" + clamp(armor) + ")";
+    label(state, !b ? "击破" : b.wind > 0 ? "重击" : Math.ceil(health * 100) + "%");
+  }
+}
 function drawRadar(g, frame) {
   const p = g.player,
     cy = Math.cos(frame.yaw),
@@ -251,7 +282,9 @@ function drawRadar(g, frame) {
         e.x - p.x,
         e.z - p.z,
         e.type === 4
-          ? "elite"
+          ? g.bossCount > 1
+            ? "elite chief" + e.bossSlot
+            : "elite"
           : e.type === 5
             ? "hunter"
             : Math.hypot(e.x - p.x, e.z - p.z) < 4
@@ -270,6 +303,10 @@ function drawLabels(g, frame) {
   sizePool(box, config.digits ? g.numbers.length : 0, "i");
   if (!config.digits) return;
   const occupied = [];
+  // Keep rising damage numbers clear of the three boss meters and their warnings.
+  const pack = g.bossCount > 1 && g.bosses.length;
+  const compact = innerHeight <= 600 || innerWidth <= 740;
+  const clearTop = Math.max(innerHeight * 0.21, compact ? 108 : 157);
   // Reserve the nearest position for the latest hit. Lift older values
   // clear of nearby hits so fast bursts and piercing shots stay legible.
   for (let i = g.numbers.length - 1; i >= 0; i--) {
@@ -289,6 +326,7 @@ function drawLabels(g, frame) {
       y = conflict.y - 28;
     }
     if (
+      (pack && y < clearTop && Math.abs(x - innerWidth / 2) < (compact ? 116 : 173)) ||
       y < anchor - 100 ||
       occupied.some((value) => Math.abs(x - value.x) < 52 && Math.abs(y - value.y) < 28)
     ) {
@@ -346,7 +384,14 @@ function updateHUD(g, view) {
   }
   const p = g.player;
   const line = (id, x) => (el(id).style.transform = "scaleX(" + clamp(x) + ")");
-  label(el("waveNo"), "第 " + num(g.wave) + (g.endless ? "" : " / " + num(g.waveLimit)) + " 波");
+  const wave = g.online ? difficulties[g.difficulty || "normal"].name + " " : "第 ";
+  label(
+    el("waveNo"),
+    wave +
+      num(g.wave) +
+      (g.endless ? "" : g.online ? "/" + num(g.waveLimit) : " / " + num(g.waveLimit)) +
+      " 波",
+  );
   label(el("remain"), "剩余 " + num(g.remaining));
   line("progress", g.remaining / g.waveTotal);
   label(el("score"), num(g.score, 6));
@@ -357,8 +402,11 @@ function updateHUD(g, view) {
   label(el("maxLife"), "/ " + p.maxHp);
   el("life").classList.toggle("danger", p.hp < 0.32 * p.maxHp);
   line("health", p.hp / p.maxHp);
-  show("boss", g.boss?.hp > 0);
-  if (g.boss?.hp > 0) {
+  const pack = g.bossCount > 1 && g.bosses?.length > 0;
+  show("pack", pack);
+  if (pack) drawPack(g);
+  show("boss", !pack && g.boss?.hp > 0);
+  if (!pack && g.boss?.hp > 0) {
     const stage = g.chiefStage || 0;
     const panel = el("boss");
     if (panel.dataset.stage !== String(stage)) panel.dataset.stage = stage;
@@ -457,6 +505,11 @@ function updateHUD(g, view) {
   if (p.inspect) text = guns[p.gun].skin + "　" + guns[p.gun].model;
   else if (g.remaining === 0) text = "区域肃清";
   else if (g.chiefStage && g.clock - g.breachAt < 1.4) text = "破甲震爆　全队回血";
+  else if (pack && g.clock - g.phaseAt < 1.4)
+    text =
+      g.phaseStage === 1
+        ? g.bossCount + " 名首领同时来袭"
+        : bossNames[g.phaseSlot] + (g.phaseStage === 2 ? "猎袭　注意两翼" : "狂暴　分散闪避");
   else if (g.boss?.hp > 0 && g.chiefStage && g.clock - g.phaseAt < 1.4)
     text = ["", "警告　破城者现身", "猎袭　注意两翼", "狂暴　分散闪避"][g.chiefStage];
   else if (g.intro > 0.38) text = g.boss ? "警告　破城者现身" : "第 " + num(g.wave) + " 波";

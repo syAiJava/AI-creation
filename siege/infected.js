@@ -30,6 +30,9 @@ function infectedModels(r, agent) {
   );
   const crests = [3, 4].map((i) => make((s) => infectedCrest(s, i)));
   const crown = make(tyrantCrown);
+  const mantles = [crests[1], make((s) => chiefMantle(s, false)), make((s) => chiefMantle(s, true))];
+  const talons = make(chiefTalons);
+  const signals = bossProfiles.map((b) => b.glow);
   const crowd = Array.from({ length: 7 }, (_, k) => make((s) => crowdJoint(s, k), k !== 6));
   const sleeveTone = ["eee6dd", "ff8433", "858c9c", "459e9d", "814552", "7793c4", "a09b7f"];
   const armTone = ["f1e4d8", "dc866e", "838590", "63958f", "8e5963", "acbfdc", "b3a59f"];
@@ -82,6 +85,12 @@ function infectedModels(r, agent) {
       const strength = clamp(e.glow / 0.088);
       const tint =
         e.frozen > 0 ? [0.56, 0.92, 1.49] : [1 + strength * 0.46, 1 + strength * 0.132, 1 + strength * 0.053];
+      const slot = e.bossSlot || 0;
+      if (slot && !e.frozen) {
+        tint[0] *= slot === 1 ? 1.13 : 0.67;
+        tint[1] *= slot === 1 ? 0.84 : 1.12;
+        tint[2] *= slot === 1 ? 1.57 : 1.72;
+      }
       fx.ground(13, e.x, e.z, 1.64 * e.size, 1.38 * e.size, "0b0b0d", 0.92);
       if (e.type === 5) {
         agent(2, b, 0, game.time + e.id, tint, e.gait);
@@ -137,7 +146,8 @@ function infectedModels(r, agent) {
         tint,
       );
       if (id === 4 && e.plate > 0) r.put(crown, b.head, tint);
-      if (id >= 3) r.put(crests[id - 3], b.torso, tint);
+      if (id === 3) r.put(crests[0], b.torso, tint);
+      if (id === 4) r.put(mantles[slot], b.torso, tint);
       const family = detail ? legs[id < 2 ? 0 : id === 2 ? 1 : 2] : crowd;
       const scale = weight[id],
         g = grip[id];
@@ -154,15 +164,16 @@ function infectedModels(r, agent) {
           at(hand, 0, 0, 0, 0, 0, 0, i ? -g : g, g, g),
           glove,
         );
+        if (slot === 1) r.put(talons, hand, tint);
         const { hip, knee, foot } = b.legs[i];
         r.put(family[1], scale === 1 ? hip : at(hip, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
         r.put(family[2], scale === 1 ? knee : at(knee, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
         r.put(family[3], scale === 1 ? foot : at(foot, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
       }
       if (e.dead) continue;
-      if (e.type === 4 && game.chiefStage > 1) {
-        const enraged = game.chiefStage === 3;
-        const hue = enraged ? "ff3514" : "ffa41c";
+      if (id === 4 && e.stage > 1) {
+        const enraged = e.stage === 3;
+        const hue = slot ? signals[slot] : enraged ? "ff3514" : "ffa41c";
         for (const { hand } of b.arms) {
           const pos = point(hand, 0, -0.1, 0);
           const heat = (enraged ? 0.51 : 0.29) + 0.12 * Math.sin(game.time * 14 + pos[0]);
@@ -171,7 +182,7 @@ function infectedModels(r, agent) {
             for (let i = 0; i < 5; i++) {
               const t = (game.time * 1.87 + i * 0.2) % 1;
               const spark = offset(pos, [Math.sin(i * 9) * 0.42, 1, Math.cos(i * 9) * 0.42], t);
-              fx.sprite(11, spark, 0.06, 0.16, "ffb639", 1 - t);
+              fx.sprite(11, spark, 0.06, 0.16, slot ? hue : "ffb639", 1 - t);
             }
           }
         }
@@ -196,7 +207,7 @@ function infectedModels(r, agent) {
           point(b.torso, 0, 0.428, e.type === 4 ? -0.38 : -0.305),
           e.size * 0.33,
           e.size * 0.32,
-          e.type === 3 ? "c8ed25" : "ff3c0c",
+          e.type === 3 ? "c8ed25" : signals[slot],
           e.type === 4 ? 0.23 + 0.095 * Math.sin(game.time * (e.hp < e.max * 0.46 ? 21 : 6)) : 0.16,
         );
     }

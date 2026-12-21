@@ -1,8 +1,24 @@
 "use strict";
 const waveTotals = [18, 27, 36, 46, 54];
-function missionQuota(surge, size = 1, completed = 0) {
+// Shared with the authoritative simulation. Round each wave per seat so the
+// number advertised in a room is the sum the server will actually spawn.
+const difficulties = {
+  normal: { name: "普通", scale: 1, bosses: 1, tempo: 1, speed: 1, armor: 1, pressure: 0 },
+  hard: { name: "困难", scale: 1.2, bosses: 2, tempo: 0.91, speed: 1.06, armor: 1.09, pressure: 1 },
+  hell: { name: "地狱", scale: 1.5, bosses: 3, tempo: 0.81, speed: 1.12, armor: 1.18, pressure: 2 },
+};
+// Slot order is fixed across server snapshots, the health bars and the radar.
+const bossProfiles = [
+  { name: "破城者", vitality: 0.84, speed: 1, armor: 1, glow: "ff3c0c" },
+  { name: "裂爪", vitality: 0.55, speed: 1.34, armor: 0.46, glow: "ff48dd" },
+  { name: "铁壁", vitality: 0.76, speed: 0.86, armor: 1.16, glow: "53d9ff" },
+];
+function scaledWave(count, difficulty = "normal") {
+  return Math.round(count * difficulties[difficulty].scale);
+}
+function missionQuota(surge, size = 1, completed = 0, difficulty = "normal") {
   const waves = surge ? surgeTotals : waveTotals;
-  return size * waves.slice(completed).reduce((total, count) => total + count, 0);
+  return size * waves.slice(completed).reduce((total, count) => total + scaledWave(count, difficulty), 0);
 }
 const upgrades = [
   { id: "ap", name: "穿甲弹芯", desc: "伤害提高 25%，多穿透一个目标。", icon: "pierce" },
@@ -243,8 +259,8 @@ class Outbreak {
       ? (surgeTotals[this.wave - 1] ?? Math.min(400, 282 + 12 * (this.wave - 6)))
       : (waveTotals[this.wave - 1] ?? Math.min(108, 50 + 5 * (this.wave - 4)));
   }
-  deployBoss() {
-    const chief = (this.boss = this.spawn(4, ...this.pickEntry(true)));
+  deployBoss(entry = this.pickEntry(true)) {
+    const chief = (this.boss = this.spawn(4, ...entry));
     if (!this.surge) return;
     chief.hp = chief.max = Math.round(chief.max * (this.wave % 6 === 0 ? 1.65 : 0.78));
     chief.plate = chief.plateMax = this.wave % 6 === 0 ? 520 : 260;
@@ -254,7 +270,9 @@ class Outbreak {
     this.wave++;
     this.mode = "play";
     this.clearTime = -1;
-    this.goal = this.endless ? null : this.kills + missionQuota(this.surge, this.teamSize || 1, this.wave - 1);
+    this.goal = this.endless
+      ? null
+      : this.kills + missionQuota(this.surge, this.teamSize || 1, this.wave - 1, this.difficulty);
     this.waveTotal = this.waveSize();
     this.remaining = this.waveTotal;
     this.queued = this.remaining;

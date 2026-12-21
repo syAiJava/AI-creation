@@ -281,7 +281,7 @@ body[data-screen="squad"] #view {
 .roomMark {
   display: grid;
   place-items: center;
-  color: var(--ice);
+  color: var(--tier);
   font-size: 1.07em;
   width: 2.48em;
   height: 2.48em;
@@ -516,8 +516,9 @@ body[data-screen="squad"] #view {
   gap: clamp(11px, 1.82vh, 24px);
   padding: clamp(14px, 2.3vh, 26px) var(--pad) var(--pad);
 }
-.newSettings label {
+.newSettings :is(label, .tierField) {
   display: grid;
+  align-items: center;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 1.2em;
   color: var(--steel);
@@ -1123,7 +1124,7 @@ body[data-screen="squad"] #view {
     gap: 10px;
     padding: 14px;
   }
-  .newSettings label {
+  .newSettings :is(label, .tierField) {
     gap: 0.7em;
   }
   .missionArt {
@@ -1275,7 +1276,7 @@ body[data-screen="squad"] #view {
     padding: 9px 12px;
     gap: 8px;
   }
-  .newSettings label {
+  .newSettings :is(label, .tierField) {
     font-size: 12px;
   }
   .newSettings input,
@@ -1595,7 +1596,7 @@ body[data-screen="squad"] #view {
     padding: 14px 16px 16px;
     gap: 12px;
   }
-  .newSettings label {
+  .newSettings :is(label, .tierField) {
     gap: 1.25em;
   }
   .newSettings label.privateField {
@@ -1974,5 +1975,280 @@ body[data-screen="squad"] #view {
     gap: 5px;
     right: 13px;
     top: 12px;
+  }
+}
+
+/* One setting is shared by the host preview, the room list and the entire squad. */
+[data-difficulty="normal"] {
+  --tier: #85ebdf;
+  --wash: #20535a;
+}
+[data-difficulty="hard"] {
+  --tier: #ffca75;
+  --wash: #704421;
+}
+[data-difficulty="hell"] {
+  --tier: #ff8e7f;
+  --wash: #802b34;
+}
+#difficultyPicker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+#difficultyPicker button {
+  position: relative;
+  height: var(--field);
+  border: 1px solid #7897a850;
+  background: #06111cc9;
+  color: #c1d1dc;
+  font-size: 1.02em;
+  font-weight: 750;
+  gap: 0.53em;
+  white-space: nowrap;
+  border-radius: 2px;
+}
+#difficultyPicker button:hover,
+#difficultyPicker button:focus-visible {
+  color: #fff;
+  border-color: var(--tier);
+}
+#difficultyPicker [aria-pressed="true"] {
+  color: #fff;
+  border-color: var(--tier);
+  background: linear-gradient(117deg, var(--wash), #0d192585), var(--wash);
+  box-shadow: inset 0 -2px var(--tier);
+}
+#difficultyPicker i {
+  height: 0.68em;
+  width: 0.24em;
+  background: var(--tier);
+  transform: skew(-17deg);
+}
+#difficultyPicker [data-difficulty="hard"] i {
+  height: 0.82em;
+  margin-left: 0.37em;
+  box-shadow: -0.37em 0.1em var(--tier);
+}
+#difficultyPicker [data-difficulty="hell"] i {
+  height: 0.97em;
+  margin-left: 0.74em;
+  box-shadow:
+    -0.37em 0.1em var(--tier),
+    -0.74em 0.2em var(--tier);
+}
+.missionArt span small {
+  display: block;
+  font-size: 0.59em;
+  color: #d1dfe3;
+  margin-bottom: 0.31em;
+}
+#missionBoss,
+#waitingTier,
+.roomName em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--tier);
+}
+#waitingTier,
+.roomName em {
+  margin-right: 0.58em;
+  border-right: 1px solid var(--border);
+  padding-right: 0.58em;
+}
+@media (min-width: 901px) and (max-height: 820px) {
+  #squadBrowse .teamTitle {
+    margin-block: 2.5vh;
+  }
+  .newSettings {
+    gap: 1.55vh;
+    padding-block: 2vh 2.5vh;
+  }
+  .missionArt {
+    min-height: 15vh;
+  }
+}
+@media (max-width: 740px), (max-height: 540px) {
+  #difficultyPicker {
+    gap: 3px;
+  }
+  #difficultyPicker button {
+    font-size: 12px;
+    gap: 0.35em;
+  }
+  .missionArt span small {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .missionArt b {
+    display: block;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .newSettings {
+    gap: 6px;
+    padding-block: 7px;
+  }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  #squad .missionArt {
+    min-height: 38px;
+    padding: 4px 9px;
+  }
+  .newSettings {
+    padding-block: 5px;
+    gap: 4px;
+  }
+  #squadBrowse {
+    --field: 30px;
+  }
+  #squadBrowse .primary {
+    height: 33px;
+  }
+  .lobbyGrid {
+    min-height: calc(100dvh - 96px);
+  }
+  #squad .teamShell {
+    padding-block: 4px;
+  }
+  .roomEmpty {
+    padding: 4px;
+  }
+  .roomJoin {
+    padding: 6px;
+  }
+}
+@media (max-width: 540px) and (max-height: 740px) {
+  .newSettings h3 {
+    display: none;
+  }
+  .missionArt {
+    min-height: 58px;
+    padding-block: 7px;
+  }
+}
+@media (max-width: 540px) and (max-height: 635px) {
+  .roomEmpty .radarSketch {
+    display: none;
+  }
+  .newSettings {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 540px) and (min-height: 741px) and (max-height: 880px) {
+  #squadBrowse .teamTitle {
+    margin-block: 12px;
+  }
+  .newSettings {
+    gap: 9px;
+    padding-block: 11px 13px;
+  }
+  .missionArt {
+    min-height: 10.5vh;
+  }
+}
+
+/* Boss colours match the corresponding radar marks and armour. */
+.chief0 {
+  --signal: #ff7961;
+}
+.chief1 {
+  --signal: #f48cff;
+}
+.chief2 {
+  --signal: #72dbff;
+}
+#dots .elite[class*="chief"] {
+  background: var(--signal);
+  box-shadow:
+    0 0 0 1px #101820,
+    0 0 6px var(--signal);
+  border-radius: 1px;
+  z-index: 1;
+}
+#pack {
+  font-size: 0.82em;
+  margin-top: 0.45em;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+#pack > div {
+  display: grid;
+  grid-template-columns: 3.1em 1.2em minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 0.17em;
+  white-space: nowrap;
+  padding-block: 0.11em;
+}
+#pack b,
+#pack em {
+  color: var(--signal);
+  font-style: normal;
+}
+#pack span {
+  text-align: right;
+  font-weight: 730;
+}
+#pack .line {
+  position: relative;
+  height: 0.42em;
+  margin: 0;
+}
+#pack .line:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(100% / 3 - 1px),
+    #0b1b22 calc(100% / 3 - 1px) calc(100% / 3)
+  );
+}
+#pack .line i {
+  background: var(--signal);
+}
+#pack .line + .line {
+  height: 0.22em;
+  margin-top: 2px;
+}
+#pack .line + .line i {
+  background: #ffcf65;
+}
+#pack .tracked {
+  background: linear-gradient(90deg, #f5faff29, transparent);
+  box-shadow: -3px 0 var(--signal);
+}
+#pack .winding span {
+  color: #fff;
+  background: #c13019;
+  text-align: center;
+}
+#pack .fallen {
+  opacity: 0.65;
+  --signal: #d1dbe0;
+}
+.squadPlay #hud:has(#pack:not([hidden])) :is(#dangerZone, #callout) {
+  top: max(20%, calc(var(--top) + 8.8rem));
+}
+@media (max-height: 600px), (max-width: 740px) {
+  #pack {
+    font-size: 10px;
+    margin-top: 3px;
+    line-height: 1.23;
+  }
+  .squadPlay #hud:has(#pack:not([hidden])) :is(#dangerZone, #callout) {
+    top: max(21%, calc(var(--top) + 91px));
+  }
+}
+@media (max-width: 385px) {
+  .squadPlay .waveLine {
+    font-size: 9px;
+  }
+  #pack > div {
+    grid-template-columns: 3em 1em 1fr 2.65em;
+    gap: 1px;
+    font-size: 9px;
   }
 }

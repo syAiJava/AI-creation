@@ -1212,3 +1212,70 @@ function crowdJoint(s, part) {
   ];
   grow(s, rings[part], "ffffff", part < 5 ? mat.twill : mat.hide, 8);
 }
+
+// The fast flanker carries back-swept scythes and the bulwark has overlapping
+// shoulder plates. Keep the middle open so the face and its breakable visor
+// remain visible as the torso rotates.
+function chiefMantle(s, armored) {
+  for (const side of [-1, 1]) {
+    nodeSkin(
+      s,
+      [side * 0.286, 0.484, 0.042],
+      [0.17, 0.16, 0.19],
+      armored ? "485d79" : "74436a",
+      mat.horn,
+      14,
+    );
+    if (armored) {
+      for (let k = 0; k < 3; k++) {
+        const x = side * (0.34 + 0.069 * k);
+        const y = 0.606 - k * 0.09;
+        const rot = at(base, 0, 0, 0, -0.15, 0, -0.33 * side);
+        nodeSkin(s, [x, y, 0], [0.204, 0.123, 0.254], "819fbd", mat.metal, 16, rot);
+        nodeSkin(s, [x, y + 0.028, 0], [0.21, 0.109, 0.263], "365679", mat.chitin, 16, rot);
+        const rim = [
+          [x - side * 0.112, y + 0.025, -0.22, 0.12],
+          [x, y - 0.02, -0.258, 1],
+          [x + side * 0.139, y - 0.068, -0.196, 0.9],
+          [x + side * 0.2, y - 0.099, 0, 0.1],
+        ];
+        prong(s, rim, 0.012, "5ce9ff", mat.light);
+      }
+    } else {
+      for (let k = 0; k < 3; k++) {
+        const path = [
+          [side * 0.212, 0.445, 0.048, 0.63],
+          [side * 0.34, 0.602 - 0.065 * k, 0.142, 1],
+          [side * (0.535 + 0.084 * k), 0.86 - 0.125 * k, 0.244, 0.61],
+          [side * (0.53 + 0.102 * k), 1.108 - 0.184 * k, 0.361, 0.01],
+        ];
+        prong(s, path, 0.084, "c89ac9", mat.chitin, 0.46, 9, 12);
+        prong(
+          s,
+          path.map(([x, y, z, r]) => [x, y, z - 0.045 * r, r]),
+          0.013,
+          "ff55e7",
+          mat.light,
+        );
+      }
+    }
+  }
+}
+function chiefTalons(s) {
+  for (let k = -1; k <= 1; k++) {
+    const path = [
+      [k * 0.056, -0.085, 0, 0.79],
+      [k * 0.08, -0.253, -0.03, 1],
+      [k * 0.096, -0.42, -0.091, 0.62],
+      [k * 0.105, -0.53 + 0.05 * Math.abs(k), -0.238, 0.01],
+    ];
+    prong(s, path, 0.035, "e9bcff", mat.chitin, 0.67, 7, 9);
+    prong(
+      s,
+      path.map(([x, y, z, r]) => [x, y, z - 0.025 * r, r]),
+      0.008,
+      "ff60ed",
+      mat.light,
+    );
+  }
+}

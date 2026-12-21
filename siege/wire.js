@@ -29,6 +29,8 @@ const enemyFields = [
   "hitSide",
   "vx",
   "vz",
+  "bossSlot",
+  "stage",
 ];
 const bodyZones = ["", "head", "body", "arm", "leg", "pulse", "blast"];
 const playerFields = [

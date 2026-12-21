@@ -42,7 +42,7 @@ for (const file of [
     },
   };
   const draw = infectedModels(renderer, operatorRenderer(renderer));
-  const sample = (type, id, distance, plate = 0) => {
+  const sample = (type, id, distance, plate = 0, slot = 0) => {
     batches.clear();
     const g = new Outbreak(() => {}, 67);
     g.start(1, false, true);
@@ -50,6 +50,10 @@ for (const file of [
     const e = g.spawn(type, 0, -8);
     e.id = id;
     e.plate = plate;
+    if (type === 4) {
+      e.bossSlot = slot;
+      e.stage = 3;
+    }
     draw(
       g,
       { eye: [0, 1.6, -8 - distance], z: [0, 0, 1], x: [1, 0, 0], fov: 1.156 },
@@ -72,7 +76,12 @@ for (const file of [
   assert(sample(2, 7, 3, 60).kinds.has(mat.rebreather));
   assert(!sample(2, 7, 3).kinds.has(mat.rebreather));
   assert(sample(3, 7, 3).kinds.has(mat.venom));
-  assert(sample(4, 7, 3, 60).count > sample(4, 7, 3).count);
+  const bosses = [0, 1, 2].map((slot) => {
+    const armored = sample(4, 7, 3, 60, slot);
+    assert(armored.count > sample(4, 7, 3, 0, slot).count);
+    return armored.count;
+  });
+  assert.equal(new Set(bosses).size, 3);
   assert(sample(5, 7, 3).kinds.has(mat.mutant));
   console.log("PASS infected close and distance meshes, three outfits and breakable plates");
 }

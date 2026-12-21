@@ -1,4 +1,4 @@
-// Each seat contributes 1,000 enemies over six waves. The active crowd
+// Each seat contributes 1,000 enemies on normal. The active crowd
 // stays bounded independently of the number waiting in reserve.
 const surgeTotals = [72, 108, 142, 178, 218, 282];
 const fieldKits = [
@@ -40,7 +40,7 @@ function surgeWave(g) {
       g.spawn(t, x, z);
   }
   const ranks = (g.assisted ? 38 : 28) + Math.min(33, 5 * (w - 1));
-  const size = Math.min(72, ranks + 5 * ((g.teamSize || 1) - 1));
+  const size = Math.min(72, ranks + 5 * ((g.teamSize || 1) - 1) + (g.tier?.pressure || 0) * 3);
   // Stagger the opening ranks across the road. A clear firing lane is
   // worth seeking out for piercing shots and chain reactions.
   for (let i = 0; i < size; i++) {
@@ -58,18 +58,19 @@ function surgeWave(g) {
 function feedSurge(g, reserve = 0) {
   const w = g.wave;
   const extra = (g.teamSize || 1) - 1;
+  const pressure = g.tier?.pressure || 0;
   // Two rifles lose half their firepower during a rescue. Meter reserves
   // more gently in small rooms, especially while the boss occupies a lane.
   const slots = g.teamSize ? Math.min(108, 42 + extra * 26) : 108;
   const limit = Math.min(
     slots - (g.teamSize && g.boss?.hp > 0 ? (4 - g.teamSize) * 8 : 0),
-    (g.assisted ? 49 : 34) + w * 10 + extra * 7,
+    (g.assisted ? 49 : 34) + w * 10 + extra * 7 + 5 * pressure,
   );
   const alive = g.remaining - g.queued;
   const room = limit - alive;
   if (g.queued <= reserve || room <= 0 || (g.spawnIn > 0 && alive >= 16 + extra * 8)) return;
   const wing = ++g.squad % 3 === 0;
-  const count = Math.min(room, g.queued - reserve, (wing ? 13 : 9) + Math.min(w, 9) + extra * 2);
+  const count = Math.min(room, g.queued - reserve, (wing ? 13 : 9) + Math.min(w, 9) + extra * 2 + pressure);
   const p = g.player;
   const side = Math.floor(g.squad / 3) % 2 ? 1 : -1;
   // Pick the lateral entry furthest from the player on the selected wing.
@@ -84,7 +85,7 @@ function feedSurge(g, reserve = 0) {
     const id = w >= 2 && (i === 0 || (g.assisted && i % 5 === 2)) ? 2 : i % 5 === 1 ? 5 : i % 3 ? 1 : 0;
     g.spawn(id, sideX - Math.sign(sideX) * Math.floor(i / 5) * 1.06, sideZ + ((i % 5) - 2) * 1.18);
   }
-  g.spawnIn = (wing ? 1.61 : 1.23) * (1 - extra * 0.1);
+  g.spawnIn = (wing ? 1.61 : 1.23) * (1 - extra * 0.1) * (g.tier?.tempo || 1);
 }
 function discharge(g, pos, count, radius, power, color) {
   const near = [];

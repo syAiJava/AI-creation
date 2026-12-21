@@ -149,7 +149,8 @@ class TeamView extends Outbreak {
       Object.assign(e, next, { x, z, yaw, step, to: next });
       return e;
     });
-    this.boss = this.enemies.find((e) => e.type === 4) || null;
+    this.bosses = this.enemies.filter((e) => e.type === 4 && e.hp > 0);
+    this.boss = this.bosses[0] || null;
     this.actors = data.actors.map((a) => {
       const member = room.members.find((m) => m.id === a.id);
       const to = unpackPlayer(a.p);

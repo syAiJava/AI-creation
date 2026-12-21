@@ -91,11 +91,18 @@
      </div>
     </section>
     <section class="createBoard">
-     <div class="missionArt"><img id="missionImg" alt=""><span>北区检查站</span><b>2–4 人合作<small id="missionSize"></small></b></div>
+     <div class="missionArt"><img id="missionImg" alt=""><span><small>2–4 人合作</small>北区检查站</span><b aria-live="polite" aria-atomic="true"><em id="missionBoss"></em><small id="missionSize"></small></b></div>
      <div class="newSettings">
       <h3>创建房间</h3>
       <label>房间名称<input id="roomTitle" placeholder="第七行动组" maxlength="12" autocomplete="off"></label>
       <label>行动模式<select id="roomMode"><option value="surge">千人狂潮</option><option value="classic">经典生存</option><option value="endless">无尽尸潮</option></select></label>
+      <div class="tierField"><span id="tierTitle">战斗难度</span>
+       <div id="difficultyPicker" role="group" aria-labelledby="tierTitle" aria-describedby="missionBoss missionSize">
+        <button type="button" data-difficulty="normal" aria-pressed="true"><i></i>普通</button>
+        <button type="button" data-difficulty="hard" aria-pressed="false"><i></i>困难</button>
+        <button type="button" data-difficulty="hell" aria-pressed="false"><i></i>地狱</button>
+       </div>
+      </div>
       <label class="privateField"><input id="privateRoom" type="checkbox">仅限房间码或邀请链接加入</label>
       <button id="createRoom" class="primary"><span data-icon="add"></span>创建并进入</button>
      </div>
@@ -105,7 +112,7 @@
   <section id="squadReady" hidden>
     <div class="teamTitle">
       <div class="roomHeading"><div class="locator"><i></i> SQUAD ROOM</div>
-       <h2 id="waitingTitle"></h2><p id="waitingInfo"><span id="waitingMode"></span><span id="waitingAccess"></span><b id="waitingGoal"></b></p>
+       <h2 id="waitingTitle"></h2><p id="waitingInfo"><span id="waitingTier"></span><span id="waitingMode"></span><span id="waitingAccess"></span><b id="waitingGoal"></b></p>
       </div>
       <div class="inviteTools">
        <button id="copyCode" title="复制房间码"><small>房间码</small><b id="codeLabel"></b><span data-icon="copy"></span></button>
@@ -123,7 +130,7 @@
      <div id="readyHint" role="status"></div>
      <button id="squadGo" class="primary"></button>
     </div>
-    <div class="teamTip">人数越多，怪潮越大 <i></i> 击碎首领面甲，全队回血并补充狂热</div>
+    <div class="teamTip"><span id="teamBrief"></span> <i></i> 击碎首领面甲，全队回血并补充狂热</div>
   </section>
  </div>
 </main>
@@ -183,6 +190,7 @@
     <div class="line bossHealth"><i id="bossLife"></i></div>
     <div id="bossArmor" class="line" hidden><i id="armorLeft"></i></div>
   </div>
+  <div id="pack" hidden></div>
  </div>
  <div class="rightHud">
   <div><div class="score"><small>得分</small><b id="score">000000</b></div><div id="sweepCount" hidden></div></div>

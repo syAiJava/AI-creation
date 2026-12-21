@@ -16,6 +16,7 @@ const squad = (() => {
     full: "这间房已有四人，请换一间",
     expired: "原席位已过期，请重新加入房间",
     name: "昵称可用 1–12 个汉字、字母、数字、空格或短横线",
+    difficulty: "请选择普通、困难或地狱难度",
     title: "房间名可用 1–12 个汉字、字母、数字、空格或短横线",
     ready: "需要至少两人，且所有队友都已准备",
     owner: "只有房主可以操作",
@@ -31,6 +32,7 @@ const squad = (() => {
     state: "投票已经结束",
     unavailable: "未能连接组队服务，请刷新重试",
   };
+  let difficulty = "normal";
   let me = 0,
     token = "",
     generation = 0,
@@ -183,6 +185,7 @@ const squad = (() => {
     showRoom(false);
     if (!invitation) locationHash("#squad");
     el("roomMode").value = config.endless ? "endless" : config.surge ? "surge" : "classic";
+    preview();
     el("roomCode").value = invitation?.code || "";
     el("joinCode").classList.toggle("invited", !!invitation);
     if (!el("missionImg").getAttribute("src")) el("missionImg").src = el("cover").src;
@@ -211,13 +214,15 @@ const squad = (() => {
         const underway = r.phase === "playing";
         row.className = "publicRoom";
         row.dataset.code = r.code;
+        row.dataset.difficulty = r.difficulty || "normal";
         row.disabled = underway || r.count >= 4;
         row.innerHTML =
           '<span class="roomMark">' +
           icon(r.mode === "classic" ? "shield" : r.mode === "surge" ? "fire" : "infinite") +
-          '</span><span class="roomName"><b></b><small></small></span><span class="slots"><i></i><i></i><i></i><i></i></span><strong></strong><span class="roomAction"></span>';
+          '</span><span class="roomName"><b></b><small><em></em><span></span></small></span><span class="slots"><i></i><i></i><i></i><i></i></span><strong></strong><span class="roomAction"></span>';
         label(row.querySelector("b"), r.title);
-        label(row.querySelector("small"), modes[r.mode] + "　·　" + r.code);
+        label(row.querySelector("em"), difficulties[row.dataset.difficulty].name);
+        label(row.querySelector("small span"), modes[r.mode] + " · " + r.code);
         [...row.querySelectorAll("i")].forEach((n, i) => n.classList.toggle("filled", i < r.count));
         label(row.querySelector("strong"), r.count + " / 4");
         label(
@@ -388,9 +393,20 @@ const squad = (() => {
     }
     return tile;
   }
-  function squadGoal(mode, size) {
+  function bossBrief(mode, tier) {
+    return (mode === "endless" ? "每 6 波 " : "末波 ") + difficulties[tier].bosses + " 名首领";
+  }
+  function preview() {
+    const mode = el("roomMode").value;
+    label(el("missionSize"), squadGoal(mode, 0, difficulty));
+    label(el("missionBoss"), bossBrief(mode, difficulty));
+    el("missionBoss").dataset.difficulty = difficulty;
+    for (const button of el("difficultyPicker").children)
+      button.setAttribute("aria-pressed", button.dataset.difficulty === difficulty);
+  }
+  function squadGoal(mode, size, tier) {
     if (mode === "endless") return "无上限";
-    const quota = (seats) => missionQuota(mode === "surge", seats).toLocaleString("zh-CN");
+    const quota = (seats) => missionQuota(mode === "surge", seats, 0, tier).toLocaleString("zh-CN");
     return (size < 2 ? quota(2) + "–" + quota(4) : size + " 人 · " + quota(size)) + " 只";
   }
   function displayRoom() {
@@ -410,9 +426,13 @@ const squad = (() => {
     if (key !== lastLayout) {
       lastLayout = key;
       label(el("waitingTitle"), room.title);
+      const tier = room.difficulty || "normal";
+      el("waitingTier").dataset.difficulty = tier;
+      label(el("waitingTier"), difficulties[tier].name);
+      label(el("teamBrief"), bossBrief(room.mode, tier) + (tier === "normal" ? "" : "同时来袭"));
       label(el("waitingMode"), modes[room.mode]);
       label(el("waitingAccess"), room.private ? "邀请制" : "公开房间");
-      label(el("waitingGoal"), squadGoal(room.mode, room.count));
+      label(el("waitingGoal"), squadGoal(room.mode, room.count, tier));
       label(el("codeLabel"), room.code);
       show("lastMatch", !!room.result);
       if (room.result) {
@@ -424,7 +444,9 @@ const squad = (() => {
             r.wave +
             " 波　·　" +
             r.kills +
-            " 击杀　·　" +
+            " 击杀" +
+            (r.bossKills ? "　·　" + r.bossKills + " 首领" : "") +
+            "　·　" +
             r.score.toLocaleString("zh-CN") +
             " 分　·　" +
             elapsed(r.time),
@@ -808,6 +830,7 @@ const squad = (() => {
       code: room?.code,
       owner: room?.owner,
       mode: room?.mode,
+      difficulty: room?.difficulty || difficulty,
       round: room?.round,
       phase: room?.phase || "browse",
       rooms: token ? undefined : rooms,
@@ -851,12 +874,17 @@ const squad = (() => {
     el("squadOpen").onclick = browse;
     el("squadFull").onclick = fullScreen;
     el("squadBack").onclick = () => (token ? leave() : toggleLobby(false));
-    const preview = () => label(el("missionSize"), squadGoal(el("roomMode").value, 0));
+    for (const button of el("difficultyPicker").children)
+      button.onclick = () => {
+        difficulty = button.dataset.difficulty;
+        preview();
+      };
     el("roomMode").onchange = preview;
     preview();
     el("createRoom").onclick = () =>
       enter("host", {
         mode: el("roomMode").value,
+        difficulty,
         title: el("roomTitle").value.trim(),
         private: el("privateRoom").checked,
       });
