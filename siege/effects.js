@@ -37,21 +37,21 @@ function surgeEffects(r) {
         );
       }
     }
-    const h = g.danger;
-    if (h) {
+    for (const { x, z } of g.danger ? strikePoints(g.danger) : []) {
+      const h = g.danger;
       const f = 1 - h.t / h.life,
         diameter = h.r * 2;
       const a = 0.77 + 0.21 * Math.sin(time * 18);
-      fx.ground(16, h.x, h.z, diameter, diameter, "ff3012", a, 0.076);
-      fx.ground(16, h.x, h.z, diameter * f + 0.01, diameter * f + 0.01, "ff8a19", 0.94, 0.08);
+      fx.ground(16, x, z, diameter, diameter, "ff3012", a, 0.076);
+      fx.ground(16, x, z, diameter * f + 0.01, diameter * f + 0.01, "ff8a19", 0.94, 0.08);
       for (let i = 0; i < 14; i++) {
         const phi = (i * TAU) / 14;
-        const pt = [h.x + h.r * 0.964 * Math.sin(phi), 0.076, h.z + h.r * 0.964 * Math.cos(phi)];
+        const pt = [x + h.r * 0.964 * Math.sin(phi), 0.076, z + h.r * 0.964 * Math.cos(phi)];
         fx.line(pt, offset(pt, [0, 1, 0], 0.18 + 0.39 * f), 0.042, "ff3814", a);
       }
-      fx.sprite(11, [h.x, 0.38, h.z], diameter, 1.18, "ff3212", 0.31 * a);
+      fx.sprite(11, [x, 0.38, z], diameter, 1.18, "ff3212", 0.31 * a);
       if (h.t < 0.45) {
-        const tip = [h.x, (h.t / 0.45) * 16, h.z];
+        const tip = [x, (h.t / 0.45) * 16, z];
         fx.line(tip, offset(tip, [0, 1, 0], 3), 0.125, "ff6023", 1);
         fx.sprite(11, tip, 2.14, 2.14, "ff9126", 1);
       }
@@ -110,7 +110,7 @@ function worldEffects(r) {
   brass.rod(base, [0, -0.03, 0], [0, -0.025, 0], 0.011, 0.011, "ffedbb", mat.gilt, 9);
   const shell = r.mesh(brass);
   return (g, frame, fx) => {
-    if (g.surge) surgeFX(g, frame, fx);
+    if (g.surge || g.online) surgeFX(g, frame, fx);
     for (const m of g.marks) {
       r.put(
         scar,

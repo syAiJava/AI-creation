@@ -138,7 +138,7 @@ export function createZone(json) {
     const r = m.room;
     seats.delete(m.token);
     stop(m, reason);
-    r.game?.connect(m.id, false);
+    r.game?.retire(m.id);
     r.members.splice(r.members.indexOf(m), 1);
     if (!r.members.length) {
       rooms.delete(r.code);

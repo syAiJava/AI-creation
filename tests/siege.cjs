@@ -693,6 +693,7 @@ console.log("PASS four original skins, recoil and recovery, lower kick while aim
   g.setLock("head", true);
   g.start(0, false, true);
   assert.equal(g.remaining, 72);
+  assert.equal(g.goal, 1000);
   assert.equal(g.remaining - g.queued, 44);
   let peak = 0;
   const bosses = new Set(),
@@ -745,10 +746,12 @@ console.log("PASS four original skins, recoil and recovery, lower kick while aim
   g.offerSupply();
   g.choose(0);
   assert(g.mode === "play" && g.wave === 7 && g.score === score && g.remaining > 282);
+  assert.equal(g.goal, null);
   assert(perks.every((k) => g.perks.has(k)));
   g.start(1, false, false);
   assert.equal(g.kills, 0);
   assert.equal(g.waveLimit, 5);
+  assert.equal(g.goal, 181);
   assert(!g.surge && !g.danger && !g.beacon && !g.rings.length && !g.arcs.length);
   console.log(
     "PASS 1,000 kills, incremental reinforcements, both bosses, optional endless wave 7, classic restart",

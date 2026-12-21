@@ -7,11 +7,23 @@ const { SquadGame } = await import(pathToFileURL(resolve(process.argv[2], "serve
 const api = process.argv[3] + "/api/siege";
 const members = [1, 2, 3, 4].map((id) => ({ id, name: "队员" + id, gun: id - 1 }));
 const game = new SquadGame(members, "surge", 150);
-for (let i = 0; i < 15000; i++) {
+const totals = new Map();
+const phases = new Set();
+let peak = 0;
+for (let i = 0; i < 27000; i++) {
   if (i % 6 === 0)
     for (const s of members) game.command(s.id, { wave: game.wave, seq: i + 1, lock: "head", auto: true });
   game.step(1 / 60, 1);
-  if (i % 5 === 0) game.snapshot(1);
+  if (i % 5 === 0) {
+    const { state } = game.snapshot(1);
+    totals.set(state.wave, state.waveTotal);
+    const alive = game.enemies.filter((e) => !e.dead).length;
+    assert.equal(state.remaining, state.queued + alive);
+    assert.equal(state.goal, 4000);
+    assert(state.queued >= 0 && alive <= 108);
+    peak = Math.max(peak, alive);
+    if (game.boss?.hp > 0) phases.add([state.wave, state.chiefStage].join("."));
+  }
   if (game.mode === "upgrade") {
     for (const m of members) assert(game.vote(m.id, m.id % 2 ? 0 : 1, game.wave));
     const perk = game.options[0].id;
@@ -21,7 +33,10 @@ for (let i = 0; i < 15000; i++) {
   if (game.mode === "won" || game.mode === "dead") break;
 }
 assert.equal(game.mode, "won");
-assert.equal(game.kills, 1000);
+assert.equal(game.kills, 4000);
+assert.deepEqual([...totals.values()], [288, 432, 568, 712, 872, 1128]);
+assert.deepEqual([...phases], ["3.1", "3.2", "3.3", "6.1", "6.2", "6.3"]);
+assert(peak >= 90);
 assert.equal(
   game.crew.reduce((n, p) => n + p.kills, 0),
   game.kills,
@@ -31,7 +46,102 @@ assert.equal(
   game.heads,
 );
 assert(game.crew.every((m) => m.shots > 0 && m.kills > 0));
-console.log("PASS all four weapons, six shared waves, team votes, 1,000 kills credited exactly once");
+console.log("PASS four head locks, six scaled waves, two three-stage bosses and 4,000 kills credited once");
+
+for (const n of [2, 3, 4]) {
+  const team = members.slice(0, n);
+  const short = new SquadGame(team, "classic", 7);
+  const long = new SquadGame(team, "endless", 7);
+  const surge = new SquadGame(team, "surge", 7);
+  assert.deepEqual([short.waveTotal, short.goal], [18 * n, 181 * n]);
+  assert.deepEqual([surge.waveTotal, surge.goal], [72 * n, 1000 * n]);
+  long.enemies.length = 0;
+  long.wave = 6;
+  long.nextWave();
+  assert.deepEqual([long.waveTotal, long.goal], [294 * n, null]);
+  surge.connect(n, false);
+  assert.equal(surge.goal, 1000 * n);
+  surge.connect(n, true);
+  const before = surge.enemies.map((e) => e.id);
+  surge.retire(n);
+  surge.retire(n);
+  assert.equal(surge.goal, 1000 * (n - 1));
+  assert.equal(surge.remaining, 72 * (n - 1));
+  assert.deepEqual(surge.enemies.map((e) => e.id), before);
+  assert.equal(surge.kills, 0);
+}
+console.log("PASS team quotas for all modes, grace period, permanent exit and no phantom kills");
+
+// Inspect a late exit at the boundary between the last reserve and the boss.
+const raid = new SquadGame(members, "surge", 13);
+raid.wave = 5;
+raid.enemies.length = 0;
+raid.kills = 718 * 4;
+raid.nextWave();
+assert(raid.bossPending && !raid.boss);
+raid.kills += raid.queued - 3;
+raid.queued = 3;
+raid.remaining = raid.enemies.length + 3;
+raid.retire(4);
+assert.equal(raid.queued, 1);
+raid.feedWave();
+const boss = raid.boss;
+assert(boss && raid.queued === 0 && raid.remaining === raid.enemies.length);
+assert.equal(raid.goal, raid.kills + raid.remaining);
+boss.hp = boss.max / 2;
+boss.plate = boss.plateMax / 2;
+const max = boss.max;
+raid.retire(3);
+assert.equal(boss.max, Math.round((max * 2) / 3));
+assert.equal(boss.hp, boss.max / 2);
+assert.equal(boss.plate, boss.plateMax / 2);
+raid.crew[0].p.hp = raid.crew[1].p.hp = 50;
+raid.wound(boss, boss.plate, "head", [boss.x, 2, boss.z], [0, 0, 1], 5);
+assert.equal(boss.plate, 0);
+assert.equal(raid.breachAt, raid.clock);
+assert(raid.crew.slice(0, 2).every((s) => s.p.hp === 68 && s.p.charge >= 24));
+assert.equal(raid.crew[2].p.charge, 0);
+console.log("PASS reserved boss, proportional hp and plate scaling, armor break heals active teammates");
+
+// A very fast team can empty the entire queue before the first phase ends.
+// The two flank groups must still appear within the original kill target.
+const ambush = new SquadGame(members, "surge", 19);
+ambush.wave = 2;
+ambush.enemies.length = 0;
+ambush.kills = 180 * 4;
+ambush.nextWave();
+ambush.enemies.length = 0;
+ambush.kills += ambush.remaining - 33;
+ambush.remaining = ambush.queued = 33;
+ambush.feedWave();
+assert.equal(ambush.queued, 32);
+assert.equal(ambush.enemies.length, 1);
+ambush.boss.hp = ambush.boss.max / 2;
+ambush.feedWave();
+assert.equal(ambush.queued, 20);
+assert.equal(ambush.enemies.length, 13);
+assert(ambush.enemies.some((e) => e.type === 5 && e.x < 0));
+assert(ambush.enemies.some((e) => e.type === 5 && e.x > 0));
+ambush.boss.hp = ambush.boss.max / 4;
+ambush.feedWave();
+assert.equal(ambush.queued, 0);
+assert.equal(ambush.enemies.length, 33);
+assert(ambush.enemies.some((e) => e.type === 2));
+assert.equal(ambush.kills + ambush.remaining, 322 * 4);
+console.log("PASS both flanking groups survive rapid wave clears, with no extra kills required");
+
+const crossfire = new SquadGame(members, "surge", 13);
+crossfire.chiefStage = 3;
+const strike = { boss: true, x: crossfire.player.x, z: crossfire.player.z };
+crossfire.aimStrike(strike);
+assert.equal(strike.extra.length, 3);
+for (const { p } of crossfire.crew) p.invul = 0;
+crossfire.crew[1].p.z += 10;
+crossfire.crew[2].p.dash = 0.2;
+crossfire.resolveStrike(strike);
+assert.deepEqual(crossfire.crew.map((s) => s.p.hp), [100 - strike.damage, 100, 100, 100 - strike.damage]);
+assert.equal(crossfire.evades, 2);
+console.log("PASS overlapping boss strikes, movement and dash dodges");
 
 const pair = new SquadGame(members.slice(0, 2), "classic", 7);
 pair.delay = 0;
@@ -176,6 +286,7 @@ try {
   const old = fourth.chan;
   old.abort.abort();
   await until(() => !captain.chan.frame.actors[3].connected, "disconnect");
+  assert.equal(captain.chan.frame.state.goal, 4000);
   await listen(fourth);
   await until(() => fourth.chan.frame?.actors[3].connected, "reconnect");
   await send(fourth, "ready", { generation: fourth.generation - 1 }, 409);
@@ -192,6 +303,8 @@ try {
   const reference = captain.chan.history.get(common);
   for (const u of users) assert.equal(u.chan.history.get(common), reference);
   const shared = JSON.parse(reference);
+  assert.equal(shared.state.goal, 4000);
+  assert.equal(shared.state.waveTotal, 288);
   assert(shared.state.kills >= 8 && shared.actors.every((a) => a.shots > 0));
   assert.equal(
     shared.state.kills,
@@ -202,6 +315,8 @@ try {
     () => third.chan.room.owner === second.id && third.chan.frame.actors[0].connected === false,
     "migration",
   );
+  assert.equal(third.chan.frame.state.teamSize, 3);
+  assert.equal(third.chan.frame.state.goal, 3000);
   console.log(
     "PASS public/private rooms, 4 streams, reject 5th, readiness, authoritative input, reconnect, identical battle frames, owner transfer",
   );

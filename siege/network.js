@@ -212,7 +212,10 @@ class TeamView extends Outbreak {
       }
       if (["shot", "reload", "swap", "insert", "bolt", "spin", "dash", "wave", "upgrade"].includes(name))
         continue;
-      if (id === this.id || ["boom", "alert", "spit", "hunt"].includes(name)) this.event(name, value);
+      if (name === "chief" || name === "breach") {
+        this.shakeAmount = Math.max(this.shakeAmount, 0.014);
+        this.event(name, value);
+      } else if (id === this.id || ["boom", "alert", "spit", "hunt"].includes(name)) this.event(name, value);
     }
   }
   interpolate(dt) {

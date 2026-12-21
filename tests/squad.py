@@ -32,12 +32,17 @@ def browser_squad(browser, url):
         host.click("#squadOpen")
         host.fill("#callsign", "队长")
         host.fill("#roomTitle", "新房间")
+        assert host.text_content("#missionSize") == "2,000–4,000 只"
+        host.select_option("#roomMode", "endless")
+        assert host.text_content("#missionSize") == "无上限"
         host.select_option("#roomMode", "classic")
+        assert host.text_content("#missionSize") == "362–724 只"
         host.check("#privateRoom")
         host.click("#createRoom")
         wait(host, "squad.status()?.connected && !el('squadReady').hidden")
         assert host.locator(".teamSeat").count() == 4
         assert host.is_disabled("#squadGo")
+        assert host.inner_text("#waitingGoal") == "362–724 只"
         assert host.url.startswith(url + "/3d/#squad=")
         code = host.inner_text("#codeLabel")
         assert len(code) == 6 and code in host.url
@@ -51,6 +56,7 @@ def browser_squad(browser, url):
         assert guest.locator(".teamSeat:not(.openSlot)").count() == 2
         guest.tap("#partyGun")
         wait(host, "squad.status().members[1].gun===1")
+        assert all(p.inner_text("#waitingGoal") == "2 人 · 362 只" for p in (host, guest))
         assert host.is_disabled("#squadGo")
         guest.tap("#squadGo")
         wait(host, "!el('squadGo').disabled")
@@ -62,6 +68,7 @@ def browser_squad(browser, url):
         for p in (host, guest):
             wait(p, "action.online && action.synced && !action.delay && !!action.allies.length")
             assert p.evaluate("action.mode==='play' && !action.surge && action.wave===1")
+            assert p.evaluate("action.goal===362 && action.teamSize===2 && action.waveTotal===36")
         # Keep one player's menu open as the other clears a wave. Slow GPU
         # readbacks must not turn the vote into a forced menu dismissal.
         if host.evaluate("action.mode === 'play'"):
@@ -74,6 +81,7 @@ def browser_squad(browser, url):
         wait(host, "action.actors[1].hits>0 && action.kills>0")
         guest.evaluate("window.advanceTime(40)")
         assert guest.evaluate("scene.r.gl.getError()===0 && !el('fireteam').hidden")
+        assert guest.inner_text("#sweepCount").endswith(" / 362")
         guest.locator("#supplyMenu").wait_for(state="visible")
         wait(host, "action.phase==='upgrade' && action.mode==='paused'")
         assert host.is_visible("#exit") and "投票" in host.inner_text("#resume")

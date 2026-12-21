@@ -7,6 +7,9 @@ import {
   freshInput,
   packPlayer,
   packEnemy,
+  missionQuota,
+  pulseRing,
+  strikePoints,
 } from "./zone-rules.mjs";
 
 const bounded = (n, limit = 1) =>
@@ -67,6 +70,7 @@ export class SquadGame extends Outbreak {
     this.delay = 2.4;
     this.decision = 0;
     this.turn = 0;
+    this.teamSize = members.length;
     this.actor = this.crew[0];
     this.event = (name, value) => this.notify(name, value);
     // A team draws reinforcements at the challenge pace even without a lock.
@@ -78,13 +82,141 @@ export class SquadGame extends Outbreak {
   }
   connect(id, connected) {
     const s = this.getSeat(id);
-    if (!s) return;
+    if (!s || s.retired) return;
     s.connected = connected;
     s.controls = freshInput();
     s.moves = [];
     s.target = null;
     s.auto = false;
     if (!connected) s.vote = -1;
+  }
+  // A dropped stream still owns its seat for the reconnect grace period.
+  // Only an explicit departure or expiry can retire its remaining reserves.
+  retire(id) {
+    const seat = this.getSeat(id);
+    if (!seat || seat.retired) return;
+    this.connect(id, false);
+    seat.retired = true;
+    if (this.teamSize <= 1) return;
+    this.teamSize--;
+    const cut = Math.min(
+      this.baseWave,
+      Math.max(0, this.queued - Number(this.bossPending)),
+    );
+    this.queued -= cut;
+    this.remaining -= cut;
+    this.waveTotal -= cut;
+    if (!this.endless)
+      this.goal =
+        this.kills +
+        this.remaining +
+        missionQuota(this.surge, this.teamSize, this.wave);
+    const b = this.boss;
+    if (b?.hp > 0) {
+      const ratio = this.teamSize / (this.teamSize + 1);
+      const health = b.hp / b.max;
+      const armor = b.plate / b.plateMax;
+      b.max = Math.round(b.max * ratio);
+      b.hp = Math.max(1, Math.round(health * b.max));
+      b.plateMax = Math.round(b.plateMax * ratio);
+      b.plate = Math.round(armor * b.plateMax);
+    }
+  }
+  waveSize() {
+    this.bossPending = false;
+    this.chiefStage = 0;
+    this.phaseAt = this.breachAt = -10;
+    this.baseWave = super.waveSize();
+    return this.teamSize * this.baseWave;
+  }
+  deployBoss() {
+    // Reserve one of the announced kills for the second half of the wave.
+    this.bossPending = true;
+  }
+  guardCount(stage) {
+    return this.teamSize * (this.surge ? (stage === 2 ? 3 : 5) : stage - 1);
+  }
+  beginPhase(stage) {
+    const b = this.boss;
+    this.phaseAt = this.clock;
+    this.chiefStage = stage;
+    b.plate = b.plateMax =
+      this.teamSize * (this.surge ? (this.wave % 6 ? 690 : 1180) : 420);
+    b.frozen = 0;
+    this.strikeIn = stage === 1 ? 1.35 : 0.45;
+    // Finish a warning already on the ground before the new phase fires.
+    if (this.danger) this.danger.cooldown = 1;
+    this.spawnIn = 0;
+    this.event("chief", stage);
+    pulseRing(this, b.x, b.z, 4 + stage, stage === 3 ? "ff3024" : "ffa633");
+    b.guards = stage === 1 ? 0 : b.guards + this.guardCount(stage);
+  }
+  sendGuards(b) {
+    // Hold back two flanking groups even when the squad clears the lanes
+    // before the boss loses its first plate. Never exceed the wave budget.
+    const stage = this.chiefStage;
+    const reserve =
+      (stage < 2 ? this.guardCount(2) : 0) +
+      (stage < 3 ? this.guardCount(3) : 0);
+    const count = Math.min(
+      this.queued,
+      108 - (this.remaining - this.queued),
+      b.guards,
+    );
+    const z = this.player.z < 0 ? 7 : -6;
+    for (let i = 0; i < count; i++) {
+      const k = --b.guards;
+      const side = k % 2 ? 1 : -1;
+      const kind = k % 4 < 2 ? 5 : stage === 3 ? 2 : 1;
+      this.spawn(
+        kind,
+        side * (17 - Math.floor(k / 8) * 1.48),
+        z + (Math.floor(k / 2) % 4) * 1.28,
+      );
+    }
+    return reserve + b.guards;
+  }
+  feedWave() {
+    const alive = this.remaining - this.queued;
+    if (
+      this.bossPending &&
+      (this.remaining <= this.waveTotal * 0.48 || this.queued <= 32)
+    ) {
+      if (alive >= 108) return;
+      this.bossPending = false;
+      super.deployBoss();
+      const b = this.boss;
+      const multiplier = this.surge ? (this.wave % 6 ? 5 : 4) : 2.5;
+      b.hp = b.max = Math.round(b.max * multiplier * this.teamSize);
+      this.beginPhase(1);
+    }
+    const b = this.boss;
+    if (
+      b?.hp > 0 &&
+      this.chiefStage < 3 &&
+      b.hp * 3 <= (3 - this.chiefStage) * b.max
+    )
+      this.beginPhase(this.chiefStage + 1);
+    const reserve = b?.hp > 0 ? this.sendGuards(b) : 0;
+    if (this.surge) return super.feedWave(reserve);
+    // Classic is the shorter run. Keep the compact groups but refill them
+    // faster when several guns empty a lane between scheduled spawns.
+    const extra = this.teamSize - 1;
+    const room =
+      18 + 4 * this.wave + 5 * extra - (this.remaining - this.queued);
+    if (
+      room <= 0 ||
+      this.queued <= reserve ||
+      (this.spawnIn > 0 && alive > 2 + extra * 2)
+    )
+      return;
+    const count = Math.min(
+      room,
+      this.queued - reserve,
+      3 + Math.floor(this.wave * 0.81) + 2 * extra,
+    );
+    for (let i = 0; i < count; i++) this.spawnNext(this.wave === 1);
+    this.spawnIn = Math.max(0.76, 2.06 - this.wave * 0.133 - extra * 0.23);
   }
   use(s) {
     this.actor = s;
@@ -113,13 +245,9 @@ export class SquadGame extends Outbreak {
   }
   spawn(type, x, z) {
     const e = super.spawn(type, x, z);
-    const extra = this.crew.filter((s) => s.connected).length - 1;
-    // A headshot still drops a grunt. Scale the heavies, not the basic foes.
-    if (e.heavy && extra > 0) {
-      e.hp = e.max = Math.round(
-        e.hp * (1 + extra * (type === 4 ? 0.65 : 0.16)),
-      );
-    }
+    const extra = this.teamSize - 1;
+    if (type === 2) e.hp = e.max = Math.round(e.hp * (1 + extra * 0.16));
+    if (type === 1 || type === 5) e.speed *= 1 + extra * 0.035;
     return e;
   }
   command(id, u) {
@@ -238,23 +366,80 @@ export class SquadGame extends Outbreak {
     const near = this.nearestPlayer(e.x, e.z);
     if (near) super.moveEnemy(e, near, dt);
   }
+  aimStrike(hit) {
+    const stage = hit.boss ? this.chiefStage : 0;
+    if (!stage) {
+      hit.r = this.teamSize <= 2 ? 1.8 : 2.68;
+      hit.damage = 6 + this.teamSize * 2;
+      return;
+    }
+    hit.r = stage === 1 ? 3.24 : 2.56;
+    hit.t = hit.life = stage === 3 ? 1.62 : 1.92;
+    hit.damage = 8 + 2 * this.teamSize + 2 * stage;
+    hit.cooldown = 6 - stage + (this.teamSize <= 2 ? 1.25 : 0);
+    if (stage === 1) return;
+    // Freeze the targets at the warning, and spread the second reticle.
+    // Overlapping circles are still one attack per player.
+    const candidates = this.crew.filter((s) => live(s) && s !== this.actor);
+    const distance = (s) => (s.p.x - hit.x) ** 2 + (s.p.z - hit.z) ** 2;
+    candidates.sort((a, b) => distance(b) - distance(a));
+    hit.extra = [];
+    for (const s of candidates) {
+      if (
+        strikePoints(hit).some(
+          (v) => Math.hypot(v.x - s.p.x, v.z - s.p.z) < 1.5,
+        )
+      )
+        continue;
+      hit.extra.push({ x: s.p.x, z: s.p.z, seat: s.id });
+      if (stage === 2) break;
+    }
+  }
   resolveStrike(hit) {
     const original = this.actor;
+    const spots = strikePoints(hit);
     for (const s of this.crew) {
       if (!live(s)) continue;
-      const inRange = (s.p.x - hit.x) ** 2 + (s.p.z - hit.z) ** 2 < hit.r ** 2;
-      if (!inRange && s.id !== this.warned) continue;
+      const impact = spots.find(
+        (v) => (s.p.x - v.x) ** 2 + (s.p.z - v.z) ** 2 < hit.r ** 2,
+      );
+      if (
+        !impact &&
+        s.id !== this.warned &&
+        !spots.some((v) => v.seat === s.id)
+      )
+        continue;
       this.use(s);
       this.strain = s.strain;
-      super.resolveStrike(hit);
-      s.strain = this.strain;
+      super.resolveStrike(impact ? { ...hit, x: impact.x, z: impact.z } : hit);
+      s.strain = Math.min(1, this.strain);
     }
     this.use(live(original) ? original : this.crew.find(live) || original);
   }
   wound(...args) {
     const start = this.numbers.length;
     const previous = this.actor.kills;
+    const chief = args[0] === this.boss ? this.boss : null;
+    const plated = chief?.plate > 0;
     const dead = super.wound(...args);
+    if (chief && !chief.hp) {
+      this.danger = null;
+      this.strikeIn = 8;
+    } else if (plated && !chief.plate) {
+      // A coordinated armor break also clears a pocket around the boss.
+      this.breachAt = this.clock;
+      this.event("breach");
+      chief.wind = 0;
+      chief.wait = 1.2;
+      for (const s of this.crew) {
+        if (!live(s)) continue;
+        s.p.charge = Math.min(100, s.p.charge + 24);
+        s.p.hp = Math.min(s.p.maxHp, s.p.hp + 18);
+        s.strain = 0;
+      }
+      pulseRing(this, chief.x, chief.z, 6, "ffdb62");
+      this.splash(chief.x, chief.z, 6, 235);
+    }
     if (this.actor.kills !== previous) {
       this.actor.lastKill = this.clock;
       this.actor.bonus = this.lastBonus;
@@ -272,7 +457,11 @@ export class SquadGame extends Outbreak {
   finish(win) {
     if (!win && this.mode === "play" && this.crew.some(live)) {
       const s = this.actor;
-      s.down = 10;
+      s.down = this.teamSize === 2 ? 8 : 10;
+      if (this.teamSize === 2) {
+        const partner = this.crew.find(live);
+        partner.p.invul = Math.max(partner.p.invul, 1.8);
+      }
       s.controls = freshInput();
       s.auto = false;
       s.moves.length = 0;
@@ -401,6 +590,11 @@ export class SquadGame extends Outbreak {
     for (const key of [
       "wave",
       "waveTotal",
+      "teamSize",
+      "goal",
+      "chiefStage",
+      "phaseAt",
+      "breachAt",
       "queued",
       "remaining",
       "clock",

@@ -500,6 +500,16 @@ body[data-screen="squad"] #view {
   letter-spacing: 0.06em;
   font-weight: 700;
   font-size: 0.85em;
+  text-align: right;
+  text-shadow: 0 1px 3px #061219, 0 1px 8px #061219;
+}
+#missionSize {
+  display: block;
+  margin-top: 0.25em;
+  color: #fff;
+  font-size: 1.08em;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
 }
 .newSettings {
   display: grid;
@@ -555,6 +565,18 @@ body[data-screen="squad"] #view {
   color: var(--steel);
   font-size: clamp(13px, 1.08vw, 18px);
   font-weight: 600;
+}
+#waitingAccess::before,
+#waitingGoal::before {
+  content: " · ";
+  color: var(--steel);
+  margin: 0 0.15em;
+}
+#waitingGoal {
+  color: #ffd079;
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .inviteTools {
   gap: clamp(14px, 2vw, 36px);
@@ -1810,6 +1832,63 @@ body[data-screen="squad"] #view {
     animation: none;
   }
 }
+.squadPlay #boss {
+  margin-top: 0.55em;
+  font-variant-numeric: tabular-nums;
+}
+.squadPlay #boss > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.squadPlay #boss[data-stage="2"] #bossName {
+  color: #ffbf70;
+}
+.squadPlay #boss[data-stage="3"] #bossName {
+  color: #ff815e;
+}
+.squadPlay #boss .bossHealth {
+  position: relative;
+  margin-top: 0.34em;
+}
+.squadPlay #boss .bossHealth::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(100% / 3 - 2px), #171722 calc(100% / 3 - 2px) calc(100% / 3));
+}
+.squadPlay #boss #bossArmor {
+  height: 3px;
+  margin-top: 3px;
+}
+#armorLeft {
+  background: linear-gradient(90deg, #f3972b, #ffe589);
+}
+.squadPlay #hud:has(#boss:not([hidden])) #dangerZone,
+.squadPlay #hud:has(#boss:not([hidden])) #callout {
+  top: max(20%, calc(var(--top) + 7.6rem));
+}
+@media (max-height: 600px), (max-width: 740px) {
+  .squadPlay #hud:has(#boss:not([hidden])) #dangerZone,
+  .squadPlay #hud:has(#boss:not([hidden])) #callout {
+    top: max(21%, calc(var(--top) + 81px));
+  }
+}
+@media (max-width: 540px) {
+  #waitingGoal {
+    display: block;
+  }
+  #waitingGoal::before {
+    content: none;
+  }
+}
+@media (max-width: 370px) {
+  .squadPlay #boss > div:first-child {
+    font-size: 9px;
+  }
+}
 /* Keep the feed clear of the wave and armour meters. */
 .squadPlay #teamMessage {
   left: var(--safe);
@@ -1866,6 +1945,11 @@ body[data-screen="squad"] #view {
 @media (max-width: 365px) and (max-height: 640px) {
   #squad .missionArt {
     min-height: 45px;
+    padding: 6px 12px;
+  }
+  .missionArt b {
+    font-size: 12px;
+    line-height: 1.12;
   }
   #squad .teamShell {
     padding-bottom: 6px;

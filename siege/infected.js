@@ -160,6 +160,22 @@ function infectedModels(r, agent) {
         r.put(family[3], scale === 1 ? foot : at(foot, 0, 0, 0, 0, 0, 0, scale, 1, scale), cloth);
       }
       if (e.dead) continue;
+      if (e.type === 4 && game.chiefStage > 1) {
+        const enraged = game.chiefStage === 3;
+        const hue = enraged ? "ff3514" : "ffa41c";
+        for (const { hand } of b.arms) {
+          const pos = point(hand, 0, -0.1, 0);
+          const heat = (enraged ? 0.51 : 0.29) + 0.12 * Math.sin(game.time * 14 + pos[0]);
+          fx.sprite(11, pos, 1.1, 1.28, hue, heat);
+          if (enraged) {
+            for (let i = 0; i < 5; i++) {
+              const t = (game.time * 1.87 + i * 0.2) % 1;
+              const spark = offset(pos, [Math.sin(i * 9) * 0.42, 1, Math.cos(i * 9) * 0.42], t);
+              fx.sprite(11, spark, 0.06, 0.16, "ffb639", 1 - t);
+            }
+          }
+        }
+      }
       if (e.wind > 0) {
         const size = e.type === 4 ? 9.6 : 2.1 * e.size;
         fx.ground(16, e.x, e.z, size, size, "ff3a08", 0.79, 0.064);

@@ -388,6 +388,11 @@ const squad = (() => {
     }
     return tile;
   }
+  function squadGoal(mode, size) {
+    if (mode === "endless") return "无上限";
+    const quota = (seats) => missionQuota(mode === "surge", seats).toLocaleString("zh-CN");
+    return (size < 2 ? quota(2) + "–" + quota(4) : size + " 人 · " + quota(size)) + " 只";
+  }
   function displayRoom() {
     if (!room || room.phase === "playing") return;
     if (action.mode !== "squad") {
@@ -405,10 +410,9 @@ const squad = (() => {
     if (key !== lastLayout) {
       lastLayout = key;
       label(el("waitingTitle"), room.title);
-      label(
-        el("waitingInfo"),
-        modes[room.mode] + " · " + (room.private ? "邀请制" : "公开房间") + " · " + room.count + " 人",
-      );
+      label(el("waitingMode"), modes[room.mode]);
+      label(el("waitingAccess"), room.private ? "邀请制" : "公开房间");
+      label(el("waitingGoal"), squadGoal(room.mode, room.count));
       label(el("codeLabel"), room.code);
       show("lastMatch", !!room.result);
       if (room.result) {
@@ -847,6 +851,9 @@ const squad = (() => {
     el("squadOpen").onclick = browse;
     el("squadFull").onclick = fullScreen;
     el("squadBack").onclick = () => (token ? leave() : toggleLobby(false));
+    const preview = () => label(el("missionSize"), squadGoal(el("roomMode").value, 0));
+    el("roomMode").onchange = preview;
+    preview();
     el("createRoom").onclick = () =>
       enter("host", {
         mode: el("roomMode").value,

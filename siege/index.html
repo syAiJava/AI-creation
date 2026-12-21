@@ -91,7 +91,7 @@
      </div>
     </section>
     <section class="createBoard">
-     <div class="missionArt"><img id="missionImg" alt=""><span>北区检查站</span><b>2–4 人合作</b></div>
+     <div class="missionArt"><img id="missionImg" alt=""><span>北区检查站</span><b>2–4 人合作<small id="missionSize"></small></b></div>
      <div class="newSettings">
       <h3>创建房间</h3>
       <label>房间名称<input id="roomTitle" placeholder="第七行动组" maxlength="12" autocomplete="off"></label>
@@ -105,7 +105,7 @@
   <section id="squadReady" hidden>
     <div class="teamTitle">
       <div class="roomHeading"><div class="locator"><i></i> SQUAD ROOM</div>
-       <h2 id="waitingTitle"></h2><p id="waitingInfo"></p>
+       <h2 id="waitingTitle"></h2><p id="waitingInfo"><span id="waitingMode"></span><span id="waitingAccess"></span><b id="waitingGoal"></b></p>
       </div>
       <div class="inviteTools">
        <button id="copyCode" title="复制房间码"><small>房间码</small><b id="codeLabel"></b><span data-icon="copy"></span></button>
@@ -123,7 +123,7 @@
      <div id="readyHint" role="status"></div>
      <button id="squadGo" class="primary"></button>
     </div>
-    <div class="teamTip">靠近倒地队友可加速救援 <i></i> 每波结束投票选择全队强化</div>
+    <div class="teamTip">人数越多，怪潮越大 <i></i> 击碎首领面甲，全队回血并补充狂热</div>
   </section>
  </div>
 </main>
@@ -178,7 +178,11 @@
  <div class="wavePanel">
   <div class="waveLine"><span id="waveNo"></span><strong id="remain"></strong></div>
   <div class="line"><i id="progress"></i></div>
-  <div id="boss" hidden><div>破城者 <span id="bossState"></span></div><div class="line"><i id="bossLife"></i></div></div>
+  <div id="boss" hidden>
+    <div><span id="bossName">破城者</span><span id="bossState"></span></div>
+    <div class="line bossHealth"><i id="bossLife"></i></div>
+    <div id="bossArmor" class="line" hidden><i id="armorLeft"></i></div>
+  </div>
  </div>
  <div class="rightHud">
   <div><div class="score"><small>得分</small><b id="score">000000</b></div><div id="sweepCount" hidden></div></div>

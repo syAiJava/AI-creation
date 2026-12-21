@@ -161,7 +161,9 @@ function homeInfo() {
     end
       ? "尸潮无上限，每 3 波迎战一次破城者。"
       : config.surge
-        ? "6 波共 1,000 名感染者。抢补给，躲开红圈。"
+        ? el("squadOpen").hidden
+          ? "6 波共 1,000 名感染者。抢补给，躲开红圈。"
+          : "6 波迎战，单人 1,000 只，组队最多 4,000 只。"
         : "守住北区检查站，挺过 5 波感染者的围攻。",
   );
   const aided = config.lockMode !== "off";
@@ -348,15 +350,22 @@ function updateHUD(g, view) {
   label(el("remain"), "剩余 " + num(g.remaining));
   line("progress", g.remaining / g.waveTotal);
   label(el("score"), num(g.score, 6));
-  show("sweepCount", g.surge);
-  if (g.surge) label(el("sweepCount"), "击杀 " + g.kills + (g.endless ? "" : " / 1,000"));
+  show("sweepCount", g.surge || !!g.online);
+  if (g.surge || g.online)
+    label(el("sweepCount"), "击杀 " + g.kills + (g.goal ? " / " + g.goal.toLocaleString("zh-CN") : ""));
   label(el("hp"), p.hp);
   label(el("maxLife"), "/ " + p.maxHp);
   el("life").classList.toggle("danger", p.hp < 0.32 * p.maxHp);
   line("health", p.hp / p.maxHp);
   show("boss", g.boss?.hp > 0);
   if (g.boss?.hp > 0) {
+    const stage = g.chiefStage || 0;
+    const panel = el("boss");
+    if (panel.dataset.stage !== String(stage)) panel.dataset.stage = stage;
+    label(el("bossName"), ["破城者", "破城者 Ⅰ 重甲", "破城者 Ⅱ 猎袭", "破城者 Ⅲ 狂暴"][stage]);
     line("bossLife", g.boss.hp / g.boss.max);
+    show("bossArmor", !!stage && g.boss.plate > 0);
+    if (stage && g.boss.plate > 0) line("armorLeft", g.boss.plate / g.boss.plateMax);
     label(
       el("bossState"),
       g.boss.plate > 0
@@ -372,11 +381,12 @@ function updateHUD(g, view) {
   show("dangerZone", !!g.danger);
   if (g.danger) {
     const h = g.danger;
-    const safe = (p.x - h.x) ** 2 + (p.z - h.z) ** 2 >= h.r ** 2;
+    const safe = strikePoints(h).every(({ x, z }) => (p.x - x) ** 2 + (p.z - z) ** 2 >= h.r ** 2);
+    const warning = h.extra?.length ? "多点轰击" : "轰击预警";
     el("dangerZone").classList.toggle("clear", safe);
     label(
       el("dangerZone"),
-      (safe ? "已离开轰击区" : touchMode ? "闪避离开红圈" : "轰击预警　空格闪避") +
+      (safe ? "已离开轰击区" : touchMode ? "闪避离开红圈" : warning + "　空格闪避") +
         "　" +
         h.t.toFixed(1) +
         "s",
@@ -446,6 +456,9 @@ function updateHUD(g, view) {
   let text = "";
   if (p.inspect) text = guns[p.gun].skin + "　" + guns[p.gun].model;
   else if (g.remaining === 0) text = "区域肃清";
+  else if (g.chiefStage && g.clock - g.breachAt < 1.4) text = "破甲震爆　全队回血";
+  else if (g.boss?.hp > 0 && g.chiefStage && g.clock - g.phaseAt < 1.4)
+    text = ["", "警告　破城者现身", "猎袭　注意两翼", "狂暴　分散闪避"][g.chiefStage];
   else if (g.intro > 0.38) text = g.boss ? "警告　破城者现身" : "第 " + num(g.wave) + " 波";
   else if (g.surge && g.reinforce > 0) text = "补给到手　狂热充满";
   else if (g.surge && g.flank > 0) text = "注意侧翼";

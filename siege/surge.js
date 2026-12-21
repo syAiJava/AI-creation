@@ -1,5 +1,5 @@
-// The six columns total exactly 1,000. Reserves can replace losses quickly
-// without asking a mobile GPU to skin a thousand enemies at once.
+// Each seat contributes 1,000 enemies over six waves. The active crowd
+// stays bounded independently of the number waiting in reserve.
 const surgeTotals = [72, 108, 142, 178, 218, 282];
 const fieldKits = [
   [-4.3, -9],
@@ -27,12 +27,7 @@ function surgeWave(g) {
   g.beacon = { x, z, active: true };
   // Landmark bosses bookend the two halves. The last guardian sheds its
   // visor under sustained fire and can call down its own ground strike.
-  if (w % 3 === 0) {
-    const chief = (g.boss = g.spawn(4, ...g.pickEntry(true)));
-    chief.hp = chief.max = Math.round(chief.max * (w % 6 === 0 ? 1.65 : 0.78));
-    chief.plate = chief.plateMax = w % 6 === 0 ? 520 : 260;
-    chief.fury = false;
-  }
+  if (w % 3 === 0) g.deployBoss();
   if (w === 1) {
     for (const [x, z, t] of [
       [0, -4.8, 0],
@@ -44,7 +39,8 @@ function surgeWave(g) {
     ])
       g.spawn(t, x, z);
   }
-  const size = (g.assisted ? 38 : 28) + Math.min(33, 5 * (w - 1));
+  const ranks = (g.assisted ? 38 : 28) + Math.min(33, 5 * (w - 1));
+  const size = Math.min(72, ranks + 5 * ((g.teamSize || 1) - 1));
   // Stagger the opening ranks across the road. A clear firing lane is
   // worth seeking out for piercing shots and chain reactions.
   for (let i = 0; i < size; i++) {
@@ -59,14 +55,21 @@ function surgeWave(g) {
   }
   g.spawnIn = 0.86;
 }
-function feedSurge(g) {
+function feedSurge(g, reserve = 0) {
   const w = g.wave;
-  const limit = Math.min(108, (g.assisted ? 49 : 34) + w * 10);
+  const extra = (g.teamSize || 1) - 1;
+  // Two rifles lose half their firepower during a rescue. Meter reserves
+  // more gently in small rooms, especially while the boss occupies a lane.
+  const slots = g.teamSize ? Math.min(108, 42 + extra * 26) : 108;
+  const limit = Math.min(
+    slots - (g.teamSize && g.boss?.hp > 0 ? (4 - g.teamSize) * 8 : 0),
+    (g.assisted ? 49 : 34) + w * 10 + extra * 7,
+  );
   const alive = g.remaining - g.queued;
   const room = limit - alive;
-  if (!g.queued || room <= 0 || (g.spawnIn > 0 && alive >= 16)) return;
+  if (g.queued <= reserve || room <= 0 || (g.spawnIn > 0 && alive >= 16 + extra * 8)) return;
   const wing = ++g.squad % 3 === 0;
-  const count = Math.min(room, g.queued, (wing ? 13 : 9) + Math.min(w, 9));
+  const count = Math.min(room, g.queued - reserve, (wing ? 13 : 9) + Math.min(w, 9) + extra * 2);
   const p = g.player;
   const side = Math.floor(g.squad / 3) % 2 ? 1 : -1;
   // Pick the lateral entry furthest from the player on the selected wing.
@@ -81,7 +84,7 @@ function feedSurge(g) {
     const id = w >= 2 && (i === 0 || (g.assisted && i % 5 === 2)) ? 2 : i % 5 === 1 ? 5 : i % 3 ? 1 : 0;
     g.spawn(id, sideX - Math.sign(sideX) * Math.floor(i / 5) * 1.06, sideZ + ((i % 5) - 2) * 1.18);
   }
-  g.spawnIn = wing ? 1.61 : 1.23;
+  g.spawnIn = (wing ? 1.61 : 1.23) * (1 - extra * 0.1);
 }
 function discharge(g, pos, count, radius, power, color) {
   const near = [];
@@ -129,7 +132,7 @@ function updateSurge(g, dt) {
     return;
   }
   const boss = g.boss;
-  if (boss?.hp > 0 && !boss.fury && boss.hp / boss.max < 0.46) {
+  if (!g.teamSize && boss?.hp > 0 && !boss.fury && boss.hp / boss.max < 0.46) {
     boss.fury = true;
     g.strikeIn = Math.min(g.strikeIn, 0.5);
     g.spawnIn = 0;
@@ -137,6 +140,13 @@ function updateSurge(g, dt) {
     g.event("boom");
     pulseRing(g, boss.x, boss.z, 5, "ff4828");
   }
+  updateStrike(g, dt);
+}
+function strikePoints(hit) {
+  return hit.extra ? [hit, ...hit.extra] : [hit];
+}
+function updateStrike(g, dt) {
+  const p = g.player;
   // A stationary player can evade by stepping out or dashing. Every strike
   // locks its world coordinates well before the impact and can kill enemies.
   if (g.danger) {
@@ -144,18 +154,22 @@ function updateSurge(g, dt) {
     hit.t -= dt;
     if (hit.t <= 0) {
       g.danger = null;
-      pulseRing(g, hit.x, hit.z, hit.r, "ff6432");
-      g.spray([hit.x, 0.18, hit.z], [0, 1, 0], "blast", 39);
+      for (const spot of strikePoints(hit)) {
+        pulseRing(g, spot.x, spot.z, hit.r, "ff6432");
+        g.spray([spot.x, 0.18, spot.z], [0, 1, 0], "blast", 39);
+      }
       g.event("boom");
       g.shakeAmount = Math.max(0.012, g.shakeAmount);
       g.resolveStrike(hit);
-      if (g.mode === "play") g.splash(hit.x, hit.z, hit.r + 0.58, 166);
-      g.strikeIn = hit.boss ? 5.36 : g.assisted ? 8.26 : 10.7;
+      if (g.mode === "play")
+        for (const spot of strikePoints(hit)) g.splash(spot.x, spot.z, hit.r + 0.58, 166);
+      g.strikeIn = hit.cooldown ?? (hit.boss ? 5.36 : g.assisted ? 8.26 : 10.7);
     }
   } else if ((g.strikeIn -= dt) <= 0 && g.wave > 1) {
     const boss = g.boss?.hp > 0;
     const lead = boss ? 1.85 : 2.18;
     g.danger = { x: p.x, z: p.z, t: lead, life: lead, r: boss ? 3.43 : 2.68, damage: boss ? 29 : 19, boss };
+    if (g.teamSize) g.aimStrike(g.danger);
     g.event("alert");
   }
 }

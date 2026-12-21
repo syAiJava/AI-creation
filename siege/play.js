@@ -94,6 +94,13 @@ window.render_game_to_text = () => {
     map: "北区检查站 07",
     axis: "metres. +X east, +Z north, Y up. yaw 0 north, positive right. pitch positive up; radians",
     wave: g.wave,
+    waveTotal: g.waveTotal,
+    teamSize: g.teamSize || 1,
+    goal: g.goal,
+    boss:
+      g.boss?.hp > 0
+        ? { stage: g.chiefStage || 1, hp: g.boss.hp, max: g.boss.max, plate: g.boss.plate }
+        : null,
     limit: g.endless ? null : g.waveLimit,
     surge: !!g.surge,
     live: g.remaining - g.queued,
@@ -102,7 +109,13 @@ window.render_game_to_text = () => {
     dodges: g.evades,
     beacon: g.beacon?.active ? [g.beacon.x, g.beacon.z] : null,
     danger: g.danger
-      ? { x: round2(g.danger.x), z: round2(g.danger.z), radius: g.danger.r, time: round2(g.danger.t) }
+      ? {
+          x: round2(g.danger.x),
+          z: round2(g.danger.z),
+          radius: g.danger.r,
+          time: round2(g.danger.t),
+          spots: strikePoints(g.danger).map(({ x, z }) => [round2(x), round2(z)]),
+        }
       : null,
     remaining: g.remaining,
     queued: g.queued,

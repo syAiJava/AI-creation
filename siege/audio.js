@@ -296,6 +296,14 @@ class Soundscape {
         play(b.spark, 0.51, 1.11);
         play(b.sweep, 0.18, 2.67, 0.036);
         break;
+      case "chief":
+        play(b.boom, 0.65, 0.73);
+        play(b.scream, 0.42, 0.66 + 0.12 * x, 0.07);
+        break;
+      case "breach":
+        play(b.fracture, 0.57, 0.81);
+        play(b.shock, 0.58, 1.24, 0.064);
+        break;
       case "alert":
         play(b.alert, 0.68, 1);
         play(b.alert, 0.71, 1.26, 0.205);

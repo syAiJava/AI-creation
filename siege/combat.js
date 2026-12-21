@@ -1,5 +1,9 @@
 "use strict";
 const waveTotals = [18, 27, 36, 46, 54];
+function missionQuota(surge, size = 1, completed = 0) {
+  const waves = surge ? surgeTotals : waveTotals;
+  return size * waves.slice(completed).reduce((total, count) => total + count, 0);
+}
 const upgrades = [
   { id: "ap", name: "穿甲弹芯", desc: "伤害提高 25%，多穿透一个目标。", icon: "pierce" },
   { id: "quick", name: "轻量枪机", desc: "射速提高 20%，换弹时间缩短 20%。", icon: "bolt" },
@@ -234,13 +238,24 @@ class Outbreak {
   capacity(gun = this.player.gun) {
     return Math.ceil(guns[gun].mag * (this.perks.has("cap") ? 1.55 : 1));
   }
+  waveSize() {
+    return this.surge
+      ? (surgeTotals[this.wave - 1] ?? Math.min(400, 282 + 12 * (this.wave - 6)))
+      : (waveTotals[this.wave - 1] ?? Math.min(108, 50 + 5 * (this.wave - 4)));
+  }
+  deployBoss() {
+    const chief = (this.boss = this.spawn(4, ...this.pickEntry(true)));
+    if (!this.surge) return;
+    chief.hp = chief.max = Math.round(chief.max * (this.wave % 6 === 0 ? 1.65 : 0.78));
+    chief.plate = chief.plateMax = this.wave % 6 === 0 ? 520 : 260;
+    chief.fury = false;
+  }
   nextWave() {
     this.wave++;
     this.mode = "play";
     this.clearTime = -1;
-    this.waveTotal = this.surge
-      ? (surgeTotals[this.wave - 1] ?? Math.min(400, 282 + 12 * (this.wave - 6)))
-      : (waveTotals[this.wave - 1] ?? Math.min(108, 50 + 5 * (this.wave - 4)));
+    this.goal = this.endless ? null : this.kills + missionQuota(this.surge, this.teamSize || 1, this.wave - 1);
+    this.waveTotal = this.waveSize();
     this.remaining = this.waveTotal;
     this.queued = this.remaining;
     this.spawnIn = 1.64;
@@ -269,10 +284,7 @@ class Outbreak {
       ])
         this.spawn(x === 2.16 || x === -3.23 ? 5 : 0, x, z);
     } else {
-      if (this.wave % 5 === 0) {
-        const [x, z] = this.pickEntry(true);
-        this.boss = this.spawn(4, x, z);
-      }
+      if (this.wave % 5 === 0) this.deployBoss();
       for (let i = 0; i < Math.min(17, 6 + 2 * this.wave); i++) this.spawnNext(true);
     }
     this.event("wave");
@@ -1266,6 +1278,14 @@ class Outbreak {
     }
     resolveWalls(e, e.radius);
   }
+  feedWave(reserve = 0) {
+    if (this.surge) feedSurge(this, reserve);
+    else if (this.spawnIn <= 0 && this.queued > 0) {
+      const count = Math.min(this.queued, 3 + Math.floor(this.wave * 0.81));
+      for (let i = 0; i < count; i++) this.spawnNext(this.wave === 1);
+      this.spawnIn = Math.max(0.94, 2.06 - this.wave * 0.133);
+    }
+  }
   updateEnemies(dt) {
     const p = this.player;
     this.pathTimer -= dt;
@@ -1274,12 +1294,7 @@ class Outbreak {
       this.routes.fill(p.x, p.z);
     }
     this.spawnIn -= dt;
-    if (this.surge) feedSurge(this);
-    else if (this.spawnIn <= 0 && this.queued > 0) {
-      const count = Math.min(this.queued, 3 + Math.floor(this.wave * 0.81));
-      for (let i = 0; i < count; i++) this.spawnNext(this.wave === 1);
-      this.spawnIn = Math.max(0.94, 2.06 - this.wave * 0.133);
-    }
+    this.feedWave();
     for (const e of this.enemies) this.moveEnemy(e, p, dt);
     for (let i = 0; i < this.enemies.length; i++) {
       const a = this.enemies[i];
@@ -1380,6 +1395,7 @@ class Outbreak {
     this.movePlayer(dt);
     // A kill impulse slows enemies briefly, without delaying aiming or controls.
     if (this.surge) updateSurge(this, dt);
+    else if (this.teamSize && this.boss?.hp > 0) updateStrike(this, dt);
     if (this.mode !== "play") return;
     this.updateEnemies(
       dt *
